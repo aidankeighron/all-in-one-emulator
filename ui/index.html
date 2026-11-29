@@ -212,13 +212,13 @@
         .badge-switch { background: linear-gradient(to bottom, #f0525c, #d0222e); }
         .badge-empty { background: transparent; }
 
-        /* Favourite star, top right of a tile: always shown when set, otherwise only on the selected tile */
-        .fav-star { position: absolute; top: 9px; right: 10px; z-index: 6; width: 28px; height: 28px; border: 0; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; background: rgba(var(--glass-rgb), 0.85); color: #b7c0c8; opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease; }
+        /* Favourite star / backlog indicator, top right of a tile */
+        .fav-star { position: absolute; top: 9px; right: 10px; z-index: 6; width: 24px; height: 24px; border: 0; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; color: #b7c0c8; opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease; }
         .fav-star svg { fill: none; stroke: currentColor; }
         .wii-channel:hover .fav-star, .wii-channel.selected .fav-star { opacity: 1; }
         .fav-star:hover { transform: scale(1.15); color: var(--tx-e0a820); }
-        .fav-star.on { opacity: 1; color: var(--tx-f2b01e); box-shadow: 0 0 8px rgba(242, 176, 30, 0.6); }
-        .fav-star.on svg { fill: currentColor; stroke: #c98a00; }
+        .fav-star.on { opacity: 1; color: var(--tx-f2b01e); }
+        .fav-star.on svg { fill: currentColor; stroke: currentColor; }
 
         /* Static ROM validation warning/error badge and hover/focus tooltip */
         .validation-badge {
@@ -1218,6 +1218,15 @@
                     </div>
                     <div class="setting-actions">
                         <button class="btn" id="theme-button" onclick="cycleTheme()">System</button>
+                    </div>
+                </div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Launch in full screen</div>
+                        <div class="desc">Start full screen when the menu opens (press F11 anytime to toggle)</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="launch-fullscreen-button" onclick="toggleLaunchFullscreen()">Yes</button>
                     </div>
                 </div>
                 </section>
@@ -4601,6 +4610,13 @@
             document.getElementById('auto-controllers-button').textContent = on ? 'On' : 'Off';
         }
 
+        function renderLaunchFullscreenButton(on) {
+            const button = document.getElementById('launch-fullscreen-button');
+            if (button) {
+                button.textContent = on ? 'Yes' : 'No';
+            }
+        }
+
         async function refreshSettings() {
             const focusedId = document.querySelector('#settings-overlay .pad-focus')?.id;
             const data = await (await fetch('/api/settings')).json();
@@ -4611,6 +4627,7 @@
             const folders = [...new Set(data.emulators.flatMap(e => e.folders))];
             document.getElementById('folder-list').innerHTML = folders.map(f => `<code>${escapeHtml(f)}</code>`).join(' ');
             renderAutoButton(data.autoControllers);
+            renderLaunchFullscreenButton(data.launchFullscreen !== false);
             document.getElementById('switch-tuning-button').textContent = data.switchTuning === false ? 'Off' : 'On';
             showPauseHold(data.pauseHold === undefined ? 1.5 : data.pauseHold);
             renderIdle(data.idle);
@@ -4735,6 +4752,20 @@
             renderAutoButton(on);
             Sfx.play('toggle');
             showToast(on ? 'Controllers will be set up before each game' : 'Automatic controller setup is off');
+        }
+
+        async function toggleLaunchFullscreen() {
+            const button = document.getElementById('launch-fullscreen-button');
+            const on = button.textContent !== 'Yes';
+            const result = await saveApi('/api/settings', { launchFullscreen: on });
+            if (!result.ok) {
+                Sfx.play('error');
+                showToast(result.body.message || 'Could not save full screen launch setting');
+                return;
+            }
+            renderLaunchFullscreenButton(on);
+            Sfx.play('toggle');
+            showToast(on ? 'Menu will open in full screen next launch' : 'Menu will open in a window next launch');
         }
 
         // ---- Moving with the d-pad between things on screen, the way the eye expects ----

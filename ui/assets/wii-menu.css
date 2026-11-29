@@ -27,9 +27,7 @@
     --tx-muted: #65727e;
     --empty-emblem: rgba(90, 115, 140, 0.28);
     --scanline-alpha: 0.025;
-    --fav-bg: rgba(var(--glass-rgb), 0.9);
-    --fav-border: var(--wii-edge);
-    --fav-color: var(--tx-muted);
+    --fav-color: rgba(110, 128, 146, 0.92);
 }
 
 :root[data-theme="dark"] {
@@ -56,9 +54,7 @@
     --tx-muted: #93a1b0;
     --empty-emblem: rgba(175, 208, 240, 0.24);
     --scanline-alpha: 0.022;
-    --fav-bg: rgba(16, 23, 33, 0.92);
-    --fav-border: #354659;
-    --fav-color: #7d8d9e;
+    --fav-color: rgba(215, 226, 238, 0.88);
 
     --wii-edge: #2b3847;
     --wii-gray: #9fb0c2;
@@ -344,52 +340,59 @@ body {
 
 /* ---- Star -> Green Square Backlog -> None Priority Button ---- */
 .fav-star {
-    top: 10px;
+    top: 9px;
     right: 10px;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--fav-bg);
-    border: 1.5px solid var(--fav-border);
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--fav-color);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    box-shadow: none;
 }
 
 .fav-star svg {
     fill: none;
     stroke: currentColor;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
 }
 
 .fav-star:hover {
-    transform: scale(1.14);
-    border-color: var(--wii-blue);
+    transform: scale(1.16);
+    background: transparent;
+    border: 0;
     color: var(--wii-cyan);
+    box-shadow: none;
 }
 
 .fav-star.on,
 .fav-star.on:hover {
     opacity: 1;
     color: #f6bd2c;
-    border-color: rgba(246, 189, 44, 0.72);
-    box-shadow: 0 0 10px rgba(246, 189, 44, 0.48);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
 }
 
 .fav-star.on svg {
     fill: #f6bd2c;
     stroke: #f6bd2c;
+    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 6px rgba(246, 189, 44, 0.45));
 }
 
 .fav-star.backlog,
 .fav-star.backlog:hover {
     opacity: 1;
     color: #22c55e;
-    border-color: rgba(34, 197, 94, 0.72);
-    box-shadow: 0 0 10px var(--wii-backlog-glow);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
 }
 
 .fav-star.backlog svg {
     fill: #22c55e;
     stroke: #22c55e;
+    filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 6px rgba(34, 197, 94, 0.45));
 }
 
 /* Clean card overlay layout:

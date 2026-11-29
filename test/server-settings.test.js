@@ -135,6 +135,22 @@ test('the theme is system by default, and can be set to light or dark', async ()
     } finally { srv.close(); }
 });
 
+test('launch in full screen defaults to true and persists boolean updates', async () => {
+    const { server: srv, port } = await server.start({ port: 0 });
+    try {
+        let r = await api(port, 'GET', '/api/settings');
+        assert.strictEqual(r.body.launchFullscreen, true);
+        r = await api(port, 'POST', '/api/settings', { launchFullscreen: false });
+        assert.strictEqual(r.status, 200);
+        assert.strictEqual(r.body.launchFullscreen, false);
+        assert.strictEqual((await api(port, 'GET', '/api/settings')).body.launchFullscreen, false);
+        assert.strictEqual((await api(port, 'POST', '/api/settings', { launchFullscreen: 'nope' })).status, 400);
+        assert.strictEqual((await api(port, 'GET', '/api/settings')).body.launchFullscreen, false);
+        assert.strictEqual((await api(port, 'POST', '/api/settings', { launchFullscreen: true })).status, 200);
+        assert.strictEqual((await api(port, 'GET', '/api/settings')).body.launchFullscreen, true);
+    } finally { srv.close(); }
+});
+
 test('starting a game whose file was renamed or moved says so', async () => {
     const { server: srv, port } = await server.start({ port: 0 });
     try {

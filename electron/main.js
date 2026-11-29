@@ -1,12 +1,15 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, shell } = require('electron');
 const path = require('path');
+const config = require('../ui/lib/config');
 const server = require('../ui/server');
 const daemonLifecycle = require('../ui/lib/daemon-lifecycle');
 
 // Note: Ubuntu 24.04 blocks Chromium's sandbox for apps like this. That is checked before any JS
 // runs, so --no-sandbox is passed by `npm start` and by the AppImage launcher (scripts/after-pack.js).
 
-const startFullscreen = process.argv.includes('--fullscreen') || process.env.FULLSCREEN === '1';
+const cliFullscreen = process.argv.includes('--fullscreen') || process.env.FULLSCREEN === '1';
+const cliWindowed = process.argv.includes('--windowed') || process.env.FULLSCREEN === '0';
+const launchFullscreen = cliWindowed ? false : (cliFullscreen || process.env.EMULATOR_MENU_KIOSK === '1' || config.getLaunchFullscreen());
 
 // Never touch the desktop's keyring. Chromium (inside Electron) opens it as it starts, and after an automatic sign-in
 // (kiosk mode) the keyring is still locked, so Ubuntu put an "unlock your login keyring" password box over the menu at
@@ -18,9 +21,9 @@ let padWatchWin = null;    // Windows: a hidden window that keeps reading the co
 let serverPort = 0;
 let hiddenForGame = false;
 
-// Kiosk mode (started by its launcher, or full screen): the menu is what the controllers see. The desktop is still there for
+// Kiosk mode (started by its launcher, or --fullscreen): the menu is what the controllers see. The desktop is still there for
 // a keyboard and mouse (Alt+Tab away to it), and a controller brings the menu back.
-const kiosk = process.env.EMULATOR_MENU_KIOSK === '1' || startFullscreen;
+const kiosk = process.env.EMULATOR_MENU_KIOSK === '1' || cliFullscreen;
 
 // Puts the menu back on screen, full screen in kiosk mode, in front. The desktop does not let a window in the background
 // take the focus by itself, so it is put on top for a moment.
@@ -149,7 +152,7 @@ async function createWindow() {
     win = new BrowserWindow({
         width: 1280,
         height: 720,
-        fullscreen: startFullscreen,
+        fullscreen: launchFullscreen,
         autoHideMenuBar: true,
         backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0f16' : '#e3eaf0',   // matches the page's first paint (the saved Light/Dark choice then applies)
         title: 'Emulator Menu',

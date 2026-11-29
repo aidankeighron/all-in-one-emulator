@@ -289,8 +289,8 @@ it is empty, press a button on the controller with the window focused (browsers 
 after its first button press).
 
 **Settings.** Five sections, switched with the tabs or **LB / RB**: **Games** (ROMs folder, emulators),
-**Sound & controls** (menu sound, automatic controller setup, theme), **Mappings** (controller mapping editor),
-**Game library** (sharing games between computers, with a **How it works** walkthrough), and **System** (version/build info, power, audio, kiosk mode).
+**Sound & controls** (menu sound, automatic controller setup, pause hold, theme, launch in full screen), **Mappings** (controller mapping editor),
+**Game library** (sharing games between computers, with a **How it works** walkthrough), and **System** (version/build info, power, kiosk mode).
 
 **Artwork.** Each game tile shows a picture when one can be found, and the game's name otherwise:
 

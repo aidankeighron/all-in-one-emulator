@@ -1430,7 +1430,7 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { setup: setupControllers(ids) });
                 }
                 if (route === 'GET /api/settings') {
-                    return sendJson(res, 200, { romsDir: config.getRomsDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), build: buildInfo.readBuildInfo(), ...await emulatorStates() });
+                    return sendJson(res, 200, { romsDir: config.getRomsDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), build: buildInfo.readBuildInfo(), ...await emulatorStates() });
                 }
                 if (route === 'POST /api/settings') {
                     const body = await readJson(req);
@@ -1444,6 +1444,12 @@ function createServer(onGameState) {
                     }
                     if (typeof body.autoControllers === 'boolean') config.setAutoControllers(body.autoControllers);
                     if (typeof body.switchTuning === 'boolean') config.setSwitchTuning(body.switchTuning);
+                    if (body.launchFullscreen !== undefined) {
+                        if (typeof body.launchFullscreen !== 'boolean') {
+                            return sendJson(res, 400, { error: 'invalid', message: 'launchFullscreen must be a boolean' });
+                        }
+                        config.setLaunchFullscreen(body.launchFullscreen);
+                    }
                     if (body.theme !== undefined) {
                         if (!config.THEMES.includes(body.theme)) return sendJson(res, 400, { error: 'invalid', message: 'The theme is system, light or dark' });
                         config.setTheme(body.theme);
@@ -1454,7 +1460,7 @@ function createServer(onGameState) {
                     }
                     if (body.sound && typeof body.sound === 'object') config.setSound(body.sound);
                     if (body.idle && typeof body.idle === 'object') config.setIdle(body.idle);
-                    return sendJson(res, 200, { romsDir: config.getRomsDir(), autoControllers: config.getAutoControllers() });
+                    return sendJson(res, 200, { romsDir: config.getRomsDir(), autoControllers: config.getAutoControllers(), launchFullscreen: config.getLaunchFullscreen() });
                 }
                 const m = url.pathname.match(/^\/api\/emulators\/([\w-]+)\/(install|uninstall)$/);
                 if (req.method === 'POST' && m) {
