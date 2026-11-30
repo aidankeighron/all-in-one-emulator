@@ -96,6 +96,15 @@ const VALID_JOYCON_MODES = new Set([
  */
 
 /**
+ * Held menu buttons of one controller (or combined Joy-Con pair), sent by the daemon whenever they change.
+ * Names follow the virtual Xbox layout: a b x y back start lb rb up down left right ls rs (left stick = d-pad).
+ * @typedef {Object} MenuInputEvent
+ * @property {string} controllerId
+ * @property {number|null} slotIndex
+ * @property {string[]} buttons
+ */
+
+/**
  * @typedef {Object} BatteryEvent
  * @property {string} controllerId
  * @property {string} level
@@ -907,6 +916,10 @@ class VirtualPadClient extends EventEmitter {
                 this._handlePauseCombo(daemonMessage);
                 break;
             }
+            case 'MenuInput': {
+                this._handleMenuInput(daemonMessage);
+                break;
+            }
             case 'Battery':
             case 'BatteryUpdate':
             case 'BatteryChanged': {
@@ -1103,6 +1116,27 @@ class VirtualPadClient extends EventEmitter {
             held: Boolean(daemonMessage.held)
         };
         this.emit('pause-combo', payload);
+    }
+
+    /**
+     * Handles a MenuInput notification (the held menu buttons of one controller) from the daemon.
+     * @private
+     * @param {IncomingDaemonMessage} daemonMessage
+     * @returns {void}
+     */
+    _handleMenuInput(daemonMessage) {
+        if (typeof daemonMessage.controllerId !== 'string' || daemonMessage.controllerId.trim().length === 0) {
+            return;
+        }
+        const slotIndex = Number.isInteger(daemonMessage.slotIndex) && daemonMessage.slotIndex >= 0 && daemonMessage.slotIndex < SLOT_COUNT
+            ? daemonMessage.slotIndex
+            : null;
+        const buttons = Array.isArray(daemonMessage.buttons)
+            ? daemonMessage.buttons.filter((name) => typeof name === 'string' && name.length > 0 && name.length < 16)
+            : [];
+        /** @type {MenuInputEvent} */
+        const payload = { controllerId: daemonMessage.controllerId.trim(), slotIndex, buttons };
+        this.emit('menu-input', payload);
     }
 
     /**

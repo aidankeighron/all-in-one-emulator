@@ -251,6 +251,30 @@ daemonBridge.client.on('state', () => {
     }
 });
 
+// The held menu buttons of each controller, straight from the daemon (MenuInput events), for the pause menu window.
+// On Windows the browser Gamepad API only feeds the window that has the focus, and a fullscreen game keeps the focus
+// even while the pause window sits on top of it, so that window steers itself with these instead (see ui/index.html).
+const daemonMenuPads = new Map();       // controllerId -> {id, slot, buttons}
+const daemonMenuListeners = new Set();
+function daemonMenuSnapshot() {
+    return { daemon: !!daemonBridge.daemonConnected, pads: [...daemonMenuPads.values()] };
+}
+function publishDaemonMenu() {
+    const snapshot = daemonMenuSnapshot();
+    for (const listener of daemonMenuListeners) {
+        try { listener(snapshot); } catch { /* a closed stream */ }
+    }
+}
+daemonBridge.client.on('menu-input', ({ controllerId, slotIndex, buttons }) => {
+    daemonMenuPads.set(controllerId, { id: controllerId, slot: slotIndex, buttons: [...buttons] });
+    publishDaemonMenu();
+});
+daemonBridge.client.on('controller-disconnected', (controllerId) => {
+    if (daemonMenuPads.delete(controllerId)) publishDaemonMenu();
+});
+daemonBridge.client.on('disconnected', () => { daemonMenuPads.clear(); publishDaemonMenu(); });
+daemonBridge.client.on('connected', () => publishDaemonMenu());
+
 const detectPads = () => {
     if (daemonBridge.daemonConnected) {
         return daemonBridge.detectControllers({ platform: runner.platform, merge: config.getJoyconPairs() });
@@ -1612,6 +1636,16 @@ function createServer(onGameState) {
                     const off = wiimoteReader.subscribe(remotes => res.write(`data: ${JSON.stringify({ remotes })}\n\n`));
                     const ping = setInterval(() => res.write(': still here\n\n'), 15000);
                     req.on('close', () => { clearInterval(ping); off(); });
+                    return;
+                }
+                if (route === 'GET /api/daemon/menu-input') {
+                    // The daemon's view of the controllers' menu buttons, as they change (the pause window's input)
+                    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+                    const send = snapshot => res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+                    send(daemonMenuSnapshot());
+                    daemonMenuListeners.add(send);
+                    const ping = setInterval(() => res.write(': still here\n\n'), 15000);
+                    req.on('close', () => { clearInterval(ping); daemonMenuListeners.delete(send); });
                     return;
                 }
                 if (route === 'POST /api/controllers/report') {

@@ -62,6 +62,21 @@ pub type HomeButtonCallback = Box<dyn Fn(String, Option<usize>) + Send>;
 /// Callback invoked when the Back+Start (Minus+Plus) pause chord state changes.
 pub type PauseComboCallback = Box<dyn Fn(String, Option<usize>, bool) + Send>;
 
+/// Callback invoked when the set of held "menu" buttons of a controller (or Joy-Con pair) changes.
+/// Arguments: controller id (left half's id for a combined pair), assigned slot, held button names.
+pub type MenuInputCallback = Box<dyn Fn(String, Option<usize>, Vec<String>) + Send>;
+
+/// Menu button names reported by [`MenuInputCallback`], in bit order. They follow the virtual pad's
+/// (Xbox, positional) layout, i.e. exactly what the pad would report through the virtual slot.
+pub const MENU_BUTTON_NAMES: [&str; 14] = [
+    "a", "b", "x", "y", "back", "start", "lb", "rb", "up", "down", "left", "right", "ls", "rs",
+];
+
+/// Stick deflection that counts as a menu direction, and the lower value it must fall back under
+/// before the direction is released again (hysteresis, so a stick resting near the edge does not chatter).
+const MENU_STICK_ENGAGE: i32 = 16_384;
+const MENU_STICK_RELEASE: i32 = 12_000;
+
 /// Mapped sensor payload forwarded to a DSU slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SensorData {
@@ -277,6 +292,13 @@ pub struct InputRouter {
     pause_combo_active: bool,
     home_button_callbacks: Vec<HomeButtonCallback>,
     pause_combo_callbacks: Vec<PauseComboCallback>,
+    menu_input_callbacks: Vec<MenuInputCallback>,
+    /// Held menu buttons per physical controller id (bitmask over [`MENU_BUTTON_NAMES`]).
+    menu_buttons: HashMap<String, u32>,
+    /// Left-stick menu directions per physical controller id (bitmask over [`MENU_BUTTON_NAMES`]).
+    menu_sticks: HashMap<String, u32>,
+    /// Last reported menu mask per menu key (controller id, or a combined pair's left id).
+    menu_reported: HashMap<String, u32>,
     motion_buffers: [SlotMotionAccumulator; SLOT_COUNT],
     dirty: bool,
 }
@@ -301,6 +323,10 @@ impl InputRouter {
             pause_combo_active: false,
             home_button_callbacks: Vec::new(),
             pause_combo_callbacks: Vec::new(),
+            menu_input_callbacks: Vec::new(),
+            menu_buttons: HashMap::new(),
+            menu_sticks: HashMap::new(),
+            menu_reported: HashMap::new(),
             motion_buffers: [SlotMotionAccumulator::default(); SLOT_COUNT],
             dirty: false,
         }
@@ -328,6 +354,24 @@ impl InputRouter {
         F: Fn(String, Option<usize>, bool) + Send + 'static,
     {
         self.pause_combo_callbacks.push(Box::new(callback));
+    }
+
+    /// Registers a callback invoked whenever the held menu buttons of a controller change
+    /// (used to drive the pause menu without relying on the browser Gamepad API).
+    pub fn on_menu_input<F>(&mut self, callback: F)
+    where
+        F: Fn(String, Option<usize>, Vec<String>) + Send + 'static,
+    {
+        self.menu_input_callbacks.push(Box::new(callback));
+    }
+
+    /// Returns the OS device identifiers of this daemon's own virtual slots
+    /// (`/dev/input/eventN` on Linux, `vigem://...` on Windows).
+    pub fn own_device_identifiers(&self) -> HashSet<String> {
+        self.virtual_devices
+            .iter()
+            .map(|device| device.device_identifier().to_string())
+            .collect()
     }
 
     /// Returns the XInput user indices (`0..=3`) owned by Windows ViGEm virtual slots.
@@ -467,6 +511,7 @@ impl InputRouter {
             connected: true,
         };
 
+        let controller_name = controller.name.clone();
         self.physical_controllers
             .insert(descriptor.id.clone(), controller.clone());
         events.push(DaemonEvent::ControllerConnected { controller });
@@ -480,17 +525,66 @@ impl InputRouter {
             return events;
         }
 
-        if let Some(free_slot) = self.first_free_slot() {
+        // A free slot first. When every slot is only *reserved* by controllers that are gone (each reconnect of a pad
+        // without a serial number used to get a new id, so a wired pad unplugged a few times filled all four slots and
+        // the next one got none, i.e. did nothing), a controller that is actually here takes over such a slot.
+        let target_slot = self.first_free_slot().or_else(|| {
+            self.reclaimable_slot(descriptor.vendor_id, descriptor.product_id, &controller_name)
+        });
+        if let Some(free_slot) = target_slot {
+            if self.is_slot_occupied(free_slot) {
+                self.release_stale_slot(free_slot);
+            }
             if let Ok(mut assign_events) = self.assign(&descriptor.id, free_slot) {
                 events.append(&mut assign_events);
             }
         }
         else {
+            log::info!(
+                "Controller '{}' ({}) connected but all {} virtual slots are held by connected controllers; leaving it unassigned",
+                controller_name, descriptor.id, SLOT_COUNT
+            );
             self.dirty = true;
             events.push(self.build_state_update());
         }
 
         events
+    }
+
+    /// Picks a slot whose occupants are all disconnected, preferring one held by the same kind of controller
+    /// (same vendor, product and name: most likely this very pad, reconnected under a new id).
+    fn reclaimable_slot(&self, vendor_id: u16, product_id: u16, name: &str) -> Option<usize> {
+        let stale: Vec<usize> = (0..SLOT_COUNT)
+            .filter(|&slot_index| {
+                let ids = self.ids_in_slot(slot_index);
+                !ids.is_empty() && ids.iter().all(|id| !self.is_connected(id))
+            })
+            .collect();
+        let same_kind = stale.iter().copied().find(|&slot_index| {
+            self.ids_in_slot(slot_index).iter().any(|id| {
+                self.physical_controllers.get(id).is_some_and(|controller| {
+                    controller.vendor_id == vendor_id
+                        && controller.product_id == product_id
+                        && controller.name == name
+                })
+            })
+        });
+        same_kind.or_else(|| stale.first().copied())
+    }
+
+    /// Frees a slot held only by disconnected controllers. Controllers whose id can never come back
+    /// (instance-based `sdl:` ids) are forgotten; others keep their record, just without a slot.
+    fn release_stale_slot(&mut self, slot_index: usize) {
+        let occupants = self.ids_in_slot(slot_index);
+        self.vacate_slot(slot_index);
+        for id in occupants {
+            log::info!("Virtual slot {} was reserved for disconnected controller {}; reusing it", slot_index + 1, id);
+            if id.starts_with("sdl:") && !self.is_connected(&id) {
+                self.physical_controllers.remove(&id);
+                self.manually_split_joycons.remove(&id);
+            }
+        }
+        self.dirty = true;
     }
 
     /// Handles a physical controller disconnection event.
@@ -509,6 +603,9 @@ impl InputRouter {
 
         self.held_back_start.remove(id);
         self.manually_split_joycons.remove(id);
+        self.menu_buttons.remove(id);
+        self.menu_sticks.remove(id);
+        self.emit_menu_input(id);
 
         let slot_index = self.assignments.get(id).copied();
         self.update_pause_combo_state(id, slot_index);
@@ -592,18 +689,22 @@ impl InputRouter {
             return None;
         }
 
-        let slot = slot_index?;
-
-        let (target_slot, mapped_button) = if let Some(pair) = self.find_pair_for(id) {
-            let mapped = Self::map_combined_joycon_button(pair, id, button)?;
-            (pair.slot_index, mapped)
+        // The button as the virtual pad would see it (Joy-Con halves merged or rotated). Computed before the slot
+        // check so the menu input also works for a controller that has no slot.
+        let (pair_slot, mapped_button) = if let Some(pair) = self.find_pair_for(id) {
+            (Some(pair.slot_index), Self::map_combined_joycon_button(pair, id, button))
         }
         else if let Some(mode) = joycon_mode {
-            (slot, Self::map_split_joycon_button(mode, button))
+            (None, Some(Self::map_split_joycon_button(mode, button)))
         }
         else {
-            (slot, button)
+            (None, Some(button))
         };
+        let mapped_button = mapped_button?;
+        self.update_menu_button(id, mapped_button, pressed);
+
+        let slot = slot_index?;
+        let target_slot = pair_slot.unwrap_or(slot);
 
         if let Some(virtual_button) = sdl_button_to_virtual(mapped_button) {
             if let Some(device) = self.virtual_devices.get_mut(target_slot) {
@@ -624,19 +725,24 @@ impl InputRouter {
             return None;
         }
 
-        let slot = self.assignments.get(id).copied()?;
-
-        let (target_slot, mapped_axis, mapped_value) = if let Some(pair) = self.find_pair_for(id) {
-            let mapped = Self::map_combined_joycon_axis(pair, id, axis)?;
-            (pair.slot_index, mapped, value)
+        // Mapped as the virtual pad sees it, before the slot check (menu input works without a slot too)
+        let (pair_slot, mapped) = if let Some(pair) = self.find_pair_for(id) {
+            (
+                Some(pair.slot_index),
+                Self::map_combined_joycon_axis(pair, id, axis).map(|mapped_axis| (mapped_axis, value)),
+            )
         }
         else if let Some(mode) = joycon_mode {
-            let (rotated_axis, rotated_value) = Self::map_split_joycon_axis(mode, axis, value);
-            (slot, rotated_axis, rotated_value)
+            (None, Some(Self::map_split_joycon_axis(mode, axis, value)))
         }
         else {
-            (slot, axis, value)
+            (None, Some((axis, value)))
         };
+        let (mapped_axis, mapped_value) = mapped?;
+        self.update_menu_stick(id, mapped_axis, mapped_value);
+
+        let slot = self.assignments.get(id).copied()?;
+        let target_slot = pair_slot.unwrap_or(slot);
 
         if let Some((virtual_axis, scaled_value)) = sdl_axis_to_virtual(mapped_axis, mapped_value) {
             if let Some(device) = self.virtual_devices.get_mut(target_slot) {
@@ -1301,6 +1407,57 @@ impl InputRouter {
         emitted
     }
 
+    /// Records a menu button transition for `id` and reports the controller's new menu state if it changed.
+    fn update_menu_button(&mut self, id: &str, button: Button, pressed: bool) {
+        let Some(bit) = menu_bit_for_button(button) else {
+            return;
+        };
+        let entry = self.menu_buttons.entry(id.to_string()).or_insert(0);
+        if pressed {
+            *entry |= bit;
+        }
+        else {
+            *entry &= !bit;
+        }
+        self.emit_menu_input(id);
+    }
+
+    /// Records a (mapped) left-stick movement for `id` as menu directions.
+    fn update_menu_stick(&mut self, id: &str, axis: Axis, value: i16) {
+        let previous = self.menu_sticks.get(id).copied().unwrap_or(0);
+        let next = menu_stick_bits(previous, axis, value);
+        if next == previous {
+            return;
+        }
+        self.menu_sticks.insert(id.to_string(), next);
+        self.emit_menu_input(id);
+    }
+
+    /// Reports the merged menu state of `id` (both halves of a combined Joy-Con pair) when it changed.
+    fn emit_menu_input(&mut self, id: &str) {
+        let ids = self.paired_or_single_ids(id);
+        let key = ids.first().cloned().unwrap_or_else(|| id.to_string());
+        let mask = ids.iter().fold(0u32, |mask, member| {
+            mask | self.menu_buttons.get(member).copied().unwrap_or(0)
+                | self.menu_sticks.get(member).copied().unwrap_or(0)
+        });
+        let previous = self.menu_reported.get(&key).copied().unwrap_or(0);
+        if mask == previous {
+            return;
+        }
+        if mask == 0 {
+            self.menu_reported.remove(&key);
+        }
+        else {
+            self.menu_reported.insert(key.clone(), mask);
+        }
+        let slot_index = self.assignments.get(&key).copied();
+        let names = menu_button_names(mask);
+        for callback in &self.menu_input_callbacks {
+            callback(key.clone(), slot_index, names.clone());
+        }
+    }
+
     fn update_pause_combo_state(&mut self, trigger_id: &str, trigger_slot: Option<usize>) {
         let single_active = self.physical_controllers.values().any(|controller| {
             controller.connected
@@ -1521,6 +1678,61 @@ impl InputRouter {
             },
         }
     }
+}
+
+/// Bit in the menu mask for a (mapped) SDL button, if it is one the menus use.
+fn menu_bit_for_button(button: Button) -> Option<u32> {
+    let index = match button {
+        Button::A => 0,
+        Button::B => 1,
+        Button::X => 2,
+        Button::Y => 3,
+        Button::Back => 4,
+        Button::Start => 5,
+        Button::LeftShoulder => 6,
+        Button::RightShoulder => 7,
+        Button::DPadUp => 8,
+        Button::DPadDown => 9,
+        Button::DPadLeft => 10,
+        Button::DPadRight => 11,
+        Button::LeftStick => 12,
+        Button::RightStick => 13,
+        _ => return None,
+    };
+    Some(1 << index)
+}
+
+/// Names of the buttons set in a menu mask, in [`MENU_BUTTON_NAMES`] order.
+fn menu_button_names(mask: u32) -> Vec<String> {
+    MENU_BUTTON_NAMES
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| mask & (1 << index) != 0)
+        .map(|(_, name)| (*name).to_string())
+        .collect()
+}
+
+/// Updates the left-stick direction bits (`up`/`down`/`left`/`right`) for one axis sample, with hysteresis.
+/// SDL's Y axis is positive downwards.
+fn menu_stick_bits(previous: u32, axis: Axis, value: i16) -> u32 {
+    let (negative_bit, positive_bit) = match axis {
+        Axis::LeftX => (1u32 << 10, 1u32 << 11),
+        Axis::LeftY => (1u32 << 8, 1u32 << 9),
+        _ => return previous,
+    };
+    let value = value as i32;
+    let mut next = previous;
+    for (bit, deflection) in [(negative_bit, -value), (positive_bit, value)] {
+        let held = previous & bit != 0;
+        let on = if held { deflection >= MENU_STICK_RELEASE } else { deflection >= MENU_STICK_ENGAGE };
+        if on {
+            next |= bit;
+        }
+        else {
+            next &= !bit;
+        }
+    }
+    next
 }
 
 /// Converts an SDL2 `Button` into our virtual gamepad button enum.
@@ -1839,6 +2051,94 @@ mod tests {
                 ("jc-right".to_string(), Some(0), false),
             ]
         );
+    }
+
+    #[test]
+    fn a_present_controller_takes_over_a_slot_only_reserved_by_gone_ones() {
+        let mut router = InputRouter::new_headless();
+        // A wired pad without a serial number, replugged: before stable path ids every reconnect was a new id
+        for n in 0..4 {
+            let id = format!("sdl:045e:028e:Xbox 360 Controller:{n}");
+            router.handle_controller_added(ControllerDescriptor::basic(&id, "Xbox 360 Controller", 0x045E, 0x028E));
+            router.handle_controller_removed(&id);
+        }
+        assert!(router.first_free_slot().is_none());
+        let id = "sdl:045e:028e:Xbox 360 Controller:4";
+        router.handle_controller_added(ControllerDescriptor::basic(id, "Xbox 360 Controller", 0x045E, 0x028E));
+        assert_eq!(router.slot_for_controller(id), Some(0));
+        // the old per-connection id that held it is forgotten
+        assert!(!router.physical_controllers.contains_key("sdl:045e:028e:Xbox 360 Controller:0"));
+
+        // A slot held by a connected controller is never taken
+        let mut full = InputRouter::new_headless();
+        for n in 0..4 {
+            full.handle_controller_added(ControllerDescriptor::basic(format!("pad-{n}"), "Pad", 0x1234, 0x0001));
+        }
+        full.handle_controller_added(ControllerDescriptor::basic("pad-5", "Pad", 0x1234, 0x0001));
+        assert_eq!(full.slot_for_controller("pad-5"), None);
+    }
+
+    #[test]
+    fn reclaim_prefers_the_slot_of_the_same_kind_of_controller() {
+        let mut router = InputRouter::new_headless();
+        router.handle_controller_added(ControllerDescriptor::basic("ds4", "PS4 Controller", SONY_VENDOR_ID, 0x09CC));
+        router.handle_controller_added(ControllerDescriptor::basic("x1", "Xbox 360 Controller", 0x045E, 0x028E));
+        router.handle_controller_added(ControllerDescriptor::basic("pro", "Pro Controller", NINTENDO_VENDOR_ID, SWITCH_PRO_PRODUCT_ID));
+        router.handle_controller_added(ControllerDescriptor::basic("gen", "Generic", 0x1111, 0x2222));
+        for id in ["ds4", "x1", "pro", "gen"] {
+            router.handle_controller_removed(id);
+        }
+        router.handle_controller_added(ControllerDescriptor::basic("x2", "Xbox 360 Controller", 0x045E, 0x028E));
+        assert_eq!(router.slot_for_controller("x2"), Some(1));
+        // a serial-based id keeps its record (it can come back) but no longer holds the slot
+        assert_eq!(router.slot_for_controller("x1"), None);
+        assert!(router.physical_controllers.contains_key("x1"));
+    }
+
+    #[test]
+    fn reports_menu_buttons_and_stick_directions_on_change_only() {
+        let mut router = InputRouter::new_headless();
+        let seen: Arc<Mutex<Vec<(String, Option<usize>, Vec<String>)>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        router.on_menu_input(move |id, slot, buttons| sink.lock().unwrap().push((id, slot, buttons)));
+        router.handle_controller_added(ControllerDescriptor::basic("pad", "Pad", 0x1234, 0x0001));
+
+        router.handle_button("pad", Button::A, true);
+        router.handle_button("pad", Button::A, true);
+        router.handle_axis("pad", Axis::LeftY, -20_000);
+        router.handle_axis("pad", Axis::LeftY, -13_000); // still up (hysteresis)
+        router.handle_axis("pad", Axis::LeftY, -5_000);
+        router.handle_button("pad", Button::A, false);
+        router.handle_axis("pad", Axis::RightX, 30_000); // not a menu direction
+        router.handle_button("pad", Button::Guide, true); // Home has its own event
+
+        let seen = seen.lock().unwrap();
+        let masks: Vec<Vec<String>> = seen.iter().map(|(_, _, buttons)| buttons.clone()).collect();
+        assert_eq!(
+            masks,
+            vec![
+                vec!["a".to_string()],
+                vec!["a".to_string(), "up".to_string()],
+                vec!["a".to_string()],
+                Vec::<String>::new(),
+            ]
+        );
+        assert!(seen.iter().all(|(id, slot, _)| id == "pad" && *slot == Some(0)));
+    }
+
+    #[test]
+    fn menu_input_works_without_a_slot_and_releases_on_disconnect() {
+        let mut router = InputRouter::new_headless();
+        let seen: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        router.on_menu_input(move |_, _, buttons| sink.lock().unwrap().push(buttons));
+        for n in 0..5 {
+            router.handle_controller_added(ControllerDescriptor::basic(format!("pad-{n}"), "Pad", 0x1234, 0x0001));
+        }
+        assert_eq!(router.slot_for_controller("pad-4"), None);
+        router.handle_button("pad-4", Button::B, true);
+        router.handle_controller_removed("pad-4");
+        assert_eq!(*seen.lock().unwrap(), vec![vec!["b".to_string()], Vec::<String>::new()]);
     }
 
     #[test]

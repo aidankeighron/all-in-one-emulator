@@ -80,7 +80,11 @@ function createPauseWindow() {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
-            autoplayPolicy: 'no-user-gesture-required'
+            autoplayPolicy: 'no-user-gesture-required',
+            // The window waits hidden for a long time. Throttled, its status check slowed to once a second or (after
+            // five minutes hidden) once a minute, so when it was shown the menu could take that long to appear and
+            // react. Unthrottled it is ready the moment it is shown, like the controller watch window below.
+            backgroundThrottling: false
         }
     });
     pauseWin.on('closed', () => { pauseWin = null; });
@@ -97,7 +101,12 @@ function onPause(paused) {
         w.show();
         w.setFullScreen(true);       // exactly the whole screen: the desktop may otherwise leave a gap (a top bar) in a corner
         w.moveTop();
+        // On Windows this often does not get the focus (a background app may not take it from the fullscreen game), so
+        // the page does not rely on it: it reads the controllers through virtualpad-daemon (ui/index.html, daemonMenu).
         w.focus();
+        w.webContents.focus();
+        // Open the menu now rather than at the page's next status check
+        w.webContents.executeJavaScript('window.pauseWindowShown && window.pauseWindowShown()', true).catch(() => {});
     } else if (pauseWin) {
         pauseWin.setFullScreen(false);
         pauseWin.hide();

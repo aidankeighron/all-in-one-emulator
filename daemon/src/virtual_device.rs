@@ -1088,6 +1088,9 @@ mod windows_impl {
         identifier: String,
         rumble_callback: Arc<Mutex<Option<RumbleCallback>>>,
         notification_thread: Option<JoinHandle<()>>,
+        /// Last time `flush` asked ViGEm for a missing XInput user index (rate-limited: it is an IOCTL, and a
+        /// pad that never gets an XInput slot, e.g. the 5th XInput device, would otherwise ask 1000 times a second).
+        last_user_index_probe: std::time::Instant,
     }
 
     impl WindowsVirtualGamepad {
@@ -1287,6 +1290,7 @@ mod windows_impl {
                 identifier,
                 rumble_callback,
                 notification_thread: Some(notification_thread),
+                last_user_index_probe: std::time::Instant::now(),
             })
         }
 
@@ -1325,7 +1329,10 @@ mod windows_impl {
         }
 
         fn flush(&mut self) -> Result<(), VirtualDeviceError> {
-            if self.user_index.is_none() {
+            if self.user_index.is_none()
+                && self.last_user_index_probe.elapsed() >= std::time::Duration::from_secs(1)
+            {
+                self.last_user_index_probe = std::time::Instant::now();
                 if let Some(ref mut target) = self.target {
                     if let Ok(resolved_index) = target.get_user_index() {
                         self.user_index = Some(resolved_index);

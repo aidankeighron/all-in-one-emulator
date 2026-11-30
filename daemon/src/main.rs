@@ -117,6 +117,8 @@ struct SdlControllerHost {
     last_sensors: HashMap<u32, ([f32; 3], [f32; 3])>,
     last_player_indices: HashMap<u32, i32>,
     last_rumbles: HashMap<u32, (u16, u16, Instant)>,
+    /// SDL instance ids already identified as this daemon's own virtual pads (never opened, decided once).
+    ignored_instances: HashSet<u32>,
 }
 
 impl SdlControllerHost {
@@ -145,6 +147,7 @@ impl SdlControllerHost {
             last_sensors: HashMap::new(),
             last_player_indices: HashMap::new(),
             last_rumbles: HashMap::new(),
+            ignored_instances: HashSet::new(),
         })
     }
 
@@ -207,45 +210,23 @@ impl SdlControllerHost {
         }
     }
 
-    /// Returns `true` when an SDL controller is one of this daemon's own virtual devices
-    /// or any ViGEmBus-backed virtual Xbox 360 PDO on Windows.
-    fn is_own_virtual_gamepad(
-        vendor_id: u16,
-        product_id: u16,
-        controller_name: &str,
-        instance_id: u32,
-        device_path: Option<&str>,
-        owned_xinput_indices: &HashSet<u32>,
-    ) -> bool {
-        if vendor_id != MICROSOFT_XBOX360_VENDOR_ID || product_id != MICROSOFT_XBOX360_PRODUCT_ID {
-            return false;
-        }
-        if controller_name.starts_with("Virtual Pad") {
-            return true;
-        }
-        if let Some(path) = device_path {
-            if is_vigem_pnp_path(path) {
-                return true;
+    /// Reads the SDL joystick (device) name for `device_index` before opening it. Unlike the controller name,
+    /// which comes from the mapping ("Xbox 360 Controller"), this is the device's own name ("Virtual Pad 1").
+    fn read_joystick_name_for_index(device_index: u32) -> String {
+        unsafe {
+            let raw_name = sdl2::sys::SDL_JoystickNameForIndex(device_index as std::os::raw::c_int);
+            if raw_name.is_null() {
+                return String::new();
             }
+            CStr::from_ptr(raw_name).to_string_lossy().into_owned()
         }
-        if owned_xinput_indices.is_empty() {
-            return false;
-        }
-        let player_index = unsafe {
-            let raw_controller = sdl2::sys::SDL_GameControllerFromInstanceID(
-                instance_id as sdl2::sys::SDL_JoystickID,
-            );
-            if raw_controller.is_null() {
-                -1
-            }
-            else {
-                sdl2::sys::SDL_GameControllerGetPlayerIndex(raw_controller)
-            }
-        };
-        player_index >= 0 && owned_xinput_indices.contains(&(player_index as u32))
     }
 
-    /// Opens a newly connected SDL2 game controller (excluding Wii Remotes and virtual slots).
+    /// Opens a newly connected SDL2 game controller (excluding Wii Remotes and this daemon's own virtual slots).
+    ///
+    /// `device_index` is an SDL *device index* (what `SDL_CONTROLLERDEVICEADDED` carries), not an instance id.
+    /// Everything needed to decide whether to open the device is read by index first, so the daemon's own
+    /// virtual pads are never opened at all.
     fn handle_device_added(
         &mut self,
         device_index: u32,
@@ -258,14 +239,66 @@ impl SdlControllerHost {
             return;
         }
 
-        let pre_open_path = Self::read_controller_path_for_index(device_index);
-        if let Some(ref device_path) = pre_open_path {
-            if is_vigem_pnp_path(device_path) {
-                debug!(
-                    "Ignoring ViGEmBus virtual controller before open at index {} ({})",
-                    device_index, device_path
-                );
+        // SDL also sends an "added" event for every controller present at start, which open_existing_controllers()
+        // has handled already: skip anything already open (or already identified as ours) without reopening it.
+        let instance_id = unsafe {
+            sdl2::sys::SDL_JoystickGetDeviceInstanceID(device_index as std::os::raw::c_int)
+        };
+        if instance_id >= 0 {
+            let instance_id = instance_id as u32;
+            if self.open_controllers.contains_key(&instance_id) || self.ignored_instances.contains(&instance_id) {
                 return;
+            }
+        }
+
+        let (vendor_id, product_id) = unsafe {
+            let index = device_index as std::os::raw::c_int;
+            (
+                sdl2::sys::SDL_JoystickGetDeviceVendor(index),
+                sdl2::sys::SDL_JoystickGetDeviceProduct(index),
+            )
+        };
+        let joystick_name = Self::read_joystick_name_for_index(device_index);
+        let pre_open_path = Self::read_controller_path_for_index(device_index);
+        // The PnP walk is only needed for devices that look like our virtual Xbox 360 pads
+        let vigem_ancestry = if is_virtual_x360_ids(vendor_id, product_id) {
+            pre_open_path.as_deref().and_then(is_vigem_pnp_path)
+        }
+        else {
+            None
+        };
+        if let Some(reason) = own_virtual_pad_reason(
+            vendor_id,
+            product_id,
+            &joystick_name,
+            pre_open_path.as_deref(),
+            &router.own_device_identifiers(),
+            &router.owned_xinput_indices(),
+            vigem_ancestry,
+        ) {
+            info!(
+                "Ignoring daemon's own virtual controller '{}' at index {} ({}; path={:?})",
+                joystick_name, device_index, reason, pre_open_path
+            );
+            if instance_id >= 0 {
+                self.ignored_instances.insert(instance_id as u32);
+            }
+            return;
+        }
+        if is_virtual_x360_ids(vendor_id, product_id) {
+            // A real pad with the same ids as our virtual ones (a wired Xbox 360 pad or one of its many clones).
+            // It used to be dropped here by an SDL player-index guess; say clearly that it is kept.
+            if cfg!(target_os = "windows") && vigem_ancestry.is_none() {
+                warn!(
+                    "Controller '{}' at index {} has the virtual pads' ids {:04x}:{:04x} and its PnP parents could not be read (path={:?}); treating it as a physical controller",
+                    joystick_name, device_index, vendor_id, product_id, pre_open_path
+                );
+            }
+            else {
+                info!(
+                    "Controller '{}' at index {} shares the virtual pads' ids {:04x}:{:04x} but is a physical device (path={:?}); opening it",
+                    joystick_name, device_index, vendor_id, product_id, pre_open_path
+                );
             }
         }
 
@@ -293,22 +326,6 @@ impl SdlControllerHost {
             return;
         }
 
-        let owned_xinput_indices = router.owned_xinput_indices();
-        if Self::is_own_virtual_gamepad(
-            vendor_id,
-            product_id,
-            &controller_name,
-            instance_id,
-            device_path.as_deref(),
-            &owned_xinput_indices,
-        ) {
-            debug!(
-                "Ignoring daemon's own virtual controller '{}' (instance {}, path={:?})",
-                controller_name, instance_id, device_path
-            );
-            return;
-        }
-
         if self.open_controllers.contains_key(&instance_id) {
             debug!(
                 "Controller '{}' (instance {}) is already open",
@@ -321,7 +338,13 @@ impl SdlControllerHost {
             Self::enable_controller_sensors(instance_id, &controller_name);
         let battery_level = Self::read_battery_level(instance_id);
         let connection_type = Self::read_connection_type(instance_id);
-        let stable_id = Self::build_stable_id(instance_id, vendor_id, product_id, &controller_name);
+        let stable_id = self.build_stable_id(
+            instance_id,
+            vendor_id,
+            product_id,
+            &controller_name,
+            device_path.as_deref(),
+        );
 
         let descriptor = ControllerDescriptor {
             id: stable_id.clone(),
@@ -365,6 +388,7 @@ impl SdlControllerHost {
         ws_server: &WsServer,
         dsu_state: &DsuState,
     ) {
+        self.ignored_instances.remove(&instance_id);
         if let Some(controller) = self.open_controllers.remove(&instance_id) {
             let controller_name = controller.name();
             self.last_sensors.remove(&instance_id);
@@ -566,25 +590,47 @@ impl SdlControllerHost {
         }
     }
 
-    /// Builds a controller ID that remains stable across reconnects when SDL serial/GUID is available.
-    fn build_stable_id(instance_id: u32, vendor_id: u16, product_id: u16, name: &str) -> String {
-        unsafe {
+    /// Builds a controller ID that remains stable across reconnects: the serial number when SDL has one
+    /// (Bluetooth / HIDAPI pads), else the device path (wired XInput pads have no serial; their path is stable
+    /// per USB port), else the SDL instance id. A second live device that would get an id already in use
+    /// (clones sharing a serial) gets the instance id appended, so two pads never collapse into one.
+    fn build_stable_id(
+        &self,
+        instance_id: u32,
+        vendor_id: u16,
+        product_id: u16,
+        name: &str,
+        device_path: Option<&str>,
+    ) -> String {
+        let serial = unsafe {
             let raw_controller = sdl2::sys::SDL_GameControllerFromInstanceID(
                 instance_id as sdl2::sys::SDL_JoystickID,
             );
-            if !raw_controller.is_null() {
+            if raw_controller.is_null() {
+                None
+            }
+            else {
                 let serial_ptr = sdl2::sys::SDL_GameControllerGetSerial(raw_controller);
-                if !serial_ptr.is_null() {
-                    if let Ok(serial) = std::ffi::CStr::from_ptr(serial_ptr).to_str() {
-                        let trimmed = serial.trim();
-                        if !trimmed.is_empty() {
-                            return format!("{vendor_id:04x}:{product_id:04x}:{trimmed}");
-                        }
-                    }
+                if serial_ptr.is_null() {
+                    None
+                }
+                else {
+                    Some(CStr::from_ptr(serial_ptr).to_string_lossy().into_owned())
                 }
             }
+        };
+        let candidate =
+            compose_stable_id(vendor_id, product_id, serial.as_deref(), device_path, name, instance_id);
+        match self.id_to_instance.get(&candidate) {
+            Some(&other) if other != instance_id && self.open_controllers.contains_key(&other) => {
+                warn!(
+                    "Controller id {} is already used by instance {}; using a per-instance id for instance {}",
+                    candidate, other, instance_id
+                );
+                format!("{candidate}#{instance_id}")
+            }
+            _ => candidate,
         }
-        format!("sdl:{vendor_id:04x}:{product_id:04x}:{name}:{instance_id}")
     }
 
     /// Queries USB/Bluetooth vendor and product IDs for an SDL controller instance.
@@ -724,7 +770,97 @@ fn current_timestamp_us() -> u64 {
         .unwrap_or(0)
 }
 
+/// `true` for the vendor/product ids our virtual pads use (Microsoft Xbox 360 wired: 045e:028e).
+/// Many *real* wired pads (genuine and clones) use exactly the same ids, so this alone proves nothing.
+fn is_virtual_x360_ids(vendor_id: u16, product_id: u16) -> bool {
+    vendor_id == MICROSOFT_XBOX360_VENDOR_ID && product_id == MICROSOFT_XBOX360_PRODUCT_ID
+}
+
+/// Parses SDL's XInput-driver device path (`"XInput#N"`) into the XInput user index `N`.
+fn parse_xinput_driver_path(device_path: &str) -> Option<u32> {
+    let rest = device_path.trim().strip_prefix("XInput#")?;
+    rest.parse::<u32>().ok().filter(|index| *index < 4)
+}
+
+/// Decides whether an SDL device is one of this daemon's own virtual pads, from positive evidence only.
+/// Returns the reason when it is, `None` when it must be treated as a physical controller.
+///
+/// Evidence, strongest first:
+/// - its device path is one of our virtual devices' paths (Linux uinput `/dev/input/eventN`);
+/// - (045e:028e only) its device name is our uinput name `Virtual Pad N`;
+/// - (045e:028e only) its Windows PnP ancestry is ViGEmBus (`vigem_ancestry == Some(true)`);
+/// - (045e:028e only) SDL's XInput driver serves it (path `XInput#N`) and `N` is an XInput slot a ViGEm pad owns.
+///
+/// What is *not* evidence: SDL's player index. The previous code compared it with the ViGEm-owned XInput
+/// slots, but SDL hands out player indices itself (first free number, 0..), unrelated to XInput slots for the
+/// RAWINPUT driver that serves XInput pads here. With four virtual pads owning XInput slots 0-3, a real wired
+/// 045e:028e pad got player index 0-3 at start-up or on any replug and was silently ignored: it did nothing.
+fn own_virtual_pad_reason(
+    vendor_id: u16,
+    product_id: u16,
+    joystick_name: &str,
+    device_path: Option<&str>,
+    own_device_paths: &HashSet<String>,
+    owned_xinput_indices: &HashSet<u32>,
+    vigem_ancestry: Option<bool>,
+) -> Option<&'static str> {
+    if let Some(path) = device_path {
+        let path = path.trim();
+        if !path.is_empty() && own_device_paths.iter().any(|own| own.eq_ignore_ascii_case(path)) {
+            return Some("device path is one of the virtual slots");
+        }
+    }
+    if !is_virtual_x360_ids(vendor_id, product_id) {
+        return None;
+    }
+    if joystick_name.starts_with("Virtual Pad ") {
+        return Some("device name is a virtual slot's name");
+    }
+    if vigem_ancestry == Some(true) {
+        return Some("PnP parent is the ViGEmBus driver");
+    }
+    if let Some(user_index) = device_path.and_then(parse_xinput_driver_path) {
+        if owned_xinput_indices.contains(&user_index) {
+            return Some("XInput slot owned by a ViGEm virtual pad");
+        }
+    }
+    None
+}
+
+/// 64-bit FNV-1a, a small stable hash (the std hasher is not guaranteed stable across Rust releases).
+fn fnv1a64(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// Composes a controller id: `vid:pid:serial`, else `path:vid:pid:<hash of the device path>`, else the
+/// per-connection `sdl:vid:pid:name:instance` (the only form that changes on every reconnect).
+fn compose_stable_id(
+    vendor_id: u16,
+    product_id: u16,
+    serial: Option<&str>,
+    device_path: Option<&str>,
+    name: &str,
+    instance_id: u32,
+) -> String {
+    if let Some(serial) = serial.map(str::trim).filter(|value| !value.is_empty()) {
+        return format!("{vendor_id:04x}:{product_id:04x}:{serial}");
+    }
+    if let Some(path) = device_path.map(str::trim).filter(|value| !value.is_empty()) {
+        return format!(
+            "path:{vendor_id:04x}:{product_id:04x}:{:016x}",
+            fnv1a64(&path.to_ascii_lowercase())
+        );
+    }
+    format!("sdl:{vendor_id:04x}:{product_id:04x}:{name}:{instance_id}")
+}
+
 /// Converts a Windows SDL device interface path into a PnP device instance ID.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn extract_pnp_instance_id_from_sdl_path(device_path: &str) -> Option<String> {
     let trimmed = device_path.trim().trim_end_matches('\0');
     if trimmed.is_empty() {
@@ -743,7 +879,8 @@ fn extract_pnp_instance_id_from_sdl_path(device_path: &str) -> Option<String> {
         .trim_end_matches('#');
 
     let instance_id = without_guid.replace('#', "\\");
-    if !instance_id.contains('\\') {
+    // A PnP instance id has at least three parts, ENUMERATOR\DEVICE-ID\INSTANCE (SDL's XInput driver uses "XInput#N")
+    if instance_id.split('\\').filter(|part| !part.is_empty()).count() < 3 {
         return None;
     }
 
@@ -751,6 +888,7 @@ fn extract_pnp_instance_id_from_sdl_path(device_path: &str) -> Option<String> {
 }
 
 /// Evaluates PnP devnode identifiers and registry metadata for ViGEmBus ancestry.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn is_vigem_devnode_metadata(
     device_id: Option<&str>,
     service: Option<&str>,
@@ -773,8 +911,10 @@ fn is_vigem_devnode_metadata(
         }
     }
     if let Some(description_value) = description {
+        // ViGEmBus describes itself as "Nefarius Virtual Gamepad Emulation Bus". A bare "virtual gamepad" is not
+        // enough: other drivers use those words too, and a false match here hides a real controller.
         let lower = description_value.to_ascii_lowercase();
-        if lower.contains("vigem") || lower.contains("virtual gamepad") {
+        if lower.contains("vigem") || lower.contains("virtual gamepad emulation") {
             return true;
         }
     }
@@ -820,12 +960,11 @@ fn read_devnode_string_property(devinst: u32, property: u32) -> Option<String> {
 }
 
 /// Walks Windows PnP parent devnodes to determine whether `device_path` belongs to ViGEmBus.
+/// `Some(true)`: a ViGEmBus devnode is an ancestor. `Some(false)`: the device was found and none is.
+/// `None`: the path is not a PnP device path or the device could not be located (unknown).
 #[cfg(target_os = "windows")]
-fn is_vigem_pnp_path(device_path: &str) -> bool {
-    let instance_id = match extract_pnp_instance_id_from_sdl_path(device_path) {
-        Some(value) => value,
-        None => return false,
-    };
+fn is_vigem_pnp_path(device_path: &str) -> Option<bool> {
+    let instance_id = extract_pnp_instance_id_from_sdl_path(device_path)?;
 
     let wide_id: Vec<u16> = instance_id.encode_utf16().chain(std::iter::once(0)).collect();
     let mut current_devinst: u32 = 0;
@@ -837,7 +976,8 @@ fn is_vigem_pnp_path(device_path: &str) -> bool {
         )
     };
     if locate_result != CM_CR_SUCCESS {
-        return false;
+        debug!("CM_Locate_DevNodeW failed (0x{:x}) for {}", locate_result, instance_id);
+        return None;
     }
 
     for _ in 0..16 {
@@ -853,7 +993,7 @@ fn is_vigem_pnp_path(device_path: &str) -> bool {
             manufacturer.as_deref(),
             description.as_deref(),
         ) {
-            return true;
+            return Some(true);
         }
 
         let mut parent_devinst: u32 = 0;
@@ -865,13 +1005,13 @@ fn is_vigem_pnp_path(device_path: &str) -> bool {
         current_devinst = parent_devinst;
     }
 
-    false
+    Some(false)
 }
 
-/// Stub PnP check on non-Windows platforms.
+/// Stub PnP check on non-Windows platforms (no ViGEmBus there).
 #[cfg(not(target_os = "windows"))]
-fn is_vigem_pnp_path(_device_path: &str) -> bool {
-    false
+fn is_vigem_pnp_path(_device_path: &str) -> Option<bool> {
+    Some(false)
 }
 
 /// Configures SDL2 hints required for background polling and HIDAPI controller/sensor support.
@@ -879,6 +1019,12 @@ fn configure_sdl_hints() {
     let hints = [
         ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"),
         ("SDL_JOYSTICK_RAWINPUT", "1"),
+        // RAWINPUT pairs each XInput-class pad with an XInput slot (to read the separate triggers and Guide) by
+        // finding the one slot whose state matches. Our four ViGEm pads own the XInput slots and mirror the
+        // physical pads, so a wired pad would be paired with *its own virtual pad*: triggers then read back
+        // what we wrote (stuck at 0), Guide never registers, and rumble would go to the virtual pad. Off: the
+        // triggers come from the HID report instead.
+        ("SDL_JOYSTICK_RAWINPUT_CORRELATE_XINPUT", "0"),
         ("SDL_JOYSTICK_HIDAPI_SWITCH", "1"),
         ("SDL_JOYSTICK_HIDAPI_JOY_CONS", "1"),
         ("SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", "0"),
@@ -1112,6 +1258,20 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
     });
 
+    // Forward held menu buttons to Node.js, which relays them to the pause menu window (the browser Gamepad API
+    // does not reliably reach that window on Windows while a fullscreen game owns the foreground).
+    let menu_broadcaster = ws_server.event_broadcaster();
+    input_router.on_menu_input(move |controller_id, slot_index, buttons| {
+        let event = DaemonEvent::MenuInput {
+            controller_id,
+            slot_index,
+            buttons,
+        };
+        if let Ok(json) = serde_json::to_string(&event) {
+            let _ = menu_broadcaster.send(json);
+        }
+    });
+
     // Forward virtual device force-feedback rumble back to assigned physical controllers.
     let rumble_queue: Arc<Mutex<Vec<PendingRumble>>> = Arc::new(Mutex::new(Vec::new()));
     for slot_index in 0..SLOT_COUNT {
@@ -1174,7 +1334,86 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_pnp_instance_id_from_sdl_path, is_vigem_devnode_metadata};
+    use std::collections::HashSet;
+
+    use super::{
+        compose_stable_id, extract_pnp_instance_id_from_sdl_path, is_vigem_devnode_metadata,
+        own_virtual_pad_reason, parse_xinput_driver_path,
+    };
+
+    const RAW_X360_PATH: &str =
+        "\\\\?\\HID#VID_045E&PID_028E&IG_00#3&1fe012d6&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+
+    fn set<T: std::hash::Hash + Eq + Clone>(items: &[T]) -> HashSet<T> {
+        items.iter().cloned().collect()
+    }
+
+    #[test]
+    fn real_wired_x360_pad_is_never_dropped_for_sharing_our_ids() {
+        // Four ViGEm pads own XInput slots 0-3; a real 045e:028e pad served by RAWINPUT whose PnP parents are
+        // a USB hub (not ViGEmBus) must be opened, whatever SDL player index it was given.
+        let owned = set(&[0u32, 1, 2, 3]);
+        let own_paths = set(&[
+            "vigem://x360/slot-1/xinput-0".to_string(),
+            "vigem://x360/slot-2/xinput-1".to_string(),
+        ]);
+        assert_eq!(
+            own_virtual_pad_reason(0x045E, 0x028E, "Xbox 360 Controller", Some(RAW_X360_PATH), &own_paths, &owned, Some(false)),
+            None
+        );
+        // Unknown ancestry is not evidence either
+        assert_eq!(
+            own_virtual_pad_reason(0x045E, 0x028E, "Controller (XBOX 360 For Windows)", Some(RAW_X360_PATH), &own_paths, &owned, None),
+            None
+        );
+        // Nor is a missing path
+        assert_eq!(
+            own_virtual_pad_reason(0x045E, 0x028E, "Xbox 360 Controller", None, &own_paths, &owned, None),
+            None
+        );
+    }
+
+    #[test]
+    fn own_virtual_pads_are_recognised_by_positive_evidence() {
+        let none_owned: HashSet<u32> = HashSet::new();
+        let linux_paths = set(&["/dev/input/event21".to_string()]);
+        assert!(own_virtual_pad_reason(0x045E, 0x028E, "Xbox 360 Controller", Some("/dev/input/event21"), &linux_paths, &none_owned, Some(false)).is_some());
+        assert!(own_virtual_pad_reason(0x045E, 0x028E, "Virtual Pad 2", Some("/dev/input/event30"), &linux_paths, &none_owned, Some(false)).is_some());
+        assert!(own_virtual_pad_reason(0x045E, 0x028E, "Xbox 360 Controller", Some(RAW_X360_PATH), &HashSet::new(), &none_owned, Some(true)).is_some());
+        // SDL's XInput driver (RAWINPUT unavailable): its path names the XInput slot, which is real evidence
+        let owned = set(&[1u32, 2]);
+        assert!(own_virtual_pad_reason(0x045E, 0x028E, "XInput Controller", Some("XInput#2"), &HashSet::new(), &owned, None).is_some());
+        assert_eq!(own_virtual_pad_reason(0x045E, 0x028E, "XInput Controller", Some("XInput#0"), &HashSet::new(), &owned, None), None);
+    }
+
+    #[test]
+    fn other_ids_are_physical_unless_the_path_is_ours() {
+        let owned = set(&[0u32, 1, 2, 3]);
+        assert_eq!(own_virtual_pad_reason(0x045E, 0x0B12, "Virtual Pad 1", Some("x"), &HashSet::new(), &owned, Some(true)), None);
+        assert_eq!(own_virtual_pad_reason(0x054C, 0x09CC, "Wireless Controller", Some("XInput#0"), &HashSet::new(), &owned, None), None);
+        assert!(own_virtual_pad_reason(0x054C, 0x09CC, "x", Some("/dev/input/event5"), &set(&["/dev/input/event5".to_string()]), &owned, None).is_some());
+    }
+
+    #[test]
+    fn parses_sdl_xinput_driver_paths_only() {
+        assert_eq!(parse_xinput_driver_path("XInput#0"), Some(0));
+        assert_eq!(parse_xinput_driver_path("XInput#3"), Some(3));
+        assert_eq!(parse_xinput_driver_path("XInput#4"), None);
+        assert_eq!(parse_xinput_driver_path(RAW_X360_PATH), None);
+        assert_eq!(extract_pnp_instance_id_from_sdl_path("XInput#1"), None);
+    }
+
+    #[test]
+    fn stable_ids_survive_reconnects_without_a_serial() {
+        let first = compose_stable_id(0x045E, 0x028E, None, Some(RAW_X360_PATH), "Xbox 360 Controller", 7);
+        let again = compose_stable_id(0x045E, 0x028E, Some("  "), Some(RAW_X360_PATH), "Xbox 360 Controller", 12);
+        assert_eq!(first, again);
+        assert!(first.starts_with("path:045e:028e:"));
+        let other_port = compose_stable_id(0x045E, 0x028E, None, Some("\\\\?\\HID#VID_045E&PID_028E&IG_00#3&aaaa&0&0000#{x}"), "Xbox 360 Controller", 7);
+        assert_ne!(first, other_port);
+        assert_eq!(compose_stable_id(0x057E, 0x2009, Some("98:B6:E9:00:11:22"), Some("p"), "Pro", 1), "057e:2009:98:B6:E9:00:11:22");
+        assert_eq!(compose_stable_id(0x1234, 0x5678, None, None, "Pad", 3), "sdl:1234:5678:Pad:3");
+    }
 
     #[test]
     fn extracts_pnp_instance_id_from_windows_hid_path() {
@@ -1218,6 +1457,14 @@ mod tests {
             None,
             Some("Nefarius Virtual Gamepad Emulation Bus")
         ));
+        // Hubs and host controllers above a real USB pad, and other "virtual gamepad" drivers, do not match
+        assert!(!is_vigem_devnode_metadata(
+            Some("USB\\ROOT_HUB30\\4&2d2b2b7b&0&0"),
+            Some("USBHUB3"),
+            Some("(Standard USB HUBs)"),
+            Some("USB Root Hub (USB 3.0)")
+        ));
+        assert!(!is_vigem_devnode_metadata(None, None, Some("Valve"), Some("Steam Virtual Gamepad")));
         assert!(!is_vigem_devnode_metadata(
             Some("USB\\VID_045E&PID_028E\\08FEC0A1"),
             Some("xusb22"),

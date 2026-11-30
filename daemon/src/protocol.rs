@@ -59,6 +59,19 @@ pub enum DaemonEvent {
         /// `true` while Back+Start are held simultaneously; `false` when released.
         held: bool,
     },
+    /// Emitted whenever the set of held menu buttons of a physical controller (or combined Joy-Con pair)
+    /// changes. Lets the app's pause menu be driven straight from the daemon, which reads the controllers
+    /// in the background, instead of the browser Gamepad API (Windows only gives that to the focused window).
+    MenuInput {
+        /// Controller id (the left half's id for a combined Joy-Con pair).
+        #[serde(rename = "controllerId")]
+        controller_id: String,
+        /// Virtual slot index (`0..4`) the controller is assigned to, if any.
+        #[serde(rename = "slotIndex")]
+        slot_index: Option<usize>,
+        /// Held buttons, by name (see `router::MENU_BUTTON_NAMES`); left-stick directions count as d-pad ones.
+        buttons: Vec<String>,
+    },
 }
 
 /// Commands sent from the Node.js application to `virtualpad-daemon`.
@@ -385,7 +398,18 @@ mod tests {
                 slot_index: Some(0),
                 held: true,
             },
+            DaemonEvent::MenuInput {
+                controller_id: "ctrl-1".to_string(),
+                slot_index: None,
+                buttons: vec!["a".to_string(), "up".to_string()],
+            },
         ];
+
+        let menu = serde_json::to_value(&events[events.len() - 1]).expect("menu event should serialize");
+        assert_eq!(
+            menu,
+            json!({ "type": "MenuInput", "controllerId": "ctrl-1", "slotIndex": null, "buttons": ["a", "up"] })
+        );
 
         for event in events {
             let serialized = serde_json::to_string(&event).expect("event should serialize");

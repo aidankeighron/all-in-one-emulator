@@ -174,3 +174,23 @@ test('Windows pause combo: the controller-watch page is served, and Back + Start
         assert.strictEqual((await api(port, 'GET', '/api/status')).body.paused, false);
     } finally { srv.close(); }
 });
+
+test('pause window input: the daemon menu-input stream starts with a snapshot, and the pause page listens to it', async () => {
+    const { server: srv, port } = await server.start({ port: 0 });
+    const abort = new AbortController();
+    try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/daemon/menu-input`, { signal: abort.signal });
+        assert.strictEqual(res.status, 200);
+        assert.match(res.headers.get('content-type'), /text\/event-stream/);
+        const reader = res.body.getReader();
+        let text = '';
+        while (!text.includes('\n\n')) text += new TextDecoder().decode((await reader.read()).value);
+        assert.deepStrictEqual(JSON.parse(text.replace(/^data: /, '').trim()), { daemon: false, pads: [] });
+        const page = await (await fetch(`http://127.0.0.1:${port}/?pause=1`)).text();
+        assert.match(page, /api\/daemon\/menu-input/);
+    } finally {
+        abort.abort();
+        if (srv.closeAllConnections) srv.closeAllConnections();
+        srv.close();
+    }
+});

@@ -379,3 +379,27 @@ test('VirtualPadClient emits pause-combo events from PauseComboChanged daemon me
         await daemon.close();
     }
 });
+
+test('VirtualPadClient emits menu-input events from MenuInput daemon messages', async () => {
+    const daemon = await createMockDaemon();
+    const client = createClient({ port: daemon.port, reconnectMs: 500, log: () => {} });
+
+    try {
+        const connectedPromise = waitForEvent(client, 'connected');
+        await client.connect();
+        await connectedPromise;
+
+        const [socket] = [...daemon.sockets];
+        const firstPromise = waitForEvent(client, 'menu-input');
+        daemon.send(socket, { type: 'MenuInput', controllerId: 'path:045e:028e:00ff', slotIndex: 1, buttons: ['a', 'up', 7] });
+        assert.deepStrictEqual(await firstPromise, { controllerId: 'path:045e:028e:00ff', slotIndex: 1, buttons: ['a', 'up'] });
+
+        const secondPromise = waitForEvent(client, 'menu-input');
+        daemon.send(socket, { type: 'MenuInput', controllerId: 'pad', slotIndex: null, buttons: [] });
+        assert.deepStrictEqual(await secondPromise, { controllerId: 'pad', slotIndex: null, buttons: [] });
+    }
+    finally {
+        client.disconnect();
+        await daemon.close();
+    }
+});

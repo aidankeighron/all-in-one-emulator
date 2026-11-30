@@ -3839,6 +3839,7 @@
             const g = status && status.game && allGames.find(x => x.path === status.game.path);
             Object.assign(pause, { open: true, i: PAUSE_START, confirm: null, changed: false, restart: !!(status && status.controllersChanged), busy: false, frozen: !!(status && status.frozen), title: g ? g.title : 'Game paused' });
             lastInputTime = Date.now() + 600;       // the buttons that opened it may still be held
+            markHeldNow();                          // ...and they count only once they have been let go
             Sfx.unlock();
             Sfx.play('open');
             document.getElementById('pause-overlay').classList.add('open');
@@ -5111,6 +5112,59 @@
             for (const k of [...heldAtStart.keys()]) if (!seen.has(k)) heldAtStart.delete(k);
         }
         const down = (gp, n) => n !== undefined && n >= 0 && !!gp.buttons[n]?.pressed && !(heldAtStart.get(gp.index) || new Set()).has(n);
+        // A screen that opens while buttons are down (the pause menu: Back + Start, or Home, still held) ignores those
+        // buttons until they have been let go. updateHeld() only records them in the first seconds after the page loads,
+        // and the pause window is loaded long before it is shown.
+        function markHeldNow() {
+            for (const gp of (navigator.getGamepads ? [...navigator.getGamepads()] : [])) {
+                if (!gp) continue;
+                const set = new Set();
+                gp.buttons.forEach((b, n) => { if (b.pressed) set.add(n); });
+                heldAtStart.set(gp.index, set);
+            }
+            for (const pad of daemonMenu.pads.values()) pad.held = new Set(pad.buttons);
+        }
+
+        // The pause window's controller input, straight from virtualpad-daemon (server: GET /api/daemon/menu-input).
+        // On Windows the browser only gives gamepad input to the window that has the focus, and a fullscreen game keeps
+        // the focus (Windows does not let a background app take it) even with the pause window on top of it, so the
+        // browser's gamepads did nothing there. The daemon reads every controller in the background and says which
+        // menu buttons each one holds, in the virtual pads' Xbox layout (A is the bottom button).
+        const daemonMenu = { live: false, pads: new Map() };     // id -> {buttons: Set, held: Set, changedAt}
+        (function watchDaemonMenu() {
+            if (!isPauseWindow || typeof EventSource === 'undefined') return;
+            const source = new EventSource('/api/daemon/menu-input');
+            source.onmessage = e => {
+                let data;
+                try { data = JSON.parse(e.data); } catch { return; }
+                daemonMenu.live = !!data.daemon;
+                const now = Date.now(), seen = new Set();
+                for (const p of data.pads || []) {
+                    seen.add(p.id);
+                    const before = daemonMenu.pads.get(p.id);
+                    const buttons = new Set(p.buttons || []);
+                    const same = before && before.buttons.size === buttons.size && [...buttons].every(b => before.buttons.has(b));
+                    const held = before ? new Set([...before.held].filter(b => buttons.has(b))) : new Set();
+                    daemonMenu.pads.set(p.id, { buttons, held, changedAt: before ? (same ? before.changedAt : now) : now });
+                }
+                for (const id of [...daemonMenu.pads.keys()]) if (!seen.has(id)) daemonMenu.pads.delete(id);
+            };
+            source.onerror = () => { daemonMenu.live = false; };     // EventSource reconnects by itself
+        })();
+
+        // The menu input of the controller used last, from the daemon (same shape as readPads() returns)
+        function daemonMenuState() {
+            const pads = [...daemonMenu.pads.values()];
+            const st = { count: pads.length, up: false, down: false, left: false, right: false, a: false, b: false, x: false, y: false,
+                         lb: false, rb: false, start: false, back: false, scroll: 0, ids: [], pressed: [] };
+            if (!pads.length) return st;
+            const pad = pads.reduce((best, p) => (p.changedAt > best.changedAt ? p : best), pads[0]);
+            const on = n => pad.buttons.has(n) && !pad.held.has(n);
+            for (const n of ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'lb', 'rb', 'start', 'back']) st[n] = on(n);
+            st.ids = ['virtualpad-daemon'];
+            st.pressed = [...pad.buttons].filter(on);
+            return st;
+        }
         function stdPressed(gp, i) {
             if (!isNintendoPad(gp)) return down(gp, i);
             const [vendor, product] = padIds(gp);
@@ -5134,6 +5188,16 @@
         function readPads() {
             const now = Date.now();
             updateHeld();
+            // The pause window steers itself from the daemon whenever it runs (see daemonMenu above). Real Wii Remotes
+            // (Linux) are not the daemon's: whichever of the two was used last counts.
+            if (isPauseWindow && daemonMenu.live) {
+                const st = daemonMenuState();
+                const remotes = [...wiiRemotes.values()];
+                const remote = remotes.reduce((best, r) => (!best || r.changedAt > best.changedAt ? r : best), null);
+                const latest = Math.max(0, ...[...daemonMenu.pads.values()].map(p => p.changedAt));
+                st.count += remotes.length;
+                return remote && remote.changedAt > latest ? wiiRemoteState(remote, st.count) : st;
+            }
             let pads = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(gp => gp && !isWiiRemotePad(gp));
             const standardNonNintendo = pads.filter(gp => gp.mapping === 'standard' && !isNintendoPad(gp));
             if (padDaemonConnected && standardNonNintendo.length) {
@@ -5474,7 +5538,11 @@
             // Only the pause screen lives here: no music, no save sync, just watch whether the game is paused
             Sfx.load().catch(() => {});
             loadGames();
-            setInterval(async () => { try { syncPauseMenu(await (await fetch('/api/status')).json()); } catch { /* the server is busy */ } }, 400);
+            const checkPaused = async () => { try { syncPauseMenu(await (await fetch('/api/status')).json()); } catch { /* the server is busy */ } };
+            setInterval(checkPaused, 400);
+            // electron/main.js calls this the moment it shows the window, so the menu (with Change controllers focused)
+            // is there at once rather than at the next status check
+            window.pauseWindowShown = checkPaused;
         } else {
             Sfx.load().then(() => { Sfx.play('boot'); Sfx.startMusic(); }).catch(() => {});
             // The menu's music is for the menu: it stops while another window is in front or the menu is minimised

@@ -693,6 +693,26 @@ body.on-pads .wii-dock-svg .dock-pads-shape {
     color: #e0e8f0;
 }
 
+/* The dark rule above outranks `.wp-btn.pad-focus` / `.wp-btn.confirm` (three selectors against two), so in the dark
+   theme the focused pause-menu button kept its dark border and only a faint glow showed: it looked like nothing had
+   the focus. Restate the focus and confirm looks for the dark theme, a little stronger to read on a dark panel. */
+:root[data-theme="dark"] .wp-btn.pad-focus,
+:root[data-theme="dark"] .wp-btn:hover:not(:disabled) {
+    border-color: var(--wii-blue);
+    box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.6), 0 0 26px var(--wii-blue-glow), 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="dark"] .wp-btn.confirm {
+    border-color: #e0a020;
+    color: #f6dca0;
+    background: linear-gradient(180deg, #4a3b1a 0%, #3a2e12 100%);
+}
+
+:root[data-theme="dark"] .wp-btn.confirm.pad-focus {
+    border-color: #f0b84a;
+    box-shadow: 0 0 0 3px rgba(240, 184, 74, 0.55), 0 0 22px rgba(240, 184, 74, 0.6);
+}
+
 :root[data-theme="dark"] .wp-pad {
     background: #121822;
     border-color: #273342;

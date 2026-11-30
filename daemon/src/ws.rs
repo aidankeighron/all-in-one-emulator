@@ -271,6 +271,8 @@ async fn handle_ndjson_connection(
     latest_state: Arc<RwLock<Option<String>>>,
 ) {
     info!("IPC ndjson client connected: {}", peer_address);
+    // Small, frequent events (menu input, pause combo): do not let Nagle batch them behind unacknowledged data.
+    let _ = stream.set_nodelay(true);
     let mut event_receiver = event_sender.subscribe();
     let (read_half, mut write_half) = stream.into_split();
     let mut lines = BufReader::new(read_half).lines();
