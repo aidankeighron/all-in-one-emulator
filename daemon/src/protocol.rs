@@ -103,6 +103,8 @@ pub enum DaemonCommand {
     AutoAssign,
     /// Request an immediate [`DaemonEvent::StateUpdate`] snapshot from the daemon.
     QueryState,
+    /// Request clean daemon shutdown so virtual devices unplug before process exit.
+    Shutdown,
 }
 
 /// Backwards-compatible alias for [`DaemonCommand`].
@@ -149,7 +151,7 @@ impl DaemonCommand {
                 }
                 Ok(())
             }
-            DaemonCommand::AutoAssign | DaemonCommand::QueryState => Ok(()),
+            DaemonCommand::AutoAssign | DaemonCommand::QueryState | DaemonCommand::Shutdown => Ok(()),
         }
     }
 }
@@ -440,6 +442,7 @@ mod tests {
             ),
             (json!({ "type": "AutoAssign" }), DaemonCommand::AutoAssign),
             (json!({ "type": "QueryState" }), DaemonCommand::QueryState),
+            (json!({ "type": "Shutdown" }), DaemonCommand::Shutdown),
         ];
 
         for (payload, expected) in cases {

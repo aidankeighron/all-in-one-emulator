@@ -88,9 +88,46 @@ function createRunner({ platform = platformLib.current(), env = process.env, get
                 stdio: ['ignore', 'ignore', 'pipe']
             });
             let stderr = '';
-            child.stderr.on('data', d => { stderr = (stderr + d).slice(-2000); });
-            child.on('error', err => onExit(1, err.message));
-            child.on('close', code => onExit(code, stderr));
+            let finished = false;
+            /** @type {ReturnType<typeof setTimeout>|null} */
+            let exitFlushTimer = null;
+
+            /**
+             * Invokes the exit callback once and clears pending stderr flush timers.
+             * @param {number|null} code - Process exit code
+             * @param {string} errorText - Collected stderr or spawn error message
+             * @returns {void}
+             */
+            const complete = (code, errorText) => {
+                if (finished) {
+                    return;
+                }
+                finished = true;
+                if (exitFlushTimer !== null) {
+                    clearTimeout(exitFlushTimer);
+                    exitFlushTimer = null;
+                }
+                onExit(code, errorText);
+            };
+
+            if (child.stderr) {
+                child.stderr.on('data', d => {
+                    stderr = (stderr + d).slice(-2000);
+                });
+            }
+            child.on('error', err => complete(1, err.message));
+            child.on('exit', code => {
+                // Do not let inherited child handles keeping stderr open leave `current` stuck running.
+                if (!finished && exitFlushTimer === null) {
+                    exitFlushTimer = setTimeout(() => {
+                        if (child.stderr && typeof child.stderr.destroy === 'function') {
+                            child.stderr.destroy();
+                        }
+                        complete(code, stderr);
+                    }, 150);
+                }
+            });
+            child.on('close', code => complete(code, stderr));
             return child;
         },
 

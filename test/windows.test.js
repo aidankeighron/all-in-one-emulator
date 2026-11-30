@@ -80,6 +80,32 @@ test('runner (Windows): starts the program in its own folder, reports exit, and 
 
     const missing = await new Promise(resolve => createRunner({ platform: 'win32', env: {}, getPaths: () => ({}) }).launch(emu('dolphin'), [], (code, err) => resolve([code, err])));
     assert.deepStrictEqual(missing, [1, 'Dolphin was not found']);
+
+    let destroyedStderr = false;
+    const lingeringRunner = createRunner({
+        platform: 'win32',
+        env: {},
+        getPaths: () => ({ ryujinx: exe }),
+        spawnImpl: () => {
+            const child = new EventEmitter();
+            child.stderr = new EventEmitter();
+            child.stderr.destroy = () => {
+                destroyedStderr = true;
+            };
+            child.pid = 9999;
+            // Emit 'exit' without ever emitting 'close' to simulate a lingering subprocess holding stderr.
+            setImmediate(() => {
+                child.stderr.emit('data', 'late detail');
+                child.emit('exit', 0, null);
+            });
+            return child;
+        }
+    });
+    const lingeringExit = await new Promise((resolve) => {
+        lingeringRunner.launch(emu('ryujinx'), [], (code, err) => resolve({ code, err }));
+    });
+    assert.deepStrictEqual(lingeringExit, { code: 0, err: 'late detail' });
+    assert.strictEqual(destroyedStderr, true);
 });
 
 test('runner (Linux): everything goes through Flatpak, and the menu installs emulators', async () => {

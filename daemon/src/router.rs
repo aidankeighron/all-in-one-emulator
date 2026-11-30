@@ -977,6 +977,7 @@ impl InputRouter {
                 mode,
             } => self.set_joycon_mode(&controller_id, mode),
             DaemonCommand::QueryState => Ok(vec![self.build_state_update()]),
+            DaemonCommand::Shutdown => Ok(Vec::new()),
         }
     }
 
@@ -1838,5 +1839,14 @@ mod tests {
                 ("jc-right".to_string(), Some(0), false),
             ]
         );
+    }
+
+    #[test]
+    fn handle_command_accepts_shutdown() {
+        let mut router = InputRouter::new_headless();
+        let events = router
+            .handle_command(DaemonCommand::Shutdown)
+            .expect("shutdown command should succeed");
+        assert!(events.is_empty());
     }
 }

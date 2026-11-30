@@ -440,3 +440,43 @@ test('module exports expected singleton lifecycle interface', () => {
     assert.strictEqual(daemonLifecycleModule.isRunning(), false);
     assert.strictEqual(daemonLifecycleModule.pid(), null);
 });
+
+test('_sendIpcShutdownSignal delivers Shutdown JSON over TCP ndjson and returns false on unused port', async () => {
+    const netModule = require('net');
+    /** @type {string[]} */
+    const received = [];
+    /** @type {(() => void)|null} */
+    let resolvePayloadReceived = null;
+    const payloadReceived = new Promise((resolve) => {
+        resolvePayloadReceived = resolve;
+    });
+
+    const mockServer = netModule.createServer((socket) => {
+        socket.on('data', (chunk) => {
+            received.push(chunk.toString('utf8'));
+        });
+        socket.on('end', () => {
+            if (resolvePayloadReceived !== null) {
+                resolvePayloadReceived();
+            }
+        });
+    });
+
+    await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+    const addressInfo = mockServer.address();
+    assert.ok(addressInfo && typeof addressInfo === 'object');
+
+    const lifecycle = new DaemonLifecycle();
+    try {
+        const accepted = await lifecycle._sendIpcShutdownSignal(addressInfo.port);
+        assert.strictEqual(accepted, true);
+        await payloadReceived;
+        assert.strictEqual(JSON.parse(received.join('').trim()).type, 'Shutdown');
+    }
+    finally {
+        await new Promise((resolve) => mockServer.close(resolve));
+    }
+
+    const rejected = await lifecycle._sendIpcShutdownSignal(addressInfo.port);
+    assert.strictEqual(rejected, false);
+});

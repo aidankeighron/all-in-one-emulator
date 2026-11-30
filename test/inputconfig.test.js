@@ -379,3 +379,27 @@ test('Ryujinx: gamepads take the Switch players from the first (a Wii Remote is 
     assert.strictEqual(p2.controller_type, 'ProController');
     assert.ok(!list.some(e => e.player_index === 'Player3'), 'nobody is left on player 3 behind an empty player 2');
 });
+
+test('Ryujinx: restore strips Handheld entries when docked_mode is currently enabled', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'undo-dock-'));
+    const dir = path.join(home, '.var/app/io.github.ryubing.Ryujinx/config/Ryujinx');
+    fs.mkdirSync(dir, { recursive: true });
+    const configPath = path.join(dir, 'Config.json');
+    fs.writeFileSync(configPath, JSON.stringify({
+        docked_mode: true,
+        input_config: [{ id: 'new-1', player_index: 'Player1', controller_type: 'ProController' }]
+    }));
+    fs.writeFileSync(`${configPath}.emulator-menu.last`, JSON.stringify({
+        docked_mode: false,
+        input_config: [
+            { id: 'hh-1', player_index: 'Handheld', controller_type: 'Handheld' },
+            { id: 'p2-1', player_index: 'Player2', controller_type: 'ProController' }
+        ]
+    }));
+
+    assert.strictEqual(inputconfig.restore('ryujinx', { home, platform: 'linux', env: {} }), true);
+    const restored = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    assert.ok(!restored.input_config.some((entry) => entry.player_index === 'Handheld' || entry.controller_type === 'Handheld'));
+    assert.strictEqual(restored.input_config.length, 1);
+    assert.strictEqual(restored.input_config[0].player_index, 'Player2');
+});

@@ -3,6 +3,7 @@
 
 const childProcessModule = require('child_process');
 const fileSystemModule = require('fs');
+const netModule = require('net');
 const operatingSystem = require('os');
 const path = require('path');
 
@@ -534,6 +535,10 @@ class DaemonLifecycle {
         this._stopping = false;
         this._startupCompleted = false;
 
+        if (this._spawnProcess === childProcessModule.spawn) {
+            await this._shutdownExistingDaemonOnPort(validated.websocketPort);
+        }
+
         this._startPromise = this._launchDaemonProcess(resolvedBinaryPath, validated.websocketPort, validated.dsuPort);
 
         try {
@@ -794,6 +799,89 @@ class DaemonLifecycle {
     }
 
     /**
+     * Sends a fire-and-forget IPC `{ type: 'Shutdown' }` command over TCP ndjson to cleanly
+     * unplug virtual ViGEm slots before process exit.
+     *
+     * @private
+     * @param {number} port - Target daemon IPC port.
+     * @returns {Promise<boolean>} True if a listener accepted the shutdown frame, else false.
+     */
+    _sendIpcShutdownSignal(port) {
+        if (!Number.isInteger(port) || port < 1 || port > 65535) {
+            return Promise.resolve(false);
+        }
+
+        return new Promise((resolve) => {
+            let settled = false;
+            const settle = (accepted) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                resolve(accepted);
+            };
+
+            const socket = netModule.createConnection({ host: '127.0.0.1', port });
+            socket.setTimeout(300);
+            socket.once('connect', () => {
+                socket.end(`${JSON.stringify({ type: 'Shutdown' })}\n`, () => {
+                    settle(true);
+                });
+            });
+            socket.once('timeout', () => {
+                socket.destroy();
+                settle(false);
+            });
+            socket.once('error', () => {
+                socket.destroy();
+                settle(false);
+            });
+            socket.once('close', () => {
+                settle(false);
+            });
+        });
+    }
+
+    /**
+     * Shut down any orphaned daemon left listening on `port` from an earlier ungraceful exit.
+     *
+     * @private
+     * @param {number} port - Target daemon IPC port.
+     * @returns {Promise<void>} Resolves once an orphaned listener (if any) has been asked to stop.
+     */
+    async _shutdownExistingDaemonOnPort(port) {
+        const accepted = await this._sendIpcShutdownSignal(port);
+        if (!accepted) {
+            return;
+        }
+
+        this._logInfo(`Requested shutdown of existing daemon listening on port ${port}`);
+        const deadline = Date.now() + 1200;
+        while (Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+            const stillListening = await new Promise((resolve) => {
+                const probe = netModule.createConnection({ host: '127.0.0.1', port });
+                probe.setTimeout(120);
+                probe.once('connect', () => {
+                    probe.destroy();
+                    resolve(true);
+                });
+                probe.once('timeout', () => {
+                    probe.destroy();
+                    resolve(false);
+                });
+                probe.once('error', () => {
+                    probe.destroy();
+                    resolve(false);
+                });
+            });
+            if (!stillListening) {
+                return;
+            }
+        }
+    }
+
+    /**
      * Sends a platform-appropriate graceful termination request to the daemon process.
      *
      * @private
@@ -802,6 +890,10 @@ class DaemonLifecycle {
      * @returns {void}
      */
     _sendGracefulStopSignal(targetProcess, targetIdentifier) {
+        if (this._spawnProcess === childProcessModule.spawn && typeof this._websocketPort === 'number') {
+            void this._sendIpcShutdownSignal(this._websocketPort);
+        }
+
         if (this._platform === 'win32' && typeof targetIdentifier === 'number') {
             this._runWindowsTaskkill(targetIdentifier, false, () => {
                 try {

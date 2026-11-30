@@ -130,11 +130,16 @@ function createPadWatchWindow() {
 // After an update: start again on the new code, with the same arguments (kiosk mode starts full screen). A "." for the
 // project folder (npm start) is made absolute, since the new process may not start in the same folder.
 function restartApp() {
-    // kiosk mode's launcher starts it again by itself (a relaunch as well would make two)
-    if (process.env.EMULATOR_MENU_KIOSK === '1') return app.exit(0);
-    const root = path.resolve(__dirname, '..');
-    app.relaunch({ args: process.argv.slice(1).map(a => (a === '.' ? root : a)) });
-    app.exit(0);
+    const finishRestart = () => {
+        // kiosk mode's launcher starts it again by itself (a relaunch as well would make two)
+        if (process.env.EMULATOR_MENU_KIOSK === '1') {
+            return app.exit(0);
+        }
+        const root = path.resolve(__dirname, '..');
+        app.relaunch({ args: process.argv.slice(1).map(a => (a === '.' ? root : a)) });
+        return app.exit(0);
+    };
+    void daemonLifecycle.stop().finally(finishRestart);
 }
 
 async function createWindow() {
@@ -216,10 +221,21 @@ if (!app.requestSingleInstanceLock()) {
     // Windows groups the taskbar icon (and keeps a pinned one working) by this id: it matches the installer's appId
     if (process.platform === 'win32') app.setAppUserModelId('com.aidankeighron.emulatormenu');
     app.whenReady().then(createWindow);
-    app.on('before-quit', () => {
-        void daemonLifecycle.stop();
+    let daemonStoppedForQuit = false;
+    app.on('before-quit', (event) => {
+        if (daemonStoppedForQuit || !daemonLifecycle.isRunning()) {
+            return;
+        }
+        event.preventDefault();
+        void daemonLifecycle.stop().finally(() => {
+            daemonStoppedForQuit = true;
+            app.quit();
+        });
     });
     app.on('window-all-closed', () => {
-        void daemonLifecycle.stop().finally(() => app.quit());
+        void daemonLifecycle.stop().finally(() => {
+            daemonStoppedForQuit = true;
+            app.quit();
+        });
     });
 }

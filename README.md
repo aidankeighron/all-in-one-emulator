@@ -25,12 +25,15 @@ The menu runs on Windows too. The differences from Linux:
   [Git for Windows](https://git-scm.com/download/win), signed in so that `git push` works.
 - **Controllers:** when `virtualpad-daemon` is active (via ViGEmBus on Windows or `uinput` on Linux), physical controllers
   including Dual Joy-Cons (auto-combined into one controller and split/rejoined from the menu) are routed to four persistent
-  virtual `Xbox 360 Controller` slots while motion is forwarded over DSU (`127.0.0.1:26760`). Ryujinx configures `Player1`..`Player4`
-  in Docked mode and `Handheld` when `docked_mode` is disabled; Dolphin leaves real Wii Remotes and GameCube adapters untouched.
+  virtual `Xbox 360 Controller` slots while motion is forwarded over DSU (`127.0.0.1:26760`). On Windows, the daemon filters
+  its own ViGEmBus PnP child devices (`cfgmgr32`) and unplugs them cleanly over IPC `Shutdown` when quitting or relaunching so
+  virtual pads never appear as ghost controllers, while creating virtual slots in RawInput-consistent order for Dolphin and Ryujinx.
+  Ryujinx configures `Player1`..`Player4` in Docked mode and `Handheld` when `docked_mode` is disabled (cleaning up stale or
+  mismatched `Handheld` / `Player1` entries across modes); Dolphin leaves real Wii Remotes and GameCube adapters untouched.
   Without the daemon, the Windows fallback uses XInput for Xbox pads and SDL for others.
 - **The Back + Start pause menu works on Windows too.** When `virtualpad-daemon` is running, holding **Back + Start**
   (**− + +** across Switch controllers and combined Joy-Con pairs) pauses and freezes the game via daemon IPC without polling
-  controllers in a background browser window; the hidden watch window remains as a fallback when the daemon is unavailable.
+  controllers in a background browser window; the hidden pause/watch windows never drive the home game grid.
 - **Game library:** a Windows computer can browse and download games from the Linux host the same way. Hosting from
   Windows also works, but Windows Firewall will ask to allow it.
 - **Build a program you can pin to the taskbar** on a Windows machine (needs [Node.js](https://nodejs.org) 18 or newer):

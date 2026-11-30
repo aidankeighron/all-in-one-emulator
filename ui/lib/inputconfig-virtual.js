@@ -30,6 +30,7 @@ const VIRTUAL_VERSION_HEX = '0110';
 // Windows ViGEmBus Xbox 360 Controller identity reported by SDL2 (RawInput/XInput).
 const WINDOWS_VIRTUAL_DEVICE_NAME = 'Xbox 360 Controller';
 const WINDOWS_VIRTUAL_GUID_SUFFIX = '69b90003-045e-0000-8e02-000000007200';
+const WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX = '00000003-045e-0000-8e02-000000007200';
 
 // Dolphin SIDevice values.
 const DOLPHIN_SI_NONE = 0;
@@ -287,7 +288,7 @@ function buildVirtualGuidSuffix() {
 
 const VIRTUAL_GUID_SUFFIX = buildVirtualGuidSuffix();
 const VIRTUAL_GUID_PATTERN = new RegExp(
-    `^[0-${MAX_VIRTUAL_SLOTS - 1}]-(?:${VIRTUAL_GUID_SUFFIX}|${WINDOWS_VIRTUAL_GUID_SUFFIX})$`
+    `^[0-${MAX_VIRTUAL_SLOTS - 1}]-(?:${VIRTUAL_GUID_SUFFIX}|${WINDOWS_VIRTUAL_GUID_SUFFIX}|${WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX})$`
 );
 
 /**
@@ -816,7 +817,7 @@ class VirtualInputConfigurator {
             if (!entry || typeof entry !== 'object') {
                 return false;
             }
-            if (entry.player_index === 'Handheld' || (handheldMode && entry.player_index === 'Player1')) {
+            if (entry.player_index === 'Handheld' || (!handheldMode && entry.controller_type === 'Handheld') || (handheldMode && entry.player_index === 'Player1')) {
                 return false;
             }
             if (takenPlayerIndices.has(entry.player_index) || takenIds.has(entry.id)) {

@@ -1077,8 +1077,10 @@
                     <stop offset="100%" stop-color="var(--wii-dock-fill-bottom)"/>
                 </linearGradient>
             </defs>
-            <path d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
-            <path d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
+            <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
+            <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
         </svg>
         <div class="dock-wing left-buttons">
             <div class="dock-slot">
@@ -1511,6 +1513,7 @@
         let lastInputTime = 0;
         let romsDir = '';
         let gameRunning = false;
+        let launchInFlight = false;
         let settingsOpen = false;
 
         // Clock Update
@@ -1551,19 +1554,46 @@
             return (gamePages()[page] || []).length;
         }
 
+        /**
+         * Restores `page` and `selectedIndex` to the game matching `targetPath` when lists re-order or paginate.
+         * @param {string|null} targetPath - Relative ROM path previously selected
+         * @returns {boolean} True if the game was found and focused
+         */
+        function restoreSelectedGamePath(targetPath) {
+            if (!targetPath || onControllers()) {
+                return false;
+            }
+            const pages = gamePages();
+            for (let pageIdx = 0; pageIdx < pages.length; pageIdx += 1) {
+                const gameIdx = pages[pageIdx].findIndex(item => item && item.path === targetPath);
+                if (gameIdx !== -1) {
+                    page = pageIdx;
+                    selectedIndex = gameIdx;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // Fetch Games from Server
         async function loadGames() {
+            const selectedPath = (zone === 'grid' && !onControllers() && currentGame()) ? currentGame().path : null;
             try {
                 const res = await fetch('/api/games');
                 const data = await res.json();
                 allGames = data.games;
                 romsDir = data.romsDir;
                 serverName = data.server ? data.server.name : '';
-                if (page >= pageCount()) page = 0;
+                if (!restoreSelectedGamePath(selectedPath) && page >= pageCount()) {
+                    page = 0;
+                }
                 renderPage();
                 // Pictures are fetched in the background: look again shortly
-                if (data.artPending > 0) setTimeout(loadGames, 2500);
-            } catch (err) {
+                if (data.artPending > 0) {
+                    setTimeout(loadGames, 2500);
+                }
+            }
+            catch (err) {
                 console.error("Failed to load games:", err);
             }
         }
@@ -1591,7 +1621,7 @@
                 const m = pillCanvas.measureText(text);
                 const above = Math.round(m.actualBoundingBoxAscent);
                 const below = Math.max(0, Math.round(m.actualBoundingBoxDescent));
-                const margin = el.classList.contains('pill') ? 6 : el.classList.contains('slot-tag') ? 5 : el.matches('.pad-hints kbd') ? 7 : el.parentElement.classList.contains('sheet-chip') ? 4 : 7;
+                const margin = el.classList.contains('pill') ? 6 : el.classList.contains('slot-tag') ? 5 : el.matches('.pad-hints kbd') ? 4 : el.parentElement.classList.contains('sheet-chip') ? 4 : 7;
                 el.style.height = `${above + below + 2 * margin}px`;
 
                 // Where the baseline is right now: the text box's top plus the font's (rounded) ascent
@@ -1614,11 +1644,16 @@
             const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
             const cols = Math.max(4, Math.min(8, Math.floor((w + GRID_GAP) / (TILE_W + GRID_GAP))));
             const rows = Math.max(3, Math.min(6, Math.floor((h + GRID_GAP) / (TILE_H + GRID_GAP))));
-            if (cols === COLUMNS && rows * cols === CHANNELS_PER_PAGE) return false;
+            if (cols === COLUMNS && rows * cols === CHANNELS_PER_PAGE) {
+                return false;
+            }
             const first = page >= 0 ? (gamePages()[page] || [])[0] : null;     // keep the first game that was showing on screen
+            const selectedPath = (zone === 'grid' && !onControllers() && currentGame()) ? currentGame().path : null;
             COLUMNS = cols;
             CHANNELS_PER_PAGE = cols * rows;
-            if (page >= 0) page = Math.max(0, gamePages().findIndex(p => p.includes(first)));
+            if (page >= 0 && !restoreSelectedGamePath(selectedPath)) {
+                page = Math.max(0, gamePages().findIndex(p => p.includes(first)));
+            }
             return true;
         }
         window.addEventListener('resize', () => { if (fitGrid()) { if (page >= pageCount()) page = pageCount() - 1; renderPage(); if (sheet.open) setSheetHeight(); } });
@@ -1718,10 +1753,14 @@
                         renderFocus();
                     });
                     channel.addEventListener('click', () => {
+                        zone = 'grid';
+                        selectedIndex = i;
+                        renderFocus();
                         const live = allGames.find(g => g.path === game.path) || game;
                         openSaveSheet(live);
                     });
-                } else if (game) {
+                }
+                else if (game) {
                     const badgeClass = `badge-${game.console}`;
                     channel.className = `wii-channel ${game.installed ? '' : 'channel-uninstalled'} ${game.art ? 'has-art' : ''}`;
                     channel.dataset.path = game.path;
@@ -1742,6 +1781,9 @@
                         renderFocus();
                     });
                     channel.addEventListener('click', () => {
+                        zone = 'grid';
+                        selectedIndex = i;
+                        renderFocus();
                         const live = allGames.find(g => g.path === game.path) || game;
                         openSaveSheet(live);
                     });
@@ -1922,21 +1964,31 @@
             const c = zone === 'grid' ? padList[selectedIndex] : null;
             const chips = [];
             if (c) {
-                chips.push(['A', c.player ? 'Change Grip / Order (Slot)' : 'Assign to Virtual Slot', 'a']);
-                if (c.family !== 'wiimote' && !c.adapter) chips.push(['X', 'Change mapping', 'x']);
-                if (wiiBlocked(c)) chips.push(['X', 'Let Dolphin use Wii Remotes (password once)', 'x']);
+                chips.push(['A', c.player ? 'Change Slot' : 'Assign Slot', 'a']);
+                if (c.family !== 'wiimote' && !c.adapter) {
+                    chips.push(['X', 'Mapping', 'x']);
+                }
+                if (wiiBlocked(c)) {
+                    chips.push(['X', 'Enable Wii Remotes', 'x']);
+                }
                 if (c.canCombine) {
                     if (c.combined && c.memberKeys && c.memberKeys.length === 2) {
                         chips.push(['Split', 'Split Joy-Cons', 'split']);
-                    } else if (!c.combined && nintendoUnits().filter(u => !u.entry.combined).length >= 2) {
+                    }
+                    else if (!c.combined && nintendoUnits().filter(u => !u.entry.combined).length >= 2) {
                         chips.push(['Join', 'Combine Joy-Cons', 'combine']);
                     }
                 }
-                chips.push(['B', c.virtual ? 'Free this player' : 'Remove this controller', 'b']);
-                if (nintendoUnits().length >= 2) chips.push(['L + R', 'Press both bumpers on two Joy-Cons: join or split', null]);
-            } else if (zone === 'bottom') chips.push(['A', 'Press the button', 'a']);
-            chips.push(['Y', 'Connect a controller', 'y']);
-            chips.push(['LB / RB', 'Change page', null]);
+                chips.push(['B', c.virtual ? 'Unassign' : 'Remove', 'b']);
+                if (nintendoUnits().length >= 2) {
+                    chips.push(['L + R', 'Hold bumpers on 2 Joy-Cons: Join / Split', null]);
+                }
+            }
+            else if (zone === 'bottom') {
+                chips.push(['A', 'Press button', 'a']);
+            }
+            chips.push(['Y', 'Connect controller', 'y']);
+            chips.push(['LB / RB', 'Page', null]);
             bar.innerHTML = chips.map(([k, t, act]) => `<span class="chip ${act ? '' : 'dim'}" ${act ? `data-act="${act}"` : ''}><kbd>${k}</kbd>${escapeHtml(t)}</span>`).join('');
             bar.querySelectorAll('.chip[data-act]').forEach(el => el.addEventListener('click', () => padAction(el.dataset.act)));
             centerPills();
@@ -2492,27 +2544,64 @@
         }
 
         async function launchGame(game) {
-            if (gameRunning) return;
-            const res = await fetch('/api/launch', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: game.path })
-            });
-            const body = await res.json();
-            if (res.ok) {
-                gameRunning = true;
-                Sfx.play('launch');
-                Sfx.duck(true);
-                showBoot(`Starting ${game.title}…`);
-                pollStatus();
-            } else if (body.error === 'not_installed') {
+            if (gameRunning || launchInFlight) {
+                return;
+            }
+            launchInFlight = true;
+            try {
+                const res = await fetch('/api/launch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: game.path })
+                });
+                const body = await res.json();
+                if (res.ok) {
+                    gameRunning = true;
+                    Sfx.play('launch');
+                    Sfx.duck(true);
+                    showBoot(`Starting ${game.title}…`);
+                    pollStatus();
+                }
+                else if (body.error === 'not_installed') {
+                    Sfx.play('error');
+                    showToast(`${body.message}. Install it from Settings.`);
+                    openSettings();
+                }
+                else if (body.error === 'busy') {
+                    let statusRunning = false;
+                    try {
+                        const status = await (await fetch('/api/status')).json();
+                        statusRunning = !!status.running;
+                    }
+                    catch {
+                        statusRunning = false;
+                    }
+                    if (statusRunning) {
+                        if (!gameRunning) {
+                            gameRunning = true;
+                            pollStatus();
+                        }
+                        Sfx.play('error');
+                        showToast(body.message || 'A game is already running');
+                    }
+                    else {
+                        showToast('Previous session just finished closing — try launching again');
+                    }
+                }
+                else {
+                    Sfx.play('error');
+                    showToast(body.message || 'Could not launch game');
+                    if (body.error === 'missing') {
+                        loadGames();
+                    }
+                }
+            }
+            catch {
                 Sfx.play('error');
-                showToast(`${body.message}. Install it from Settings.`);
-                openSettings();
-            } else {
-                Sfx.play('error');
-                showToast(body.message || 'Could not launch game');
-                if (body.error === 'missing') loadGames();
+                showToast('Could not reach the menu server');
+            }
+            finally {
+                launchInFlight = false;
             }
         }
 
@@ -2804,7 +2893,9 @@
         }
 
         async function openSaveSheet(game) {
-            if (gameRunning || sheet.open) return;
+            if (gameRunning || launchInFlight || sheet.open) {
+                return;
+            }
             if (game.remote) return openDownloadSheet(game);
             Sfx.play('select');
             presentSheet(game, 'loading');
@@ -2840,13 +2931,24 @@
         }
 
         async function playSlot(slot) {
-            if (sheet.busy) return;
+            if (sheet.busy || gameRunning || launchInFlight) {
+                return;
+            }
+            launchInFlight = true;
             sheet.busy = 'Checking for newer saves…';
             const game = sheet.game;
             renderSheet();
             const stop = watchActivity();
             let r;
-            try { r = await saveApi('/api/launch', { path: game.path, slot: slot.id }); } catch { r = { ok: false, body: { message: 'Could not reach the menu server' } }; }
+            try {
+                r = await saveApi('/api/launch', { path: game.path, slot: slot.id });
+            }
+            catch {
+                r = { ok: false, body: { message: 'Could not reach the menu server' } };
+            }
+            finally {
+                launchInFlight = false;
+            }
             stop();
             sheet.busy = '';
             if (r.ok) {
@@ -5132,22 +5234,44 @@
         // A and B count when they go down, not while they are held. Screens that ask "press A again" (Quit to menu, Reset,
         // Close menu) then take the second press however quickly it comes: with only a pause after each press, a natural
         // press-press landed in that pause and was lost, so it took three presses.
+        /**
+         * Returns true when a dialog or pause overlay owned by the pause window is active.
+         * @returns {boolean} Whether the pause window should process controller/keyboard input
+         */
+        function pauseWindowModalActive() {
+            return pause.open || pw.open || cf.open || pm.open || dd.open || plr.open || pair.open || settingsOpen;
+        }
+
         let padPrev = { a: false, b: false };
         function pollGamepad() {
             const st = readPads();
             const now = Date.now();
-            const pressA = st.a && !padPrev.a, pressB = st.b && !padPrev.b;
+            const pressA = st.a && !padPrev.a;
+            const pressB = st.b && !padPrev.b;
             padPrev = { a: st.a, b: st.b };
             // Everywhere below, A and B are that one press: a held button never repeats, nor reaches the screen it opened
-            st.a = pressA; st.b = pressB;
+            st.a = pressA;
+            st.b = pressB;
+
+            if (isPauseWindow && !pauseWindowModalActive()) {
+                requestAnimationFrame(pollGamepad);
+                return;
+            }
+
             const ready = now > lastInputTime;      // past the pause given to a screen that just opened
             updatePadStatus(st, now);
-            if (st.scroll && st.count > 0 && (!gameRunning || pause.open)) padScroll(st.scroll);
+            if (st.scroll && st.count > 0 && (!gameRunning || pause.open)) {
+                padScroll(st.scroll);
+            }
             const pairChord = pair.open && pair.screen !== 'helper' && !joycondOn();
-            const twoSwitchPads = (pairChord || (!gameRunning && onControllers() && !settingsOpen && !dd.open && !pm.open && !pair.open && !plr.open && !mps.open)) && chordPoll(now, pairChord);
+            const twoSwitchPads = (pairChord || (!isPauseWindow && !gameRunning && onControllers() && !settingsOpen && !dd.open && !pm.open && !pair.open && !plr.open && !mps.open)) && chordPoll(now, pairChord);
 
-            if (st.pressed.length) Sfx.unlock();
-            if (st.pressed.length || st.up || st.down || st.left || st.right) mouseAside();
+            if (st.pressed.length) {
+                Sfx.unlock();
+            }
+            if (st.pressed.length || st.up || st.down || st.left || st.right) {
+                mouseAside();
+            }
             if (st.count > 0 && (!gameRunning || pause.open)) {
                 if (pw.open) {
                     if (now - lastInputTime > 150) {
@@ -5224,7 +5348,8 @@
                     }
                 } else if (sheet.open) {
                     if (now - lastInputTime > 180) sheetInput(st, now);
-                } else if (settingsOpen) {
+                }
+                else if (settingsOpen) {
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (pressA && ready) { pressFocused(); lastInputTime = now; }
                     else if (pressB && ready) { closeSettings(); } // B closes settings
@@ -5233,7 +5358,8 @@
                         else if (st.lb) { cycleTab(-1); lastInputTime = now + 150; }
                         else if (dir) { moveFocus(dir); lastInputTime = now; }
                     }
-                } else if (now - lastInputTime > 180) { // debounce
+                }
+                else if (!isPauseWindow && now - lastInputTime > 180) { // debounce
                     // Buttons first, so a held direction can never hide them
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (twoSwitchPads && (st.rb || st.lb)) { /* the bumpers join or split Joy-Cons here */ }
@@ -5327,7 +5453,9 @@
             if (sheet.open && !settingsOpen) return sheetKey(e);
             if (e.key === 'Escape' && settingsOpen) return closeSettings();
             if (settingsOpen && e.target.tagName !== 'INPUT' && (e.key === 'PageDown' || e.key === 'PageUp')) return cycleTab(e.key === 'PageDown' ? 1 : -1);
-            if (settingsOpen || gameRunning || e.target.tagName === 'INPUT') return;
+            if (isPauseWindow || settingsOpen || gameRunning || e.target.tagName === 'INPUT') {
+                return;
+            }
             const dirs = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
             if (dirs[e.key]) { navigate(dirs[e.key]); e.preventDefault(); }
             else if (e.key === 'Enter') activate();

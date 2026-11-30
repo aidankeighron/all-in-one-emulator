@@ -511,6 +511,22 @@ function startJob(emu, action) {
 
 // ---------- Launching ----------
 
+/**
+ * Returns SDL2 isolation environment variables when virtualpad-daemon owns physical controllers.
+ * @returns {Object<string, string>|undefined} Environment overrides for emulator processes, or undefined
+ */
+function virtualLaunchEnvironment() {
+    if (!daemonBridge.daemonConnected) {
+        return undefined;
+    }
+    return {
+        SDL_JOYSTICK_HIDAPI: '0',
+        SDL_JOYSTICK_HIDAPI_JOY_CONS: '0',
+        SDL_JOYSTICK_HIDAPI_SWITCH: '0',
+        SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT: '0x045E/0x028E'
+    };
+}
+
 async function launchGame(relPath, slotId, onGameState) {
     if (current || launching) return { status: 409, body: { error: 'busy', message: 'A game is already running' } };
     launching = true;   // held for the whole launch, so a second click can't start another one
@@ -622,8 +638,11 @@ async function startGame(relPath, slotId, onGameState) {
             const logTail = emulatorLogTail(emu, slot && slotAdapters.has(emu.id) ? slotAdapters.get(emu.id).slotRoot(slot.id) : null);
             const tail = ((logTail.length ? logTail : (stderr || '').trim().split('\n')).slice(-3)).join(' | ');
             if (logTail.length) console.error(`[LAUNCH] ${emu.name} log:\n${logTail.join('\n')}`);
-            const undone = inputconfig.restore(emu.id, platformCtx);
-            if (undone) { skipSetup.add(emu.id); quickUndone = true; }
+            const undone = !daemonBridge.daemonConnected && inputconfig.restore(emu.id, platformCtx);
+            if (undone) {
+                skipSetup.add(emu.id);
+                quickUndone = true;
+            }
             lastError = `${emu.name} closed right after starting (exit code ${code}${tail ? `: ${tail}` : ''}).${undone ? ' The menu had changed its controller settings, so it put them back the way they were and is starting the game again.' : ''}`;
             console.error(`[LAUNCH] ${lastError}`);
             if (stderr) console.error(`[LAUNCH] ${emu.name} stderr:\n${stderr}`);
@@ -644,15 +663,7 @@ async function startGame(relPath, slotId, onGameState) {
             }).finally(() => { restarting = false; });
         }
     };
-    const extraLaunchEnv = daemonBridge.daemonConnected
-        ? {
-            SDL_JOYSTICK_HIDAPI: '0',
-            SDL_JOYSTICK_HIDAPI_JOY_CONS: '0',
-            SDL_JOYSTICK_HIDAPI_SWITCH: '0',
-            SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT: '0x045E/0x028E'
-        }
-        : undefined;
-    current.child = runner.launch(emu, args, afterGame, extraLaunchEnv);
+    current.child = runner.launch(emu, args, afterGame, virtualLaunchEnvironment());
     config.recordLastPlayed(relPath);
     if (onGameState) onGameState(true);
     return { status: 200, body: { status: 'launched', emulator: emu.id } };
@@ -752,7 +763,7 @@ async function openEmulator(id, onGameState) {
             lastError = `${emu.name} exited with an error: ${(stderr || '').trim().split('\n').pop()}`;
         }
         if (onGameState) onGameState(false);
-    });
+    }, virtualLaunchEnvironment());
     if (onGameState) onGameState(true);
     return { status: 200, body: { status: 'opened', emulator: emu.id } };
 }

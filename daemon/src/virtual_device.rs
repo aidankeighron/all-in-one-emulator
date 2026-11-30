@@ -155,9 +155,27 @@ impl std::error::Error for VirtualDeviceError {}
 
 /// Create all 4 virtual gamepad slots (`0..4`) for the current platform.
 pub fn create_virtual_slots() -> Result<Vec<Box<dyn VirtualGamepad>>, VirtualDeviceError> {
-    (0..MAX_VIRTUAL_SLOTS)
-        .map(create_platform_gamepad)
-        .collect()
+    #[cfg(target_os = "windows")]
+    {
+        // Windows `GetRawInputDeviceList` returns newly attached HID PDOs in LIFO order.
+        // Plug slots 3 -> 0 sequentially so `SDL idx=0..3` match virtual slots `0..3` in SDL2 RawInput.
+        let mut slots = Vec::with_capacity(MAX_VIRTUAL_SLOTS);
+        for slot_index in (0..MAX_VIRTUAL_SLOTS).rev() {
+            slots.push(create_platform_gamepad(slot_index)?);
+            if slot_index > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+        }
+        slots.reverse();
+        Ok(slots)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        (0..MAX_VIRTUAL_SLOTS)
+            .map(create_platform_gamepad)
+            .collect()
+    }
 }
 
 /// Create a boxed platform-specific virtual gamepad for the given `slot_index` (`0..4`).
@@ -1212,7 +1230,17 @@ mod windows_impl {
                 ))
             })?;
 
-            let user_index = target.get_user_index().ok();
+            let mut user_index = target.get_user_index().ok();
+            if user_index.is_none() {
+                // XInput enumerates newly attached ViGEm PDOs asynchronously; poll briefly so owned slot tracking is populated immediately.
+                for _ in 0..10 {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                    if let Ok(resolved) = target.get_user_index() {
+                        user_index = Some(resolved);
+                        break;
+                    }
+                }
+            }
             let identifier = match user_index {
                 Some(resolved_index) => {
                     format!("vigem://x360/slot-{}/xinput-{}", slot_index + 1, resolved_index)
@@ -1297,6 +1325,13 @@ mod windows_impl {
         }
 
         fn flush(&mut self) -> Result<(), VirtualDeviceError> {
+            if self.user_index.is_none() {
+                if let Some(ref mut target) = self.target {
+                    if let Ok(resolved_index) = target.get_user_index() {
+                        self.user_index = Some(resolved_index);
+                    }
+                }
+            }
             if self.dirty_report {
                 return self.submit_report();
             }

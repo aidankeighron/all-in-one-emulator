@@ -464,4 +464,31 @@ test('Windows ViGEm virtual device names, SDL GUIDs, Dolphin SDL_Hints, and Ryuj
     assert.strictEqual(dockedWritten.input_config[0].player_index, 'Player1');
     assert.strictEqual(dockedWritten.input_config[0].controller_type, 'ProController');
     assert.strictEqual(dockedWritten.input_config[0].id, '0-69b90003-045e-0000-8e02-000000007200');
+
+    // Legacy 00000003 Xbox virtual GUIDs and stale Handheld controller_type entries are purged in docked mode.
+    dockedWritten.input_config = [
+        {
+            player_index: 'Player1',
+            id: '3-00000003-045e-0000-8e02-000000007200',
+            controller_type: 'JoyconPair',
+            backend: 'GamepadSDL2'
+        },
+        {
+            player_index: 'Player4',
+            id: '0-00000005-057e-0000-0620-000000000000',
+            controller_type: 'Handheld',
+            backend: 'GamepadSDL2'
+        }
+    ];
+    fs.writeFileSync(ryuConfigPath, JSON.stringify(dockedWritten, null, 2));
+    inputconfigVirtual.apply('ryujinx', context, {
+        activePlayers: 2,
+        realWiimotes: [false, false, false, false],
+        profiles,
+        players: []
+    });
+    const cleaned = JSON.parse(fs.readFileSync(ryuConfigPath, 'utf8'));
+    assert.strictEqual(cleaned.input_config.length, 2);
+    assert.ok(!cleaned.input_config.some((entry) => entry.controller_type === 'Handheld'));
+    assert.ok(!cleaned.input_config.some((entry) => String(entry.id).includes('00000003-045e-0000-8e02-000000007200')));
 });

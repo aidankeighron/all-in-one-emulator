@@ -13,6 +13,7 @@ mod ws;
 
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
+use std::ffi::CStr;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -27,7 +28,7 @@ use tokio::runtime::{Builder as RuntimeBuilder, Runtime};
 
 use crate::config::{BatteryLevel, ConnectionType, DaemonConfig, SLOT_COUNT};
 use crate::dsu::DsuState;
-use crate::protocol::DaemonEvent;
+use crate::protocol::{DaemonCommand, DaemonEvent};
 use crate::router::{ControllerDescriptor, InputRouter, SensorType};
 use crate::ws::WsServer;
 
@@ -36,10 +37,37 @@ const MICROSOFT_XBOX360_VENDOR_ID: u16 = 0x045E;
 const MICROSOFT_XBOX360_PRODUCT_ID: u16 = 0x028E;
 
 #[cfg(target_os = "windows")]
+const CM_CR_SUCCESS: u32 = 0x0000_0000;
+#[cfg(target_os = "windows")]
+const CM_LOCATE_DEVNODE_NORMAL_FLAG: u32 = 0x0000_0000;
+#[cfg(target_os = "windows")]
+const CM_DRP_DEVICEDESC_PROPERTY: u32 = 0x0000_0001;
+#[cfg(target_os = "windows")]
+const CM_DRP_SERVICE_PROPERTY: u32 = 0x0000_0005;
+#[cfg(target_os = "windows")]
+const CM_DRP_MFG_PROPERTY: u32 = 0x0000_000C;
+
+#[cfg(target_os = "windows")]
 #[link(name = "winmm")]
 extern "system" {
     fn timeBeginPeriod(u_period: u32) -> u32;
     fn timeEndPeriod(u_period: u32) -> u32;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "cfgmgr32")]
+extern "system" {
+    fn CM_Locate_DevNodeW(pdnDevInst: *mut u32, pDeviceID: *const u16, ulFlags: u32) -> u32;
+    fn CM_Get_Parent(pdnDevInst: *mut u32, dnDevInst: u32, ulFlags: u32) -> u32;
+    fn CM_Get_Device_IDW(dnDevInst: u32, Buffer: *mut u16, BufferLen: u32, ulFlags: u32) -> u32;
+    fn CM_Get_DevNode_Registry_PropertyW(
+        dnDevInst: u32,
+        ulProperty: u32,
+        pulRegDataType: *mut u32,
+        Buffer: *mut std::ffi::c_void,
+        pulLength: *mut u32,
+        ulFlags: u32,
+    ) -> u32;
 }
 
 /// RAII guard enabling 1ms multimedia timer resolution on Windows for tight poll sleeps.
@@ -149,12 +177,44 @@ impl SdlControllerHost {
         Ok(())
     }
 
-    /// Returns `true` when an SDL controller is one of this daemon's own virtual devices.
+    /// Reads the platform device path reported by SDL2 before opening `device_index`.
+    fn read_controller_path_for_index(device_index: u32) -> Option<String> {
+        unsafe {
+            let raw_path = sdl2::sys::SDL_GameControllerPathForIndex(
+                device_index as std::os::raw::c_int,
+            );
+            if raw_path.is_null() {
+                return None;
+            }
+            CStr::from_ptr(raw_path).to_str().ok().map(str::to_owned)
+        }
+    }
+
+    /// Reads the platform device path reported by SDL2 for an opened `instance_id`.
+    fn read_controller_path(instance_id: u32) -> Option<String> {
+        unsafe {
+            let raw_controller = sdl2::sys::SDL_GameControllerFromInstanceID(
+                instance_id as sdl2::sys::SDL_JoystickID,
+            );
+            if raw_controller.is_null() {
+                return None;
+            }
+            let raw_path = sdl2::sys::SDL_GameControllerPath(raw_controller);
+            if raw_path.is_null() {
+                return None;
+            }
+            CStr::from_ptr(raw_path).to_str().ok().map(str::to_owned)
+        }
+    }
+
+    /// Returns `true` when an SDL controller is one of this daemon's own virtual devices
+    /// or any ViGEmBus-backed virtual Xbox 360 PDO on Windows.
     fn is_own_virtual_gamepad(
         vendor_id: u16,
         product_id: u16,
         controller_name: &str,
         instance_id: u32,
+        device_path: Option<&str>,
         owned_xinput_indices: &HashSet<u32>,
     ) -> bool {
         if vendor_id != MICROSOFT_XBOX360_VENDOR_ID || product_id != MICROSOFT_XBOX360_PRODUCT_ID {
@@ -162,6 +222,11 @@ impl SdlControllerHost {
         }
         if controller_name.starts_with("Virtual Pad") {
             return true;
+        }
+        if let Some(path) = device_path {
+            if is_vigem_pnp_path(path) {
+                return true;
+            }
         }
         if owned_xinput_indices.is_empty() {
             return false;
@@ -193,6 +258,17 @@ impl SdlControllerHost {
             return;
         }
 
+        let pre_open_path = Self::read_controller_path_for_index(device_index);
+        if let Some(ref device_path) = pre_open_path {
+            if is_vigem_pnp_path(device_path) {
+                debug!(
+                    "Ignoring ViGEmBus virtual controller before open at index {} ({})",
+                    device_index, device_path
+                );
+                return;
+            }
+        }
+
         let controller = match self.game_controller_subsystem.open(device_index) {
             Ok(controller) => controller,
             Err(error_value) => {
@@ -207,6 +283,7 @@ impl SdlControllerHost {
         let instance_id = controller.instance_id();
         let controller_name = controller.name();
         let (vendor_id, product_id) = Self::controller_ids(instance_id);
+        let device_path = Self::read_controller_path(instance_id).or(pre_open_path);
 
         if InputRouter::is_excluded_wiimote(vendor_id, product_id, &controller_name) {
             info!(
@@ -222,11 +299,12 @@ impl SdlControllerHost {
             product_id,
             &controller_name,
             instance_id,
+            device_path.as_deref(),
             &owned_xinput_indices,
         ) {
             debug!(
-                "Ignoring daemon's own virtual controller '{}' (instance {})",
-                controller_name, instance_id
+                "Ignoring daemon's own virtual controller '{}' (instance {}, path={:?})",
+                controller_name, instance_id, device_path
             );
             return;
         }
@@ -646,10 +724,161 @@ fn current_timestamp_us() -> u64 {
         .unwrap_or(0)
 }
 
+/// Converts a Windows SDL device interface path into a PnP device instance ID.
+fn extract_pnp_instance_id_from_sdl_path(device_path: &str) -> Option<String> {
+    let trimmed = device_path.trim().trim_end_matches('\0');
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let without_prefix = trimmed
+        .strip_prefix("\\\\?\\")
+        .or_else(|| trimmed.strip_prefix("\\\\.\\"))
+        .unwrap_or(trimmed);
+
+    let without_guid = without_prefix
+        .split("#{")
+        .next()
+        .unwrap_or(without_prefix)
+        .trim_end_matches('#');
+
+    let instance_id = without_guid.replace('#', "\\");
+    if !instance_id.contains('\\') {
+        return None;
+    }
+
+    Some(instance_id)
+}
+
+/// Evaluates PnP devnode identifiers and registry metadata for ViGEmBus ancestry.
+fn is_vigem_devnode_metadata(
+    device_id: Option<&str>,
+    service: Option<&str>,
+    manufacturer: Option<&str>,
+    description: Option<&str>,
+) -> bool {
+    if let Some(id_value) = device_id {
+        if id_value.to_ascii_uppercase().contains("VIGEM") {
+            return true;
+        }
+    }
+    if let Some(service_value) = service {
+        if service_value.to_ascii_lowercase().contains("vigembus") {
+            return true;
+        }
+    }
+    if let Some(manufacturer_value) = manufacturer {
+        if manufacturer_value.to_ascii_lowercase().contains("nefarius") {
+            return true;
+        }
+    }
+    if let Some(description_value) = description {
+        let lower = description_value.to_ascii_lowercase();
+        if lower.contains("vigem") || lower.contains("virtual gamepad") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Queries the PnP device ID string for `devinst`.
+#[cfg(target_os = "windows")]
+fn read_devnode_device_id(devinst: u32) -> Option<String> {
+    let mut buffer = [0u16; 512];
+    let result = unsafe { CM_Get_Device_IDW(devinst, buffer.as_mut_ptr(), buffer.len() as u32, 0) };
+    if result != CM_CR_SUCCESS {
+        return None;
+    }
+    let nul_pos = buffer.iter().position(|&ch| ch == 0).unwrap_or(buffer.len());
+    Some(String::from_utf16_lossy(&buffer[..nul_pos]))
+}
+
+/// Queries a UTF-16 registry string property (`CM_DRP_*`) for `devinst`.
+#[cfg(target_os = "windows")]
+fn read_devnode_string_property(devinst: u32, property: u32) -> Option<String> {
+    let mut buffer = [0u16; 512];
+    let mut byte_length = (buffer.len() * std::mem::size_of::<u16>()) as u32;
+    let result = unsafe {
+        CM_Get_DevNode_Registry_PropertyW(
+            devinst,
+            property,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr() as *mut std::ffi::c_void,
+            &mut byte_length,
+            0,
+        )
+    };
+    if result != CM_CR_SUCCESS {
+        return None;
+    }
+    let max_chars = (byte_length as usize / std::mem::size_of::<u16>()).min(buffer.len());
+    let nul_pos = buffer[..max_chars]
+        .iter()
+        .position(|&ch| ch == 0)
+        .unwrap_or(max_chars);
+    Some(String::from_utf16_lossy(&buffer[..nul_pos]))
+}
+
+/// Walks Windows PnP parent devnodes to determine whether `device_path` belongs to ViGEmBus.
+#[cfg(target_os = "windows")]
+fn is_vigem_pnp_path(device_path: &str) -> bool {
+    let instance_id = match extract_pnp_instance_id_from_sdl_path(device_path) {
+        Some(value) => value,
+        None => return false,
+    };
+
+    let wide_id: Vec<u16> = instance_id.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut current_devinst: u32 = 0;
+    let locate_result = unsafe {
+        CM_Locate_DevNodeW(
+            &mut current_devinst,
+            wide_id.as_ptr(),
+            CM_LOCATE_DEVNODE_NORMAL_FLAG,
+        )
+    };
+    if locate_result != CM_CR_SUCCESS {
+        return false;
+    }
+
+    for _ in 0..16 {
+        let device_id = read_devnode_device_id(current_devinst);
+        let service = read_devnode_string_property(current_devinst, CM_DRP_SERVICE_PROPERTY);
+        let manufacturer = read_devnode_string_property(current_devinst, CM_DRP_MFG_PROPERTY);
+        let description =
+            read_devnode_string_property(current_devinst, CM_DRP_DEVICEDESC_PROPERTY);
+
+        if is_vigem_devnode_metadata(
+            device_id.as_deref(),
+            service.as_deref(),
+            manufacturer.as_deref(),
+            description.as_deref(),
+        ) {
+            return true;
+        }
+
+        let mut parent_devinst: u32 = 0;
+        let parent_result = unsafe { CM_Get_Parent(&mut parent_devinst, current_devinst, 0) };
+        if parent_result != CM_CR_SUCCESS || parent_devinst == 0 || parent_devinst == current_devinst
+        {
+            break;
+        }
+        current_devinst = parent_devinst;
+    }
+
+    false
+}
+
+/// Stub PnP check on non-Windows platforms.
+#[cfg(not(target_os = "windows"))]
+fn is_vigem_pnp_path(_device_path: &str) -> bool {
+    false
+}
+
 /// Configures SDL2 hints required for background polling and HIDAPI controller/sensor support.
 fn configure_sdl_hints() {
     let hints = [
         ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"),
+        ("SDL_JOYSTICK_RAWINPUT", "1"),
         ("SDL_JOYSTICK_HIDAPI_SWITCH", "1"),
         ("SDL_JOYSTICK_HIDAPI_JOY_CONS", "1"),
         ("SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", "0"),
@@ -750,8 +979,14 @@ fn process_ipc_commands(
     input_router: &mut InputRouter,
     sdl_host: &mut SdlControllerHost,
     dsu_state: &DsuState,
+    shutdown_requested: &Arc<AtomicBool>,
 ) {
     while let Some(command) = ws_server.try_recv_command() {
+        if matches!(command, DaemonCommand::Shutdown) {
+            info!("IPC Shutdown command received; stopping virtualpad-daemon");
+            shutdown_requested.store(true, Ordering::SeqCst);
+            break;
+        }
         match input_router.handle_command(command) {
             Ok(events) => {
                 SdlControllerHost::sync_player_indices(
@@ -799,7 +1034,13 @@ fn run_event_loop(
 
         input_router.flush_virtual_devices();
         sdl_host.poll_sensors(input_router, dsu_state);
-        process_ipc_commands(ws_server, input_router, sdl_host, dsu_state);
+        process_ipc_commands(
+            ws_server,
+            input_router,
+            sdl_host,
+            dsu_state,
+            shutdown_requested,
+        );
 
         if let Ok(mut queue) = rumble_queue.lock() {
             if !queue.is_empty() {
@@ -836,6 +1077,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     spawn_shutdown_listener(&tokio_runtime, Arc::clone(&shutdown_requested));
 
     let virtual_slots = virtual_device::create_virtual_slots()?;
+    for (slot_index, slot) in virtual_slots.iter().enumerate() {
+        info!("Virtual slot {} -> {}", slot_index + 1, slot.device_identifier());
+    }
     info!("Created {} persistent virtual gamepad slots", SLOT_COUNT);
 
     let mut input_router = InputRouter::new(virtual_slots);
@@ -925,5 +1169,60 @@ fn main() {
     if let Err(error_value) = run() {
         error!("Fatal virtualpad-daemon error: {}", error_value);
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{extract_pnp_instance_id_from_sdl_path, is_vigem_devnode_metadata};
+
+    #[test]
+    fn extracts_pnp_instance_id_from_windows_hid_path() {
+        let sdl_path = "\\\\?\\HID#VID_045E&PID_028E&IG_09#3&1fe012d6&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        assert_eq!(
+            extract_pnp_instance_id_from_sdl_path(sdl_path).as_deref(),
+            Some("HID\\VID_045E&PID_028E&IG_09\\3&1fe012d6&0&0000")
+        );
+    }
+
+    #[test]
+    fn returns_none_for_invalid_sdl_paths() {
+        assert_eq!(extract_pnp_instance_id_from_sdl_path(""), None);
+        assert_eq!(extract_pnp_instance_id_from_sdl_path("   "), None);
+        assert_eq!(extract_pnp_instance_id_from_sdl_path("not_a_device_path"), None);
+    }
+
+    #[test]
+    fn matches_vigem_metadata_variants_without_false_positives() {
+        assert!(is_vigem_devnode_metadata(
+            Some("ROOT\\VIGEMBUS\\0000"),
+            None,
+            None,
+            None
+        ));
+        assert!(is_vigem_devnode_metadata(
+            Some("USB\\VID_045E&PID_028E\\1234"),
+            Some("ViGEmBus"),
+            None,
+            None
+        ));
+        assert!(is_vigem_devnode_metadata(
+            None,
+            None,
+            Some("Nefarius Software Solutions e.U."),
+            None
+        ));
+        assert!(is_vigem_devnode_metadata(
+            None,
+            None,
+            None,
+            Some("Nefarius Virtual Gamepad Emulation Bus")
+        ));
+        assert!(!is_vigem_devnode_metadata(
+            Some("USB\\VID_045E&PID_028E\\08FEC0A1"),
+            Some("xusb22"),
+            Some("Microsoft"),
+            Some("Xbox 360 Controller for Windows")
+        ));
     }
 }
