@@ -317,6 +317,43 @@ function virtualDeviceGuid(slotIndex, platform = 'linux') {
     return `${validatedIndex}-${suffix}`;
 }
 
+const XBOX360_ID_PATTERN = /^[0-3]-([0-9a-f]{8}-045e-0000-8e02-[0-9a-f]{12})$/i;
+
+/**
+ * Finds the Ryujinx GUID suffix a Windows machine really reports for its virtual Xbox 360 pads.
+ *
+ * The built-in suffix is a guess: SDL's GUID depends on the SDL build and input driver Ryujinx uses (RawInput, XInput,
+ * Windows.Gaming.Input). When it is wrong, Ryujinx shows the saved controller as disconnected until the player picks the
+ * pad in its own dropdown, which writes the true id into Config.json. Reading that back keeps the choice instead of
+ * overwriting it with the guess on the next launch. Only a suffix that differs from the built-in guesses counts as learned.
+ * @param {RyujinxInputEntry[]} previousEntries - Existing Config.json input_config entries
+ * @returns {string|null} Learned suffix (without the slot prefix), or null when there is nothing to learn from
+ */
+function learnWindowsGuidSuffix(previousEntries) {
+    const known = new Set([WINDOWS_VIRTUAL_GUID_SUFFIX, WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX, VIRTUAL_GUID_SUFFIX].map(text => text.toLowerCase()));
+    /** @type {Map<string, number>} */
+    const counts = new Map();
+    for (const entry of previousEntries) {
+        const match = entry && typeof entry.id === 'string' ? XBOX360_ID_PATTERN.exec(entry.id) : null;
+        if (!match) {
+            continue;
+        }
+        const suffix = match[1].toLowerCase();
+        if (!known.has(suffix)) {
+            counts.set(suffix, (counts.get(suffix) || 0) + 1);
+        }
+    }
+    let best = null;
+    let bestCount = 0;
+    for (const [suffix, count] of counts) {
+        if (count > bestCount) {
+            best = suffix;
+            bestCount = count;
+        }
+    }
+    return best;
+}
+
 /**
  * Manages generation of static virtual controller configurations for supported emulators.
  */
@@ -652,10 +689,13 @@ class VirtualInputConfigurator {
      * @param {ValidatedOptions} options - Validated virtual input options
      * @param {RyujinxInputEntry[]} previousEntries - Existing Config.json input_config entries
      * @param {Object<string, string>} minusPlusSpelling - Ryujinx Back/Start vs Minus/Plus token map
+     * @param {string|null} [learnedSuffix] - GUID suffix Ryujinx itself wrote for these pads (Windows), if any
      * @returns {RyujinxInputEntry} Constructed Ryujinx controller configuration entry
      */
-    buildRyujinxEntry(slotIndex, playerIndex, controllerType, platform, options, previousEntries, minusPlusSpelling) {
-        const deviceGuid = virtualDeviceGuid(slotIndex, platform);
+    buildRyujinxEntry(slotIndex, playerIndex, controllerType, platform, options, previousEntries, minusPlusSpelling, learnedSuffix = null) {
+        const deviceGuid = learnedSuffix && platform === 'win32'
+            ? `${validateSlotIndex(slotIndex)}-${learnedSuffix}`
+            : virtualDeviceGuid(slotIndex, platform);
         const deviceName = virtualDeviceName(slotIndex, platform);
 
         const existingEntry = previousEntries.find(
@@ -790,6 +830,8 @@ class VirtualInputConfigurator {
         );
         const minusPlusSpelling = usesMinusPlus ? { Back: 'Minus', Start: 'Plus' } : {};
 
+        const learnedSuffix = context.platform === 'win32' ? learnWindowsGuidSuffix(previousEntries) : null;
+
         const handheldMode = parsedConfig.docked_mode === false;
         const effectiveSlots = handheldMode && options.connectedSlots
             ? virtualSlotIndices.filter((slotIndex, orderIndex) => orderIndex === 0 || options.connectedSlots[slotIndex])
@@ -807,7 +849,8 @@ class VirtualInputConfigurator {
                 context.platform,
                 options,
                 previousEntries,
-                minusPlusSpelling
+                minusPlusSpelling,
+                learnedSuffix
             );
         });
 
@@ -824,6 +867,9 @@ class VirtualInputConfigurator {
                 return false;
             }
             if (typeof entry.id === 'string' && VIRTUAL_GUID_PATTERN.test(entry.id)) {
+                return false;
+            }
+            if (learnedSuffix && typeof entry.id === 'string' && entry.id.toLowerCase().endsWith(`-${learnedSuffix}`)) {
                 return false;
             }
             return true;

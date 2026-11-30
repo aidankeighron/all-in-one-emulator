@@ -511,6 +511,9 @@ class VirtualPadClient extends EventEmitter {
                 port: this._port
             });
             socket.setEncoding('utf8');
+            // Commands and rumble are tiny and sent back to back: without this, Nagle's algorithm holds each one back
+            // (about 40 ms) until the previous is acknowledged.
+            socket.setNoDelay(true);
             this._socket = socket;
 
             socket.on('connect', () => {

@@ -492,3 +492,24 @@ test('Windows ViGEm virtual device names, SDL GUIDs, Dolphin SDL_Hints, and Ryuj
     assert.ok(!cleaned.input_config.some((entry) => entry.controller_type === 'Handheld'));
     assert.ok(!cleaned.input_config.some((entry) => String(entry.id).includes('00000003-045e-0000-8e02-000000007200')));
 });
+
+test('Windows Ryujinx keeps the GUID Ryujinx itself wrote for the virtual pads instead of overwriting it with the built-in guess', () => {
+    const home = createTempHome();
+    const appData = path.join(home, 'AppData', 'Roaming');
+    const ryuDir = path.join(appData, 'Ryujinx');
+    fs.mkdirSync(ryuDir, { recursive: true });
+    const configPath = path.join(ryuDir, 'Config.json');
+    const learned = 'a1b2c3d4-045e-0000-8e02-000000007700';
+    fs.writeFileSync(configPath, JSON.stringify({
+        docked_mode: true,
+        input_config: [{ player_index: 'Player1', id: `0-${learned}`, backend: 'GamepadSDL2', controller_type: 'ProController' }]
+    }, null, 2));
+    const context = { home, platform: 'win32', env: { APPDATA: appData } };
+    const options = { activePlayers: 2, realWiimotes: [false, false, false, false], profiles: mappings.createStore(createTempHome()), players: [] };
+
+    inputconfigVirtual.apply('ryujinx', context, options);
+    inputconfigVirtual.apply('ryujinx', context, options);      // a second launch must not flip it back
+
+    const written = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    assert.deepStrictEqual(written.input_config.map(entry => entry.id), [`0-${learned}`, `1-${learned}`]);
+});
