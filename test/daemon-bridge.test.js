@@ -386,3 +386,94 @@ test('bridge methods validate input arguments strictly', async () => {
         bridge.disconnect();
     }
 });
+
+test('DaemonBridge collapses combined Joy-Con pairs and ignores disconnected controllers', async () => {
+    const mockDaemon = await createMockDaemon((socket, message) => {
+        if (message.type === 'QueryState') {
+            socket.write(`${JSON.stringify({
+                type: 'StateUpdate',
+                slots: [
+                    { index: 0, assignedPhysical: 'jc-left', active: true },
+                    { index: 1, assignedPhysical: null, active: false },
+                    { index: 2, assignedPhysical: null, active: false },
+                    { index: 3, assignedPhysical: null, active: false }
+                ],
+                physicalControllers: [
+                    {
+                        id: 'jc-left',
+                        name: 'Nintendo Switch Joy-Con (L)',
+                        kind: 'switch_joycon_left',
+                        vendorId: 0x057e,
+                        productId: 0x2006,
+                        hasGyro: true,
+                        hasAccelerometer: true,
+                        batteryLevel: { level: 'high' },
+                        connectionType: 'bluetooth',
+                        assignedSlot: 0,
+                        joyconMode: 'combined',
+                        pairPartnerId: 'jc-right',
+                        connected: true
+                    },
+                    {
+                        id: 'jc-right',
+                        name: 'Nintendo Switch Joy-Con (R)',
+                        kind: 'switch_joycon_right',
+                        vendorId: 0x057e,
+                        productId: 0x2007,
+                        hasGyro: true,
+                        hasAccelerometer: true,
+                        batteryLevel: { level: 'full' },
+                        connectionType: 'bluetooth',
+                        assignedSlot: 0,
+                        joyconMode: 'combined',
+                        pairPartnerId: 'jc-left',
+                        connected: true
+                    },
+                    {
+                        id: 'ghost-pad',
+                        name: 'Disconnected Pad',
+                        kind: 'xbox',
+                        vendorId: 0x045e,
+                        productId: 0x02ea,
+                        hasGyro: false,
+                        hasAccelerometer: false,
+                        batteryLevel: null,
+                        connectionType: 'bluetooth',
+                        assignedSlot: 2,
+                        joyconMode: null,
+                        connected: false
+                    }
+                ]
+            })}\n`);
+        }
+    });
+
+    const bridge = createDaemonBridge({
+        port: mockDaemon.port,
+        autoConnect: false,
+        log: () => {}
+    });
+
+    try {
+        const connectedPromise = waitForEvent(bridge.client, 'connected');
+        await bridge.client.connect();
+        await connectedPromise;
+
+        const statePromise = waitForEvent(bridge.client, 'state');
+        await bridge.client.queryState();
+        await statePromise;
+
+        const detected = bridge.detectControllers({ platform: 'win32' });
+        assert.strictEqual(detected.length, 1);
+        assert.strictEqual(detected[0].combined, true);
+        assert.strictEqual(detected[0].name, 'Nintendo Switch Joy-Con (L/R)');
+        assert.strictEqual(detected[0].player, 1);
+        assert.strictEqual(detected[0].assignedSlot, 0);
+        assert.strictEqual(detected[0].memberKeys.length, 2);
+        assert.deepStrictEqual(detected[0].daemonPairIds, ['jc-left', 'jc-right']);
+    }
+    finally {
+        bridge.disconnect();
+        await mockDaemon.close();
+    }
+});

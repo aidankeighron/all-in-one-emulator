@@ -158,6 +158,7 @@ mod tests {
             connection_type: ConnectionType::Bluetooth,
             assigned_slot: Some(0),
             joycon_mode: Some(JoyConMode::SplitLeft),
+            pair_partner_id: None,
             connected: true,
         };
 

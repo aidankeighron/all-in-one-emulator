@@ -370,3 +370,98 @@ test('apply skips when zero active players and handles unsupported emulators and
     assert.strictEqual(badPlayersResult.changed, false);
     assert.match(badPlayersResult.message, /activePlayers/);
 });
+
+test('Windows ViGEm virtual device names, SDL GUIDs, Dolphin SDL_Hints, and Ryujinx Handheld mode', () => {
+    assert.strictEqual(inputconfigVirtual.virtualDeviceName(0, 'win32'), 'Xbox 360 Controller');
+    assert.strictEqual(
+        inputconfigVirtual.virtualDeviceGuid(0, 'win32'),
+        '0-69b90003-045e-0000-8e02-000000007200'
+    );
+    assert.strictEqual(
+        inputconfigVirtual.virtualDeviceGuid(2, 'win32'),
+        '2-69b90003-045e-0000-8e02-000000007200'
+    );
+
+    const home = createTempHome();
+    const appData = path.join(home, 'AppData', 'Roaming');
+    const dolphinDir = path.join(appData, 'Dolphin Emulator', 'Config');
+    const ryuDir = path.join(appData, 'Ryujinx');
+    fs.mkdirSync(dolphinDir, { recursive: true });
+    fs.mkdirSync(ryuDir, { recursive: true });
+    fs.writeFileSync(
+        path.join(dolphinDir, 'Dolphin.ini'),
+        '[SDL_Hints]\nSDL_JOYSTICK_HIDAPI_JOY_CONS = 1\nSDL_JOYSTICK_HIDAPI_SWITCH = 1\n'
+    );
+
+    const ryuConfigPath = path.join(ryuDir, 'Config.json');
+    fs.writeFileSync(ryuConfigPath, JSON.stringify({
+        version: 70,
+        docked_mode: false,
+        input_config: [
+            {
+                player_index: 'Player1',
+                id: '0-00000003-045e-0000-8e02-000010010000',
+                backend: 'GamepadSDL2'
+            }
+        ]
+    }, null, 2));
+
+    const profiles = mappings.createStore(createTempHome());
+    const context = { home, platform: 'win32', env: { APPDATA: appData } };
+
+    const dolphinResult = inputconfigVirtual.apply('dolphin', context, {
+        activePlayers: 2,
+        realWiimotes: [false, false, false, false],
+        profiles,
+        players: []
+    });
+    assert.strictEqual(dolphinResult.status, 'configured');
+    const mainIni = Ini.read(path.join(dolphinDir, 'Dolphin.ini'));
+    assert.strictEqual(mainIni.get('SDL_Hints', 'SDL_JOYSTICK_HIDAPI'), '0');
+    assert.strictEqual(mainIni.get('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_JOY_CONS'), '0');
+    assert.strictEqual(mainIni.get('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS'), '0');
+    assert.strictEqual(mainIni.get('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_SWITCH'), '0');
+    const wiimoteIni = Ini.read(path.join(dolphinDir, 'WiimoteNew.ini'));
+    assert.strictEqual(wiimoteIni.get('Wiimote1', 'Device'), 'SDL/0/Xbox 360 Controller');
+    assert.strictEqual(wiimoteIni.get('Wiimote2', 'Device'), 'SDL/1/Xbox 360 Controller');
+
+    // Handheld mode (`docked_mode: false`) with 1 connected controller configures Handheld (never Player1 + Handheld)
+    const ryuHandheld = inputconfigVirtual.apply('ryujinx', context, {
+        activePlayers: 4,
+        realWiimotes: [false, false, false, false],
+        connectedSlots: [true, false, false, false],
+        playerFamilies: ['nintendo', 'generic', 'generic', 'generic'],
+        dsuPort: 26760,
+        profiles,
+        players: []
+    });
+    assert.strictEqual(ryuHandheld.status, 'configured');
+    const handheldWritten = JSON.parse(fs.readFileSync(ryuConfigPath, 'utf8'));
+    assert.strictEqual(handheldWritten.input_config.length, 1);
+    assert.strictEqual(handheldWritten.input_config[0].player_index, 'Handheld');
+    assert.strictEqual(handheldWritten.input_config[0].controller_type, 'Handheld');
+    assert.strictEqual(handheldWritten.input_config[0].id, '0-69b90003-045e-0000-8e02-000000007200');
+    assert.strictEqual(handheldWritten.input_config[0].name, 'Xbox 360 Controller (0)');
+    assert.strictEqual(handheldWritten.input_config[0].right_joycon.button_a, 'B');
+    assert.strictEqual(handheldWritten.input_config[0].motion.motion_backend, 'CemuHook');
+
+    // Switching back to Docked mode removes Handheld and configures Player1..Player4
+    handheldWritten.docked_mode = true;
+    fs.writeFileSync(ryuConfigPath, JSON.stringify(handheldWritten, null, 2));
+    const ryuDocked = inputconfigVirtual.apply('ryujinx', context, {
+        activePlayers: 4,
+        realWiimotes: [false, false, false, false],
+        connectedSlots: [true, false, false, false],
+        playerFamilies: ['nintendo', 'generic', 'generic', 'generic'],
+        dsuPort: 26760,
+        profiles,
+        players: []
+    });
+    assert.strictEqual(ryuDocked.status, 'configured');
+    const dockedWritten = JSON.parse(fs.readFileSync(ryuConfigPath, 'utf8'));
+    assert.strictEqual(dockedWritten.input_config.length, 4);
+    assert.ok(!dockedWritten.input_config.some((entry) => entry.player_index === 'Handheld'));
+    assert.strictEqual(dockedWritten.input_config[0].player_index, 'Player1');
+    assert.strictEqual(dockedWritten.input_config[0].controller_type, 'ProController');
+    assert.strictEqual(dockedWritten.input_config[0].id, '0-69b90003-045e-0000-8e02-000000007200');
+});

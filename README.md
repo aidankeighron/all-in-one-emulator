@@ -23,13 +23,14 @@ The menu runs on Windows too. The differences from Linux:
 - **Save slots and cloud saves work the same.** They use the emulator's data in `%APPDATA%` (or the folder beside a
   portable copy). Open each emulator once first so it creates its folders. Cloud saves need
   [Git for Windows](https://git-scm.com/download/win), signed in so that `git push` works.
-- **Controllers:** the menu sees what the window sees, so press a button on a controller with the menu focused.
-  Xbox controllers are set up through XInput and others through SDL. Dolphin handles a real Wii Remote or an
-  official GameCube adapter itself (the adapter needs its driver set up in Dolphin first).
-- **The Back + Start pause menu works on Windows too.** A hidden window of the app keeps reading the controllers while
-  the game has the screen, and the game is frozen while paused (its process is suspended). It reads the controllers the
-  window sees in the standard layout (Xbox pads, Switch Pro Controller, a Joy-Con pair); a real Wii Remote, which Dolphin
-  holds, cannot open it on Windows.
+- **Controllers:** when `virtualpad-daemon` is active (via ViGEmBus on Windows or `uinput` on Linux), physical controllers
+  including Dual Joy-Cons (auto-combined into one controller and split/rejoined from the menu) are routed to four persistent
+  virtual `Xbox 360 Controller` slots while motion is forwarded over DSU (`127.0.0.1:26760`). Ryujinx configures `Player1`..`Player4`
+  in Docked mode and `Handheld` when `docked_mode` is disabled; Dolphin leaves real Wii Remotes and GameCube adapters untouched.
+  Without the daemon, the Windows fallback uses XInput for Xbox pads and SDL for others.
+- **The Back + Start pause menu works on Windows too.** When `virtualpad-daemon` is running, holding **Back + Start**
+  (**− + +** across Switch controllers and combined Joy-Con pairs) pauses and freezes the game via daemon IPC without polling
+  controllers in a background browser window; the hidden watch window remains as a fallback when the daemon is unavailable.
 - **Game library:** a Windows computer can browse and download games from the Linux host the same way. Hosting from
   Windows also works, but Windows Firewall will ask to allow it.
 - **Build a program you can pin to the taskbar** on a Windows machine (needs [Node.js](https://nodejs.org) 18 or newer):

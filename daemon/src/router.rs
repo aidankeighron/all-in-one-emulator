@@ -5,7 +5,7 @@
 //! Joy-Con split/combine pairing, Home/Guide button interception, player LED updates,
 //! and slot management commands.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use sdl2::controller::{Axis, Button};
@@ -58,6 +58,9 @@ const METERS_PER_SEC2_TO_G: f32 = 1.0 / 9.80665;
 
 /// Callback invoked when the Home/Guide/PS button is pressed on a controller.
 pub type HomeButtonCallback = Box<dyn Fn(String, Option<usize>) + Send>;
+
+/// Callback invoked when the Back+Start (Minus+Plus) pause chord state changes.
+pub type PauseComboCallback = Box<dyn Fn(String, Option<usize>, bool) + Send>;
 
 /// Mapped sensor payload forwarded to a DSU slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -269,7 +272,11 @@ pub struct InputRouter {
     physical_controllers: HashMap<String, PhysicalController>,
     assignments: HashMap<String, usize>,
     joycon_pairs: Vec<JoyConPair>,
+    manually_split_joycons: HashSet<String>,
+    held_back_start: HashMap<String, (bool, bool)>,
+    pause_combo_active: bool,
     home_button_callbacks: Vec<HomeButtonCallback>,
+    pause_combo_callbacks: Vec<PauseComboCallback>,
     motion_buffers: [SlotMotionAccumulator; SLOT_COUNT],
     dirty: bool,
 }
@@ -289,7 +296,11 @@ impl InputRouter {
             physical_controllers: HashMap::new(),
             assignments: HashMap::new(),
             joycon_pairs: Vec::new(),
+            manually_split_joycons: HashSet::new(),
+            held_back_start: HashMap::new(),
+            pause_combo_active: false,
             home_button_callbacks: Vec::new(),
+            pause_combo_callbacks: Vec::new(),
             motion_buffers: [SlotMotionAccumulator::default(); SLOT_COUNT],
             dirty: false,
         }
@@ -309,6 +320,29 @@ impl InputRouter {
         F: Fn(String, Option<usize>) + Send + 'static,
     {
         self.home_button_callbacks.push(Box::new(callback));
+    }
+
+    /// Registers a callback invoked when the Back+Start (Minus+Plus) pause chord transitions.
+    pub fn on_pause_combo<F>(&mut self, callback: F)
+    where
+        F: Fn(String, Option<usize>, bool) + Send + 'static,
+    {
+        self.pause_combo_callbacks.push(Box::new(callback));
+    }
+
+    /// Returns the XInput user indices (`0..=3`) owned by Windows ViGEm virtual slots.
+    pub fn owned_xinput_indices(&self) -> HashSet<u32> {
+        self.virtual_devices
+            .iter()
+            .filter_map(|device| device.owned_xinput_user_index())
+            .collect()
+    }
+
+    /// Flushes any staged virtual gamepad changes once at the end of a polling tick.
+    pub fn flush_virtual_devices(&mut self) {
+        for device in &mut self.virtual_devices {
+            let _ = device.flush();
+        }
     }
 
     /// Returns `true` if `button` corresponds to the Home / Guide / PS button.
@@ -406,6 +440,17 @@ impl InputRouter {
             _ => None,
         };
 
+        let pair_partner_id = self
+            .find_pair_for(&descriptor.id)
+            .map(|pair| {
+                if pair.left_id == descriptor.id {
+                    pair.right_id.clone()
+                }
+                else {
+                    pair.left_id.clone()
+                }
+            });
+
         let controller = PhysicalController {
             id: descriptor.id.clone(),
             name: descriptor.name,
@@ -418,6 +463,7 @@ impl InputRouter {
             connection_type: descriptor.connection_type,
             assigned_slot: existing_slot,
             joycon_mode,
+            pair_partner_id,
             connected: true,
         };
 
@@ -461,7 +507,12 @@ impl InputRouter {
             return events;
         }
 
+        self.held_back_start.remove(id);
+        self.manually_split_joycons.remove(id);
+
         let slot_index = self.assignments.get(id).copied();
+        self.update_pause_combo_state(id, slot_index);
+
         events.push(DaemonEvent::ControllerDisconnected {
             controller_id: id.to_string(),
         });
@@ -518,6 +569,20 @@ impl InputRouter {
 
         let slot_index = self.assignments.get(id).copied();
 
+        if matches!(button, Button::Back | Button::Start) {
+            let entry = self
+                .held_back_start
+                .entry(id.to_string())
+                .or_insert((false, false));
+            if button == Button::Back {
+                entry.0 = pressed;
+            }
+            else {
+                entry.1 = pressed;
+            }
+            self.update_pause_combo_state(id, slot_index);
+        }
+
         if Self::is_home_button(button) {
             if pressed {
                 for callback in &self.home_button_callbacks {
@@ -542,7 +607,7 @@ impl InputRouter {
 
         if let Some(virtual_button) = sdl_button_to_virtual(mapped_button) {
             if let Some(device) = self.virtual_devices.get_mut(target_slot) {
-                let _ = device.set_button(virtual_button, pressed);
+                let _ = device.stage_button(virtual_button, pressed);
             }
         }
 
@@ -575,7 +640,7 @@ impl InputRouter {
 
         if let Some((virtual_axis, scaled_value)) = sdl_axis_to_virtual(mapped_axis, mapped_value) {
             if let Some(device) = self.virtual_devices.get_mut(target_slot) {
-                let _ = device.set_axis(virtual_axis, scaled_value);
+                let _ = device.stage_axis(virtual_axis, scaled_value);
             }
         }
 
@@ -1047,6 +1112,7 @@ impl InputRouter {
                 if let Some(controller) = self.physical_controllers.get_mut(half_id) {
                     controller.assigned_slot = None;
                     controller.joycon_mode = Some(Self::default_split_mode(controller.kind));
+                    controller.pair_partner_id = None;
                 }
             }
             self.clear_slot(slot_index);
@@ -1118,10 +1184,13 @@ impl InputRouter {
         let left_slot = self.assignments.get(&left_id).copied();
         let right_slot = self.assignments.get(&right_id).copied();
 
-        let target_slot = left_slot
-            .or(right_slot)
-            .or_else(|| self.first_free_slot())
-            .ok_or(RouterError::NoFreeSlot)?;
+        let target_slot = match (left_slot, right_slot) {
+            (Some(left), Some(right)) => Some(left.min(right)),
+            (Some(left), None) => Some(left),
+            (None, Some(right)) => Some(right),
+            (None, None) => self.first_free_slot(),
+        }
+        .ok_or(RouterError::NoFreeSlot)?;
 
         if let Some(previous_right_slot) = right_slot {
             if previous_right_slot != target_slot {
@@ -1139,15 +1208,19 @@ impl InputRouter {
             }
         }
 
+        self.manually_split_joycons.remove(&left_id);
+        self.manually_split_joycons.remove(&right_id);
         self.assignments.insert(left_id.clone(), target_slot);
         self.assignments.insert(right_id.clone(), target_slot);
 
         if let Some(left_ctrl) = self.physical_controllers.get_mut(&left_id) {
             left_ctrl.joycon_mode = Some(JoyConMode::Combined);
+            left_ctrl.pair_partner_id = Some(right_id.clone());
             left_ctrl.assigned_slot = Some(target_slot);
         }
         if let Some(right_ctrl) = self.physical_controllers.get_mut(&right_id) {
             right_ctrl.joycon_mode = Some(JoyConMode::Combined);
+            right_ctrl.pair_partner_id = Some(left_id.clone());
             right_ctrl.assigned_slot = Some(target_slot);
         }
 
@@ -1157,13 +1230,112 @@ impl InputRouter {
             slot_index: target_slot,
         });
 
-        self.slots[target_slot].assigned_physical = Some(left_id);
+        self.slots[target_slot].assigned_physical = Some(left_id.clone());
         self.slots[target_slot].active = true;
         self.neutralize_virtual_device(target_slot);
         let _ = self.set_slot_led(target_slot);
 
+        self.update_pause_combo_state(&left_id, Some(target_slot));
+
         self.dirty = true;
         Ok(vec![self.build_state_update()])
+    }
+
+    /// Automatically pairs connected unpaired Left and Right Joy-Cons unless explicitly split.
+    pub fn auto_combine_unpaired_joycons(&mut self) -> Vec<DaemonEvent> {
+        let mut left_ids: Vec<(usize, String)> = self
+            .physical_controllers
+            .values()
+            .filter(|controller| {
+                controller.connected
+                    && controller.kind == ControllerKind::SwitchJoyConLeft
+                    && self.find_pair_for(&controller.id).is_none()
+                    && !self.manually_split_joycons.contains(&controller.id)
+            })
+            .map(|controller| {
+                (
+                    self.assignments
+                        .get(&controller.id)
+                        .copied()
+                        .unwrap_or(usize::MAX),
+                    controller.id.clone(),
+                )
+            })
+            .collect();
+
+        let mut right_ids: Vec<(usize, String)> = self
+            .physical_controllers
+            .values()
+            .filter(|controller| {
+                controller.connected
+                    && controller.kind == ControllerKind::SwitchJoyConRight
+                    && self.find_pair_for(&controller.id).is_none()
+                    && !self.manually_split_joycons.contains(&controller.id)
+            })
+            .map(|controller| {
+                (
+                    self.assignments
+                        .get(&controller.id)
+                        .copied()
+                        .unwrap_or(usize::MAX),
+                    controller.id.clone(),
+                )
+            })
+            .collect();
+
+        left_ids.sort();
+        right_ids.sort();
+
+        let pair_count = left_ids.len().min(right_ids.len());
+        let mut emitted = Vec::new();
+        for index in 0..pair_count {
+            let left_id = &left_ids[index].1;
+            if let Ok(mut events) = self.combine_joycon(left_id, ControllerKind::SwitchJoyConLeft) {
+                emitted.append(&mut events);
+            }
+        }
+        if emitted.len() > 1 {
+            return vec![self.build_state_update()];
+        }
+        emitted
+    }
+
+    fn update_pause_combo_state(&mut self, trigger_id: &str, trigger_slot: Option<usize>) {
+        let single_active = self.physical_controllers.values().any(|controller| {
+            controller.connected
+                && self
+                    .held_back_start
+                    .get(&controller.id)
+                    .map(|&(back, start)| back && start)
+                    .unwrap_or(false)
+        });
+
+        let pair_active = self.joycon_pairs.iter().any(|pair| {
+            let left_connected = self.is_connected(&pair.left_id);
+            let right_connected = self.is_connected(&pair.right_id);
+            if !left_connected && !right_connected {
+                return false;
+            }
+            let (left_back, left_start) = self
+                .held_back_start
+                .get(&pair.left_id)
+                .copied()
+                .unwrap_or((false, false));
+            let (right_back, right_start) = self
+                .held_back_start
+                .get(&pair.right_id)
+                .copied()
+                .unwrap_or((false, false));
+            (left_back || right_back) && (left_start || right_start)
+        });
+
+        let now_active = single_active || pair_active;
+        if now_active != self.pause_combo_active {
+            self.pause_combo_active = now_active;
+            for callback in &self.pause_combo_callbacks {
+                callback(trigger_id.to_string(), trigger_slot, now_active);
+            }
+        }
     }
 
     fn split_joycon(
@@ -1195,9 +1367,13 @@ impl InputRouter {
         let pair = self.joycon_pairs.remove(pair_index);
         let shared_slot = pair.slot_index;
 
+        self.manually_split_joycons.insert(pair.left_id.clone());
+        self.manually_split_joycons.insert(pair.right_id.clone());
+
         self.assignments.insert(pair.left_id.clone(), shared_slot);
         if let Some(left_ctrl) = self.physical_controllers.get_mut(&pair.left_id) {
             left_ctrl.joycon_mode = Some(JoyConMode::SplitLeft);
+            left_ctrl.pair_partner_id = None;
             left_ctrl.assigned_slot = Some(shared_slot);
         }
 
@@ -1211,6 +1387,7 @@ impl InputRouter {
             self.assignments.insert(pair.right_id.clone(), new_slot);
             if let Some(right_ctrl) = self.physical_controllers.get_mut(&pair.right_id) {
                 right_ctrl.joycon_mode = Some(JoyConMode::SplitRight);
+                right_ctrl.pair_partner_id = None;
                 right_ctrl.assigned_slot = Some(new_slot);
             }
             self.slots[new_slot].assigned_physical = Some(pair.right_id.clone());
@@ -1219,8 +1396,11 @@ impl InputRouter {
         }
         else if let Some(right_ctrl) = self.physical_controllers.get_mut(&pair.right_id) {
             right_ctrl.joycon_mode = Some(JoyConMode::SplitRight);
+            right_ctrl.pair_partner_id = None;
             right_ctrl.assigned_slot = None;
         }
+
+        self.update_pause_combo_state(controller_id, Some(shared_slot));
 
         self.dirty = true;
         Ok(vec![self.build_state_update()])
@@ -1302,18 +1482,22 @@ impl InputRouter {
                 Button::DPadDown => Button::B,
                 Button::DPadUp => Button::X,
                 Button::DPadRight => Button::Y,
-                Button::Paddle1 => Button::LeftShoulder,
-                Button::Paddle2 => Button::RightShoulder,
+                Button::Paddle2 => Button::LeftShoulder,
+                Button::Paddle4 => Button::RightShoulder,
                 Button::Back => Button::Start,
                 other => other,
             },
             JoyConMode::SplitRight => match button {
-                Button::A => Button::Y,
-                Button::B => Button::X,
-                Button::X => Button::A,
+                // With SDL_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS=1 and USE_BUTTON_LABELS=0:
+                // East(Switch A)->B, South(Switch B)->A, West(Switch Y)->X, North(Switch X)->Y.
+                // Rotating Right Joy-Con 90 degrees CW turns East->South(A), South->West(X),
+                // West->North(Y), North->East(B); SL=Paddle3->LeftShoulder, SR=Paddle1->RightShoulder.
+                Button::B => Button::A,
+                Button::A => Button::X,
+                Button::X => Button::Y,
                 Button::Y => Button::B,
-                Button::Paddle1 | Button::Paddle3 => Button::LeftShoulder,
-                Button::Paddle2 | Button::Paddle4 => Button::RightShoulder,
+                Button::Paddle3 => Button::LeftShoulder,
+                Button::Paddle1 => Button::RightShoulder,
                 other => other,
             },
         }
@@ -1576,5 +1760,83 @@ mod tests {
             SWITCH_PRO_PRODUCT_ID,
             "Pro Controller"
         ));
+    }
+
+    #[test]
+    fn auto_combines_joycons_onto_lowest_slot_even_if_right_connects_first() {
+        let mut router = InputRouter::new_headless();
+        router.handle_controller_added(ControllerDescriptor::basic(
+            "jc-right",
+            "Nintendo Switch Joy-Con (R)",
+            NINTENDO_VENDOR_ID,
+            JOYCON_RIGHT_PRODUCT_ID,
+        ));
+        router.handle_controller_added(ControllerDescriptor::basic(
+            "jc-left",
+            "Nintendo Switch Joy-Con (L)",
+            NINTENDO_VENDOR_ID,
+            JOYCON_LEFT_PRODUCT_ID,
+        ));
+
+        let events = router.auto_combine_unpaired_joycons();
+        assert!(!events.is_empty());
+        assert_eq!(router.slot_for_controller("jc-left"), Some(0));
+        assert_eq!(router.slot_for_controller("jc-right"), Some(0));
+        let (slots, controllers) = router.get_state();
+        assert!(slots[0].active);
+        assert!(!slots[1].active);
+        let left = controllers.iter().find(|c| c.id == "jc-left").unwrap();
+        let right = controllers.iter().find(|c| c.id == "jc-right").unwrap();
+        assert_eq!(left.joycon_mode, Some(JoyConMode::Combined));
+        assert_eq!(right.joycon_mode, Some(JoyConMode::Combined));
+        assert_eq!(left.pair_partner_id.as_deref(), Some("jc-right"));
+        assert_eq!(right.pair_partner_id.as_deref(), Some("jc-left"));
+
+        // Explicit split must opt out of auto-recombine until unplug or manual combine.
+        router
+            .set_joycon_mode("jc-left", JoyConMode::SplitLeft)
+            .expect("split should succeed");
+        assert!(router.auto_combine_unpaired_joycons().is_empty());
+        assert_eq!(router.slot_for_controller("jc-left"), Some(0));
+        assert_eq!(router.slot_for_controller("jc-right"), Some(1));
+    }
+
+    #[test]
+    fn emits_pause_combo_on_back_plus_start_across_pad_or_combined_joycons() {
+        let mut router = InputRouter::new_headless();
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let captured_clone = Arc::clone(&captured);
+        router.on_pause_combo(move |id, slot, held| {
+            captured_clone.lock().unwrap().push((id, slot, held));
+        });
+
+        router.handle_controller_added(ControllerDescriptor::basic(
+            "jc-left",
+            "Nintendo Switch Joy-Con (L)",
+            NINTENDO_VENDOR_ID,
+            JOYCON_LEFT_PRODUCT_ID,
+        ));
+        router.handle_controller_added(ControllerDescriptor::basic(
+            "jc-right",
+            "Nintendo Switch Joy-Con (R)",
+            NINTENDO_VENDOR_ID,
+            JOYCON_RIGHT_PRODUCT_ID,
+        ));
+        router.auto_combine_unpaired_joycons();
+
+        router.handle_button("jc-left", Button::Back, true);
+        assert!(captured.lock().unwrap().is_empty());
+
+        router.handle_button("jc-right", Button::Start, true);
+        router.handle_button("jc-right", Button::Start, false);
+
+        let recorded = captured.lock().unwrap();
+        assert_eq!(
+            recorded.as_slice(),
+            &[
+                ("jc-right".to_string(), Some(0), true),
+                ("jc-right".to_string(), Some(0), false),
+            ]
+        );
     }
 }

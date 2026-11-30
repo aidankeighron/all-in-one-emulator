@@ -11,7 +11,7 @@ mod router;
 mod virtual_device;
 mod ws;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +30,42 @@ use crate::dsu::DsuState;
 use crate::protocol::DaemonEvent;
 use crate::router::{ControllerDescriptor, InputRouter, SensorType};
 use crate::ws::WsServer;
+
+const RUMBLE_KEEPALIVE_INTERVAL: Duration = Duration::from_millis(1000);
+const MICROSOFT_XBOX360_VENDOR_ID: u16 = 0x045E;
+const MICROSOFT_XBOX360_PRODUCT_ID: u16 = 0x028E;
+
+#[cfg(target_os = "windows")]
+#[link(name = "winmm")]
+extern "system" {
+    fn timeBeginPeriod(u_period: u32) -> u32;
+    fn timeEndPeriod(u_period: u32) -> u32;
+}
+
+/// RAII guard enabling 1ms multimedia timer resolution on Windows for tight poll sleeps.
+#[cfg(target_os = "windows")]
+struct TimerResolutionGuard {
+    period_ms: u32,
+}
+
+#[cfg(target_os = "windows")]
+impl TimerResolutionGuard {
+    fn acquire(period_ms: u32) -> Self {
+        unsafe {
+            timeBeginPeriod(period_ms);
+        }
+        Self { period_ms }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for TimerResolutionGuard {
+    fn drop(&mut self) {
+        unsafe {
+            timeEndPeriod(self.period_ms);
+        }
+    }
+}
 
 /// Queued rumble command forwarded from a virtual slot back to a physical controller.
 #[derive(Debug, Clone, Copy)]
@@ -50,6 +86,9 @@ struct SdlControllerHost {
     open_controllers: HashMap<u32, GameController>,
     instance_to_id: HashMap<u32, String>,
     id_to_instance: HashMap<String, u32>,
+    last_sensors: HashMap<u32, ([f32; 3], [f32; 3])>,
+    last_player_indices: HashMap<u32, i32>,
+    last_rumbles: HashMap<u32, (u16, u16, Instant)>,
 }
 
 impl SdlControllerHost {
@@ -75,6 +114,9 @@ impl SdlControllerHost {
             open_controllers: HashMap::new(),
             instance_to_id: HashMap::new(),
             id_to_instance: HashMap::new(),
+            last_sensors: HashMap::new(),
+            last_player_indices: HashMap::new(),
+            last_rumbles: HashMap::new(),
         })
     }
 
@@ -93,10 +135,52 @@ impl SdlControllerHost {
             }
         }
 
+        let combine_events = router.auto_combine_unpaired_joycons();
+        if !combine_events.is_empty() {
+            Self::sync_player_indices(
+                router,
+                &self.id_to_instance,
+                &mut self.last_player_indices,
+            );
+            Self::broadcast_events(ws_server, combine_events);
+            Self::sync_dsu_slots(router, dsu_state);
+        }
+
         Ok(())
     }
 
-    /// Opens a newly connected SDL2 game controller (excluding real Wii Remotes) and registers it.
+    /// Returns `true` when an SDL controller is one of this daemon's own virtual devices.
+    fn is_own_virtual_gamepad(
+        vendor_id: u16,
+        product_id: u16,
+        controller_name: &str,
+        instance_id: u32,
+        owned_xinput_indices: &HashSet<u32>,
+    ) -> bool {
+        if vendor_id != MICROSOFT_XBOX360_VENDOR_ID || product_id != MICROSOFT_XBOX360_PRODUCT_ID {
+            return false;
+        }
+        if controller_name.starts_with("Virtual Pad") {
+            return true;
+        }
+        if owned_xinput_indices.is_empty() {
+            return false;
+        }
+        let player_index = unsafe {
+            let raw_controller = sdl2::sys::SDL_GameControllerFromInstanceID(
+                instance_id as sdl2::sys::SDL_JoystickID,
+            );
+            if raw_controller.is_null() {
+                -1
+            }
+            else {
+                sdl2::sys::SDL_GameControllerGetPlayerIndex(raw_controller)
+            }
+        };
+        player_index >= 0 && owned_xinput_indices.contains(&(player_index as u32))
+    }
+
+    /// Opens a newly connected SDL2 game controller (excluding Wii Remotes and virtual slots).
     fn handle_device_added(
         &mut self,
         device_index: u32,
@@ -132,6 +216,21 @@ impl SdlControllerHost {
             return;
         }
 
+        let owned_xinput_indices = router.owned_xinput_indices();
+        if Self::is_own_virtual_gamepad(
+            vendor_id,
+            product_id,
+            &controller_name,
+            instance_id,
+            &owned_xinput_indices,
+        ) {
+            debug!(
+                "Ignoring daemon's own virtual controller '{}' (instance {})",
+                controller_name, instance_id
+            );
+            return;
+        }
+
         if self.open_controllers.contains_key(&instance_id) {
             debug!(
                 "Controller '{}' (instance {}) is already open",
@@ -158,12 +257,15 @@ impl SdlControllerHost {
             connection_type,
         };
 
-        let events = router.handle_controller_added(descriptor);
+        let mut events = router.handle_controller_added(descriptor);
         self.open_controllers.insert(instance_id, controller);
         self.instance_to_id.insert(instance_id, stable_id.clone());
         self.id_to_instance.insert(stable_id.clone(), instance_id);
 
-        Self::sync_player_indices(router, &self.id_to_instance);
+        let mut combine_events = router.auto_combine_unpaired_joycons();
+        events.append(&mut combine_events);
+
+        Self::sync_player_indices(router, &self.id_to_instance, &mut self.last_player_indices);
         Self::broadcast_events(ws_server, events);
         Self::sync_dsu_slots(router, dsu_state);
 
@@ -187,6 +289,9 @@ impl SdlControllerHost {
     ) {
         if let Some(controller) = self.open_controllers.remove(&instance_id) {
             let controller_name = controller.name();
+            self.last_sensors.remove(&instance_id);
+            self.last_player_indices.remove(&instance_id);
+            self.last_rumbles.remove(&instance_id);
             if let Some(stable_id) = self.instance_to_id.remove(&instance_id) {
                 self.id_to_instance.remove(&stable_id);
                 let events = router.handle_controller_removed(&stable_id);
@@ -200,15 +305,20 @@ impl SdlControllerHost {
         }
     }
 
-    /// Reads sensor data (accelerometer and gyroscope) for every open sensor-capable controller.
-    fn poll_sensors(&self, router: &mut InputRouter, dsu_state: &DsuState) {
+    /// Reads sensor data for every open controller and forwards updates only when changed.
+    fn poll_sensors(&mut self, router: &mut InputRouter, dsu_state: &DsuState) {
         let timestamp_us = current_timestamp_us();
+        let controller_ids: Vec<(u32, String)> = self
+            .open_controllers
+            .keys()
+            .filter_map(|&instance_id| {
+                self.instance_to_id
+                    .get(&instance_id)
+                    .map(|stable_id| (instance_id, stable_id.clone()))
+            })
+            .collect();
 
-        for (&instance_id, _) in &self.open_controllers {
-            let Some(stable_id) = self.instance_to_id.get(&instance_id) else {
-                continue;
-            };
-
+        for (instance_id, stable_id) in controller_ids {
             unsafe {
                 let raw_controller = sdl2::sys::SDL_GameControllerFromInstanceID(
                     instance_id as sdl2::sys::SDL_JoystickID,
@@ -216,6 +326,15 @@ impl SdlControllerHost {
                 if raw_controller.is_null() {
                     continue;
                 }
+
+                let (prev_accel, prev_gyro) = self
+                    .last_sensors
+                    .get(&instance_id)
+                    .copied()
+                    .unwrap_or(([f32::NAN; 3], [f32::NAN; 3]));
+                let mut next_accel = prev_accel;
+                let mut next_gyro = prev_gyro;
+                let mut latest_motion = None;
 
                 let mut accel = [0.0f32; 3];
                 if sdl2::sys::SDL_GameControllerIsSensorEnabled(
@@ -228,15 +347,15 @@ impl SdlControllerHost {
                         accel.as_mut_ptr(),
                         3,
                     ) == 0
+                    && accel != prev_accel
                 {
-                    if let Some((slot, motion)) = router.handle_sensor(
-                        stable_id,
+                    next_accel = accel;
+                    latest_motion = router.handle_sensor(
+                        &stable_id,
                         SensorType::Accelerometer,
                         accel,
                         timestamp_us,
-                    ) {
-                        dsu_state.update_motion(slot, motion);
-                    }
+                    );
                 }
 
                 let mut gyro = [0.0f32; 3];
@@ -250,12 +369,22 @@ impl SdlControllerHost {
                         gyro.as_mut_ptr(),
                         3,
                     ) == 0
+                    && gyro != prev_gyro
                 {
-                    if let Some((slot, motion)) =
-                        router.handle_sensor(stable_id, SensorType::Gyroscope, gyro, timestamp_us)
-                    {
-                        dsu_state.update_motion(slot, motion);
+                    next_gyro = gyro;
+                    if let Some(updated) = router.handle_sensor(
+                        &stable_id,
+                        SensorType::Gyroscope,
+                        gyro,
+                        timestamp_us,
+                    ) {
+                        latest_motion = Some(updated);
                     }
+                }
+
+                if let Some((slot, motion)) = latest_motion {
+                    self.last_sensors.insert(instance_id, (next_accel, next_gyro));
+                    dsu_state.update_motion(slot, motion);
                 }
             }
         }
@@ -275,36 +404,67 @@ impl SdlControllerHost {
         }
     }
 
-    /// Applies queued rumble requests from virtual slots to the assigned physical controllers.
+    /// Applies coalesced rumble updates while suppressing duplicate writes over Bluetooth.
     fn flush_rumble(&mut self, router: &InputRouter, pending_rumbles: &[PendingRumble]) {
-        for rumble in pending_rumbles {
+        let mut latest_by_slot: [Option<PendingRumble>; SLOT_COUNT] = [None; SLOT_COUNT];
+        for &rumble in pending_rumbles {
+            if rumble.slot_index < SLOT_COUNT {
+                latest_by_slot[rumble.slot_index] = Some(rumble);
+            }
+        }
+
+        let now = Instant::now();
+        for rumble in latest_by_slot.into_iter().flatten() {
             for controller_id in router.ids_in_slot(rumble.slot_index) {
-                if let Some(&instance_id) = self.id_to_instance.get(&controller_id) {
-                    if let Some(controller) = self.open_controllers.get_mut(&instance_id) {
-                        let _ = controller.set_rumble(
-                            rumble.low_freq,
-                            rumble.high_freq,
-                            rumble.duration_ms,
-                        );
+                let Some(&instance_id) = self.id_to_instance.get(&controller_id) else {
+                    continue;
+                };
+                let should_send = match self.last_rumbles.get(&instance_id) {
+                    Some(&(prev_low, prev_high, prev_at))
+                        if prev_low == rumble.low_freq && prev_high == rumble.high_freq =>
+                    {
+                        (rumble.low_freq != 0 || rumble.high_freq != 0)
+                            && now.duration_since(prev_at) >= RUMBLE_KEEPALIVE_INTERVAL
                     }
+                    _ => true,
+                };
+                if !should_send {
+                    continue;
+                }
+                if let Some(controller) = self.open_controllers.get_mut(&instance_id) {
+                    let _ = controller.set_rumble(
+                        rumble.low_freq,
+                        rumble.high_freq,
+                        rumble.duration_ms,
+                    );
+                    self.last_rumbles
+                        .insert(instance_id, (rumble.low_freq, rumble.high_freq, now));
                 }
             }
         }
     }
 
-    /// Updates SDL player LEDs on every open physical controller to match its virtual slot.
-    fn sync_player_indices(router: &InputRouter, id_to_instance: &HashMap<String, u32>) {
+    /// Updates SDL player LEDs only when a controller's slot assignment changed.
+    fn sync_player_indices(
+        router: &InputRouter,
+        id_to_instance: &HashMap<String, u32>,
+        last_player_indices: &mut HashMap<u32, i32>,
+    ) {
         for (stable_id, &instance_id) in id_to_instance {
             let player_index = router
                 .slot_for_controller(stable_id)
                 .map(|slot| slot as i32)
                 .unwrap_or(-1);
+            if last_player_indices.get(&instance_id).copied() == Some(player_index) {
+                continue;
+            }
             unsafe {
                 let raw_controller = sdl2::sys::SDL_GameControllerFromInstanceID(
                     instance_id as sdl2::sys::SDL_JoystickID,
                 );
                 if !raw_controller.is_null() {
                     sdl2::sys::SDL_GameControllerSetPlayerIndex(raw_controller, player_index);
+                    last_player_indices.insert(instance_id, player_index);
                 }
             }
         }
@@ -492,6 +652,9 @@ fn configure_sdl_hints() {
         ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"),
         ("SDL_JOYSTICK_HIDAPI_SWITCH", "1"),
         ("SDL_JOYSTICK_HIDAPI_JOY_CONS", "1"),
+        ("SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", "0"),
+        ("SDL_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS", "1"),
+        ("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0"),
         ("SDL_JOYSTICK_HIDAPI_PS4_RUMBLE", "1"),
         ("SDL_JOYSTICK_HIDAPI_PS5_RUMBLE", "1"),
     ];
@@ -585,13 +748,17 @@ fn poll_sdl_events(
 fn process_ipc_commands(
     ws_server: &mut WsServer,
     input_router: &mut InputRouter,
-    sdl_host: &SdlControllerHost,
+    sdl_host: &mut SdlControllerHost,
     dsu_state: &DsuState,
 ) {
     while let Some(command) = ws_server.try_recv_command() {
         match input_router.handle_command(command) {
             Ok(events) => {
-                SdlControllerHost::sync_player_indices(input_router, &sdl_host.id_to_instance);
+                SdlControllerHost::sync_player_indices(
+                    input_router,
+                    &sdl_host.id_to_instance,
+                    &mut sdl_host.last_player_indices,
+                );
                 SdlControllerHost::broadcast_events(ws_server, events);
                 SdlControllerHost::sync_dsu_slots(input_router, dsu_state);
             }
@@ -612,6 +779,9 @@ fn run_event_loop(
     shutdown_requested: &Arc<AtomicBool>,
     poll_interval: Duration,
 ) {
+    #[cfg(target_os = "windows")]
+    let _timer_guard = TimerResolutionGuard::acquire(1);
+
     info!(
         "Starting main event loop ({}ms SDL poll interval)",
         poll_interval.as_millis()
@@ -627,6 +797,7 @@ fn run_event_loop(
             break;
         }
 
+        input_router.flush_virtual_devices();
         sdl_host.poll_sensors(input_router, dsu_state);
         process_ipc_commands(ws_server, input_router, sdl_host, dsu_state);
 
@@ -664,11 +835,11 @@ fn run() -> Result<(), Box<dyn Error>> {
     let shutdown_requested = Arc::new(AtomicBool::new(false));
     spawn_shutdown_listener(&tokio_runtime, Arc::clone(&shutdown_requested));
 
-    let mut sdl_host = SdlControllerHost::new()?;
     let virtual_slots = virtual_device::create_virtual_slots()?;
     info!("Created {} persistent virtual gamepad slots", SLOT_COUNT);
 
     let mut input_router = InputRouter::new(virtual_slots);
+    let mut sdl_host = SdlControllerHost::new()?;
     let mut ws_server = WsServer::new();
     let dsu_state = Arc::new(DsuState::new(SLOT_COUNT));
 
@@ -681,6 +852,19 @@ fn run() -> Result<(), Box<dyn Error>> {
         };
         if let Ok(json) = serde_json::to_string(&event) {
             let _ = home_broadcaster.send(json);
+        }
+    });
+
+    // Forward Back+Start (Minus+Plus) pause chord transitions to Node.js via IPC.
+    let pause_broadcaster = ws_server.event_broadcaster();
+    input_router.on_pause_combo(move |controller_id, slot_index, held| {
+        let event = DaemonEvent::PauseComboChanged {
+            controller_id,
+            slot_index,
+            held,
+        };
+        if let Ok(json) = serde_json::to_string(&event) {
+            let _ = pause_broadcaster.send(json);
         }
     });
 

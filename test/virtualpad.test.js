@@ -346,3 +346,36 @@ test('validates constructor options and method arguments', async () => {
     await assert.rejects(() => client.autoAssign(), /Not connected/);
     await assert.rejects(() => client.queryState(), /Not connected/);
 });
+
+test('VirtualPadClient emits pause-combo events from PauseComboChanged daemon messages', async () => {
+    const daemon = await createMockDaemon();
+    const client = createClient({ port: daemon.port, reconnectMs: 500, log: () => {} });
+
+    try {
+        const connectedPromise = waitForEvent(client, 'connected');
+        await client.connect();
+        await connectedPromise;
+
+        const [socket] = [...daemon.sockets];
+        /** @type {Array<import('../ui/lib/virtualpad').PauseComboEvent>} */
+        const events = [];
+        client.on('pause-combo', (payload) => events.push(payload));
+
+        const firstPromise = waitForEvent(client, 'pause-combo');
+        daemon.send(socket, { type: 'PauseComboChanged', controllerId: 'jc-right', slotIndex: 0, held: true });
+        await firstPromise;
+
+        const secondPromise = waitForEvent(client, 'pause-combo');
+        daemon.send(socket, { type: 'PauseComboChanged', controllerId: 'jc-right', slotIndex: 0, held: false });
+        await secondPromise;
+
+        assert.deepStrictEqual(events, [
+            { controllerId: 'jc-right', slotIndex: 0, held: true },
+            { controllerId: 'jc-right', slotIndex: 0, held: false }
+        ]);
+    }
+    finally {
+        client.disconnect();
+        await daemon.close();
+    }
+});

@@ -22,11 +22,35 @@ pub trait VirtualGamepad: Send {
     where
         Self: Sized;
 
-    /// Set a button state (pressed or released)
+    /// Set a button state (pressed or released) and immediately submit to the OS.
     fn set_button(&mut self, button: VirtualButton, pressed: bool) -> Result<(), VirtualDeviceError>;
 
-    /// Set an axis value (normalized to -32768..32767 for sticks, 0..255 for triggers)
+    /// Set an axis value (normalized to -32768..32767 for sticks, 0..255 for triggers) and submit.
     fn set_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError>;
+
+    /// Stage a button state change without immediately synchronizing with the driver.
+    fn stage_button(
+        &mut self,
+        button: VirtualButton,
+        pressed: bool,
+    ) -> Result<(), VirtualDeviceError> {
+        self.set_button(button, pressed)
+    }
+
+    /// Stage an axis state change without immediately synchronizing with the driver.
+    fn stage_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError> {
+        self.set_axis(axis, value)
+    }
+
+    /// Flush any staged input changes to the underlying OS virtual device.
+    fn flush(&mut self) -> Result<(), VirtualDeviceError> {
+        Ok(())
+    }
+
+    /// Returns the active XInput user index (`0..=3`) when backed by Windows ViGEmBus.
+    fn owned_xinput_user_index(&self) -> Option<u32> {
+        None
+    }
 
     /// Reset all inputs to neutral (all buttons up, axes centered)
     fn reset(&mut self) -> Result<(), VirtualDeviceError>;
@@ -182,6 +206,12 @@ fn clamp_stick_axis(value: i32) -> i16 {
     value.clamp(i16::MIN as i32, i16::MAX as i32) as i16
 }
 
+/// Convert an SDL2 vertical stick value (up = negative, down = positive)
+/// into the XInput convention used by ViGEmBus (up = positive, down = negative).
+pub(crate) fn invert_xinput_y_axis(value: i32) -> i16 {
+    clamp_stick_axis(value).saturating_neg()
+}
+
 /// Clamp a trigger axis input into the unsigned 8-bit range `0..=255`.
 fn clamp_trigger_axis(value: i32) -> u8 {
     value.clamp(0, u8::MAX as i32) as u8
@@ -199,9 +229,9 @@ fn effective_trigger_value(analog_value: u8, digital_pressed: bool) -> u8 {
 #[cfg(target_os = "linux")]
 mod linux_impl {
     use super::{
-        clamp_stick_axis, clamp_trigger_axis, effective_trigger_value, validate_player_number,
-        validate_slot_index, RumbleCallback, VirtualAxis, VirtualButton, VirtualDeviceError,
-        VirtualGamepad,
+        clamp_stick_axis, clamp_trigger_axis, effective_trigger_value, invert_xinput_y_axis,
+        validate_player_number, validate_slot_index, RumbleCallback, VirtualAxis, VirtualButton,
+        VirtualDeviceError, VirtualGamepad,
     };
     use nix::fcntl::OFlag;
     use nix::sys::ioctl::ioctl_param_type;
@@ -416,6 +446,7 @@ mod linux_impl {
         analog_right_trigger: u8,
         digital_left_trigger: bool,
         digital_right_trigger: bool,
+        dirty_events: bool,
     }
 
     impl LinuxVirtualGamepad {
@@ -780,10 +811,25 @@ mod linux_impl {
                 analog_right_trigger: 0,
                 digital_left_trigger: false,
                 digital_right_trigger: false,
+                dirty_events: false,
             })
         }
 
         fn set_button(
+            &mut self,
+            button: VirtualButton,
+            pressed: bool,
+        ) -> Result<(), VirtualDeviceError> {
+            self.stage_button(button, pressed)?;
+            self.flush()
+        }
+
+        fn set_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError> {
+            self.stage_axis(axis, value)?;
+            self.flush()
+        }
+
+        fn stage_button(
             &mut self,
             button: VirtualButton,
             pressed: bool,
@@ -799,9 +845,7 @@ mod linux_impl {
                     device
                         .position(&Position::Z, value as i32)
                         .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
-                    device
-                        .synchronize()
-                        .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
+                    self.dirty_events = true;
                     return Ok(());
                 }
                 VirtualButton::RightTrigger => {
@@ -814,9 +858,7 @@ mod linux_impl {
                     device
                         .position(&Position::RZ, value as i32)
                         .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
-                    device
-                        .synchronize()
-                        .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
+                    self.dirty_events = true;
                     return Ok(());
                 }
                 VirtualButton::DPadUp => self.dpad_up = pressed,
@@ -837,9 +879,7 @@ mod linux_impl {
                     .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
                 }
                 self.sync_dpad_hat()?;
-                self.active_device()?
-                    .synchronize()
-                    .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
+                self.dirty_events = true;
                 return Ok(());
             }
 
@@ -851,15 +891,13 @@ mod linux_impl {
                     device.release(&gamepad_button)
                 }
                 .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
-                device
-                    .synchronize()
-                    .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
+                self.dirty_events = true;
             }
 
             Ok(())
         }
 
-        fn set_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError> {
+        fn stage_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError> {
             let (position, clamped) = match axis {
                 VirtualAxis::LeftStickX => (Position::X, clamp_stick_axis(value) as i32),
                 VirtualAxis::LeftStickY => (Position::Y, clamp_stick_axis(value) as i32),
@@ -887,9 +925,17 @@ mod linux_impl {
             device
                 .position(&position, clamped)
                 .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
-            device
-                .synchronize()
-                .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
+            self.dirty_events = true;
+            Ok(())
+        }
+
+        fn flush(&mut self) -> Result<(), VirtualDeviceError> {
+            if self.dirty_events {
+                self.active_device()?
+                    .synchronize()
+                    .map_err(|err| VirtualDeviceError::IoError(err.to_string()))?;
+                self.dirty_events = false;
+            }
             Ok(())
         }
 
@@ -999,9 +1045,9 @@ pub use linux_impl::LinuxVirtualGamepad;
 #[cfg(target_os = "windows")]
 mod windows_impl {
     use super::{
-        clamp_stick_axis, clamp_trigger_axis, effective_trigger_value, validate_player_number,
-        validate_slot_index, RumbleCallback, VirtualAxis, VirtualButton, VirtualDeviceError,
-        VirtualGamepad,
+        clamp_stick_axis, clamp_trigger_axis, effective_trigger_value, invert_xinput_y_axis,
+        validate_player_number, validate_slot_index, RumbleCallback, VirtualAxis, VirtualButton,
+        VirtualDeviceError, VirtualGamepad,
     };
     use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
@@ -1013,7 +1059,9 @@ mod windows_impl {
     /// Windows ViGEmBus-backed virtual Xbox 360 gamepad.
     pub struct WindowsVirtualGamepad {
         target: Option<Xbox360Wired<Client>>,
+        user_index: Option<u32>,
         report: XGamepad,
+        dirty_report: bool,
         analog_left_trigger: u8,
         analog_right_trigger: u8,
         digital_left_trigger: bool,
@@ -1025,6 +1073,17 @@ mod windows_impl {
     }
 
     impl WindowsVirtualGamepad {
+        /// Check whether two `XGamepad` reports hold identical input fields.
+        fn reports_equal(first: &XGamepad, second: &XGamepad) -> bool {
+            first.buttons.raw == second.buttons.raw
+                && first.left_trigger == second.left_trigger
+                && first.right_trigger == second.right_trigger
+                && first.thumb_lx == second.thumb_lx
+                && first.thumb_ly == second.thumb_ly
+                && first.thumb_rx == second.thumb_rx
+                && first.thumb_ry == second.thumb_ry
+        }
+
         /// Map a [`VirtualButton`] to its `XButtons` bitmask flag, if it is a digital button.
         pub(crate) fn button_flag(button: VirtualButton) -> Option<u16> {
             match button {
@@ -1049,6 +1108,7 @@ mod windows_impl {
 
         /// Update internal report state for a button change without submitting to the driver.
         pub(crate) fn apply_button_state(&mut self, button: VirtualButton, pressed: bool) {
+            let previous = self.report;
             match button {
                 VirtualButton::LeftTrigger => {
                     self.digital_left_trigger = pressed;
@@ -1074,22 +1134,26 @@ mod windows_impl {
                     }
                 }
             }
+            if !Self::reports_equal(&previous, &self.report) {
+                self.dirty_report = true;
+            }
         }
 
         /// Update internal report state for an axis change without submitting to the driver.
         pub(crate) fn apply_axis_state(&mut self, axis: VirtualAxis, value: i32) {
+            let previous = self.report;
             match axis {
                 VirtualAxis::LeftStickX => {
                     self.report.thumb_lx = clamp_stick_axis(value);
                 }
                 VirtualAxis::LeftStickY => {
-                    self.report.thumb_ly = clamp_stick_axis(value);
+                    self.report.thumb_ly = invert_xinput_y_axis(value);
                 }
                 VirtualAxis::RightStickX => {
                     self.report.thumb_rx = clamp_stick_axis(value);
                 }
                 VirtualAxis::RightStickY => {
-                    self.report.thumb_ry = clamp_stick_axis(value);
+                    self.report.thumb_ry = invert_xinput_y_axis(value);
                 }
                 VirtualAxis::LeftTrigger => {
                     self.analog_left_trigger = clamp_trigger_axis(value);
@@ -1106,6 +1170,9 @@ mod windows_impl {
                     );
                 }
             }
+            if !Self::reports_equal(&previous, &self.report) {
+                self.dirty_report = true;
+            }
         }
 
         /// Submit the current `XGamepad` report to the ViGEmBus target.
@@ -1115,7 +1182,9 @@ mod windows_impl {
             })?;
             target
                 .update(&self.report)
-                .map_err(|err| VirtualDeviceError::IoError(format!("ViGEm update failed: {err}")))
+                .map_err(|err| VirtualDeviceError::IoError(format!("ViGEm update failed: {err}")))?;
+            self.dirty_report = false;
+            Ok(())
         }
     }
 
@@ -1143,11 +1212,12 @@ mod windows_impl {
                 ))
             })?;
 
-            let identifier = match target.get_user_index() {
-                Ok(user_index) => {
-                    format!("vigem://x360/slot-{}/xinput-{}", slot_index + 1, user_index)
+            let user_index = target.get_user_index().ok();
+            let identifier = match user_index {
+                Some(resolved_index) => {
+                    format!("vigem://x360/slot-{}/xinput-{}", slot_index + 1, resolved_index)
                 }
-                Err(_) => format!("vigem://x360/slot-{}", slot_index + 1),
+                None => format!("vigem://x360/slot-{}", slot_index + 1),
             };
 
             let rumble_callback: Arc<Mutex<Option<RumbleCallback>>> = Arc::new(Mutex::new(None));
@@ -1178,7 +1248,9 @@ mod windows_impl {
 
             Ok(Self {
                 target: Some(target),
+                user_index,
                 report: XGamepad::default(),
+                dirty_report: false,
                 analog_left_trigger: 0,
                 analog_right_trigger: 0,
                 digital_left_trigger: false,
@@ -1196,12 +1268,43 @@ mod windows_impl {
             pressed: bool,
         ) -> Result<(), VirtualDeviceError> {
             self.apply_button_state(button, pressed);
-            self.submit_report()
+            if self.dirty_report {
+                return self.submit_report();
+            }
+            Ok(())
         }
 
         fn set_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError> {
             self.apply_axis_state(axis, value);
-            self.submit_report()
+            if self.dirty_report {
+                return self.submit_report();
+            }
+            Ok(())
+        }
+
+        fn stage_button(
+            &mut self,
+            button: VirtualButton,
+            pressed: bool,
+        ) -> Result<(), VirtualDeviceError> {
+            self.apply_button_state(button, pressed);
+            Ok(())
+        }
+
+        fn stage_axis(&mut self, axis: VirtualAxis, value: i32) -> Result<(), VirtualDeviceError> {
+            self.apply_axis_state(axis, value);
+            Ok(())
+        }
+
+        fn flush(&mut self) -> Result<(), VirtualDeviceError> {
+            if self.dirty_report {
+                return self.submit_report();
+            }
+            Ok(())
+        }
+
+        fn owned_xinput_user_index(&self) -> Option<u32> {
+            self.user_index
         }
 
         fn reset(&mut self) -> Result<(), VirtualDeviceError> {
@@ -1393,5 +1496,14 @@ mod tests {
             WindowsVirtualGamepad::button_flag(VirtualButton::RightTrigger),
             None
         );
+    }
+
+    #[test]
+    fn test_invert_xinput_y_axis() {
+        assert_eq!(invert_xinput_y_axis(0), 0);
+        assert_eq!(invert_xinput_y_axis(-32768), 32767);
+        assert_eq!(invert_xinput_y_axis(32767), -32767);
+        assert_eq!(invert_xinput_y_axis(-100_000), 32767);
+        assert_eq!(invert_xinput_y_axis(100_000), -32767);
     }
 }

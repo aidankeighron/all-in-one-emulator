@@ -237,3 +237,31 @@ test('Dolphin config on Windows: written to %APPDATA%\\Dolphin Emulator\\Config,
     // the controller (and its motion sensors) at all, not just when a pair was combined
     assert.strictEqual(Ini.read(path.join(dir, 'Dolphin.ini')).get('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_JOY_CONS'), '1');
 });
+
+test('runner (Windows): forwards emu.env and per-launch extraEnv to child process', () => {
+    const exe = put(path.join(tmp('envlaunch'), 'Ryujinx.exe'));
+    const captured = [];
+    const { EventEmitter } = require('events');
+    const fakeSpawn = (file, args, opts) => {
+        captured.push({ file, args, env: opts.env });
+        const child = new EventEmitter();
+        child.stderr = new EventEmitter();
+        child.pid = 777;
+        return child;
+    };
+    const runner = createRunner({
+        platform: 'win32',
+        env: { PATH: 'C:\\Windows', KEEP: 'yes' },
+        getPaths: () => ({ ryujinx: exe }),
+        spawnImpl: fakeSpawn
+    });
+    runner.launch(emu('ryujinx'), ['game.nsp'], () => {}, {
+        SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT: '0x045E/0x028E',
+        SDL_JOYSTICK_HIDAPI: '0'
+    });
+    assert.strictEqual(captured.length, 1);
+    assert.strictEqual(captured[0].env.KEEP, 'yes');
+    assert.strictEqual(captured[0].env.SDL_JOYSTICK_HIDAPI_JOY_CONS, '0');
+    assert.strictEqual(captured[0].env.SDL_JOYSTICK_HIDAPI, '0');
+    assert.strictEqual(captured[0].env.SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, '0x045E/0x028E');
+});

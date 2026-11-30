@@ -227,13 +227,28 @@ daemonBridge.client.on('home-button', () => {
     try { activityHook(); } catch { /* window closed */ }
     if (current && current.path) {
         togglePause();
-    } else {
+    }
+    else {
         homeOverlayRequestedAt = Date.now();
+    }
+});
+
+daemonBridge.client.on('pause-combo', ({ held }) => {
+    idle.controllerUsed();
+    try { activityHook(); } catch { /* window closed */ }
+    if (current && current.path) {
+        padCombo(Boolean(held));
     }
 });
 
 daemonBridge.client.on('connected', () => {
     syncNow().catch(err => console.error(`[DAEMON] sync on connect failed: ${err.message}`));
+});
+
+daemonBridge.client.on('state', () => {
+    if (!current || !current.path) {
+        syncNow().catch(err => console.error(`[DAEMON] sync on state failed: ${err.message}`));
+    }
 });
 
 const detectPads = () => {
@@ -251,6 +266,108 @@ function realWiimoteMask(playersList, wiiRemotesCount) {
         }
         return player.device === 'auto' && index < (wiiRemotesCount || 0);
     });
+}
+
+/**
+ * Builds controller slot descriptions directly from virtualpad-daemon slot assignments
+ * so UI players align 1:1 with the daemon's virtual controller slots.
+ * @param {Array<Object>} list - Detected daemon controllers in legacy format
+ * @param {{ players?: Array<Object>, wiiRemotes?: number }} settings - Stored player settings
+ * @param {Object} profiles - Mapping profile store
+ * @returns {{ slots: Array<Object>, roles: Object<string, string[]>, playerOf: Object<string, number>, waiting: Array<Object> }}
+ */
+function describeDaemonView(list, settings, profiles) {
+    const normalizedPlayers = playersLib.normalize(settings.players);
+    const wiiRemotes = settings.wiiRemotes || 0;
+    const realMask = realWiimoteMask(normalizedPlayers, wiiRemotes);
+
+    const resolveSlotProfile = (request, target, family) => {
+        const requestedId = request[target];
+        const explicit = requestedId && requestedId !== 'auto' ? profiles.get(requestedId) : null;
+        if (explicit && explicit.target === target && explicit.family !== 'wiimote') {
+            return explicit;
+        }
+        return profiles.get(mappingsLib.defaultFor(target, family))
+            || profiles.get(mappingsLib.DEFAULT_PROFILE[target]);
+    };
+
+    const roles = {};
+    const playerOf = {};
+    const waiting = [];
+    for (const controller of list) {
+        roles[controller.id] = [];
+    }
+
+    const slots = normalizedPlayers.map((request, index) => {
+        const assignedPad = list.find(controller => controller.pad && controller.assignedSlot === index) || null;
+        if (assignedPad) {
+            const family = mappingsLib.familyOf(assignedPad);
+            const auto = {
+                wii: mappingsLib.defaultFor('wii', family),
+                gc: mappingsLib.defaultFor('gamecube', family),
+                sw: mappingsLib.defaultFor('switch', family)
+            };
+            const wii = resolveSlotProfile(request, 'wii', family);
+            const gc = resolveSlotProfile(request, 'gamecube', family);
+            const sw = resolveSlotProfile(request, 'switch', family);
+            const playerNumber = index + 1;
+            roles[assignedPad.id] = [`Player ${playerNumber}`, `Wii: ${wii.name}`, `GameCube: ${gc.name}`, `Switch: ${sw.name}`];
+            playerOf[assignedPad.id] = playerNumber;
+            return { index, request, mode: 'pad', controller: assignedPad, missing: false, family, wii, gc, sw, auto };
+        }
+        if (realMask[index]) {
+            const wiiRemoteProfile = profiles.get('wii-remote') || profiles.get(mappingsLib.DEFAULT_PROFILE.wii);
+            waiting.push({
+                id: `real-wiimote-${index + 1}`,
+                player: index + 1,
+                roles: [`Player ${index + 1}`, 'Real Wii Remote', 'Connects when a game starts: press 1 + 2']
+            });
+            return {
+                index,
+                request,
+                mode: 'real',
+                controller: null,
+                missing: false,
+                family: 'wiimote',
+                wii: wiiRemoteProfile,
+                gc: profiles.get(mappingsLib.DEFAULT_PROFILE.gamecube),
+                sw: profiles.get(mappingsLib.DEFAULT_PROFILE.switch),
+                auto: {
+                    wii: 'wii-remote',
+                    gc: mappingsLib.DEFAULT_PROFILE.gamecube,
+                    sw: mappingsLib.DEFAULT_PROFILE.switch
+                }
+            };
+        }
+        return {
+            index,
+            request,
+            mode: 'empty',
+            controller: null,
+            missing: false,
+            family: 'generic',
+            wii: profiles.get(mappingsLib.DEFAULT_PROFILE.wii),
+            gc: profiles.get(mappingsLib.DEFAULT_PROFILE.gamecube),
+            sw: profiles.get(mappingsLib.DEFAULT_PROFILE.switch),
+            auto: { ...mappingsLib.DEFAULT_PROFILE }
+        };
+    });
+
+    for (const controller of list) {
+        if (!controller.adapter && !roles[controller.id].length) {
+            roles[controller.id] = ['Unassigned to a virtual slot'];
+        }
+    }
+
+    return { slots, roles, playerOf, waiting };
+}
+
+function describePadsView(list) {
+    const settings = { players: config.getPlayers(), wiiRemotes: config.getWiiRemotes() };
+    if (daemonBridge.daemonConnected) {
+        return describeDaemonView(list, settings, mappings);
+    }
+    return inputconfig.describe(list, settings, mappings);
 }
 
 // Writes the controller settings of one emulator (or all installed ones) from what is plugged in now
@@ -316,10 +433,25 @@ function setupControllers(emulatorIds, { game = null } = {}) {
     if (daemonBridge.daemonConnected) {
         const playersList = config.getPlayers();
         const realWiimotes = realWiimoteMask(playersList, config.getWiiRemotes());
+        const detectedPads = detectPads();
+        const daemonSlots = daemonBridge.getSlots();
+        const connectedSlots = [0, 1, 2, 3].map(index => (
+            Boolean(daemonSlots[index] && daemonSlots[index].active)
+            || detectedPads.some(pad => pad.pad && pad.assignedSlot === index)
+        ));
+        const playerFamilies = [0, 1, 2, 3].map((index) => {
+            const assigned = detectedPads.find(pad => pad.pad && pad.assignedSlot === index);
+            if (!assigned) {
+                return 'generic';
+            }
+            return mappingsLib.familyOf(assigned) === 'nintendo' ? 'nintendo' : 'generic';
+        });
         const results = emulatorIds.map(id => {
             const result = inputconfigVirtual.apply(id, platformCtx, {
                 activePlayers: playersLib.PLAYERS,
                 realWiimotes,
+                connectedSlots,
+                playerFamilies,
                 game: id === 'dolphin' ? game : null,
                 dsuPort: daemonDsuPort,
                 profiles: mappings,
@@ -408,6 +540,17 @@ async function startGame(relPath, slotId, onGameState) {
     }
 
     await runner.grantAccess(emu, romsDir);
+    const game = findGame(relPath);
+    // Reclaim any settings edited in a previous run inside this save slot (such as Ryujinx Handheld/Docked toggle)
+    // before generating controller configs, so setupControllers inspects the up-to-date Config.json.
+    if (slotId && game && slotAdapters.has(emu.id) && slotAdapters.get(emu.id).settle) {
+        try {
+            slotAdapters.get(emu.id).settle(slotAdapters.get(emu.id).slotRoot(slotId));
+        }
+        catch {
+            // Safe to ignore if slot has not been initialized yet.
+        }
+    }
     // Dolphin plays Wii and GameCube games: each gets only its own console's controllers
     const gameConsole = emu.id === 'dolphin' && ['wii', 'gamecube'].includes(folder) ? folder : null;
     if (config.getAutoControllers() && !skipSetup.delete(emu.id)) setupControllers([emu.id], { game: gameConsole });
@@ -424,7 +567,6 @@ async function startGame(relPath, slotId, onGameState) {
 
     // Pick the save slot: make this computer's copy current, then start the emulator on that slot's own data
     let slot = null;
-    const game = findGame(relPath);
     if (slotId && game && slotAdapters.has(emu.id)) {
         try {
             const prep = await saves.prepare(game, slotId);
@@ -502,7 +644,15 @@ async function startGame(relPath, slotId, onGameState) {
             }).finally(() => { restarting = false; });
         }
     };
-    current.child = runner.launch(emu, args, afterGame);
+    const extraLaunchEnv = daemonBridge.daemonConnected
+        ? {
+            SDL_JOYSTICK_HIDAPI: '0',
+            SDL_JOYSTICK_HIDAPI_JOY_CONS: '0',
+            SDL_JOYSTICK_HIDAPI_SWITCH: '0',
+            SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT: '0x045E/0x028E'
+        }
+        : undefined;
+    current.child = runner.launch(emu, args, afterGame, extraLaunchEnv);
     config.recordLastPlayed(relPath);
     if (onGameState) onGameState(true);
     return { status: 200, body: { status: 'launched', emulator: emu.id } };
@@ -852,7 +1002,7 @@ const realFor = new Map();
 function playersView() {
     const list = detectPads();
     const settings = { players: config.getPlayers(), wiiRemotes: config.getWiiRemotes() };
-    const view = inputconfig.describe(list, settings, mappings);
+    const view = describePadsView(list);
     return {
         platform: runner.platform,
         players: settings.players,
@@ -869,7 +1019,7 @@ function playersView() {
 // mapping each one has for each console
 function controllersView() {
     const list = detectPads();
-    const view = inputconfig.describe(list, { players: config.getPlayers(), wiiRemotes: config.getWiiRemotes() }, mappings);
+    const view = describePadsView(list);
     const slotOf = id => (view.playerOf[id] ? view.playerOf[id] - 1 : null);
     // what the player picked for each console ('auto' or a mapping id) and what automatic means for this controller
     const choicesOf = s => (s ? { choice: { wii: s.request.wii, gc: s.request.gc, sw: s.request.sw }, auto: s.auto } : { choice: null, auto: null });
@@ -983,20 +1133,38 @@ async function handlePlayers(route, req, res) {
             const body = await readJson(req);
             const to = Number(body.to);
             const detected = detectPads();
-            const { slots } = inputconfig.describe(detected, { players: config.getPlayers(), wiiRemotes: config.getWiiRemotes() }, mappings);
+            const { slots } = describePadsView(detected);
             if (!Number.isInteger(to) || to < 0 || to >= playersLib.PLAYERS) return sendJson(res, 400, { error: 'bad_player', message: 'Choose player 1 to 4' }), true;
             if (body.from !== undefined && body.from !== null) {
                 const from = Number(body.from);
                 if (!Number.isInteger(from) || from < 0 || from >= playersLib.PLAYERS) return sendJson(res, 400, { error: 'bad_player', message: 'Choose player 1 to 4' }), true;
                 config.setPlayers(playersLib.swap(config.getPlayers(), slots, from, to));
-                if (daemonBridge.daemonConnected) await daemonBridge.swapSlots(from, to);
-            } else if (typeof body.key === 'string' && body.key.startsWith('pad:')) {
+                if (daemonBridge.daemonConnected) {
+                    await daemonBridge.swapSlots(from, to);
+                    await daemonBridge.client.queryState().catch(() => {});
+                }
+            }
+            else if (typeof body.key === 'string' && body.key.startsWith('pad:')) {
                 config.setPlayers(playersLib.place(config.getPlayers(), slots, body.key, to));
                 if (daemonBridge.daemonConnected) {
-                    const target = detected.find(c => playersLib.padKey(c) === body.key);
-                    if (target && target.daemonId) await daemonBridge.assign(target.daemonId, to);
+                    const target = detected.find(c => playersLib.padKey(c) === body.key || c.id === body.key);
+                    if (target && target.daemonId) {
+                        await daemonBridge.assign(target.daemonId, to);
+                        await daemonBridge.client.queryState().catch(() => {});
+                    }
                 }
-            } else return sendJson(res, 400, { error: 'bad_move', message: 'Say which controller to move' }), true;
+            }
+            else if (typeof body.id === 'string' && daemonBridge.daemonConnected) {
+                const target = detected.find(c => c.id === body.id || c.daemonId === body.id);
+                if (!target || !target.daemonId) {
+                    return sendJson(res, 404, { error: 'not_found', message: 'Controller not found' }), true;
+                }
+                await daemonBridge.assign(target.daemonId, to);
+                await daemonBridge.client.queryState().catch(() => {});
+            }
+            else {
+                return sendJson(res, 400, { error: 'bad_move', message: 'Say which controller to move' }), true;
+            }
             await syncNow();
             return sendJson(res, 200, controllersView()), true;
         }
@@ -1026,25 +1194,47 @@ async function handlePlayers(route, req, res) {
                 if (typeof body.a !== 'string' || typeof body.b !== 'string' || body.a === body.b) return sendJson(res, 400, { error: 'bad_pair', message: 'Choose two different controllers' }), true;
                 const touches = p => p.includes(body.a) || p.includes(body.b);
                 config.setJoyconPairs({ merges: [...now.merges.filter(p => !touches(p)), [body.a, body.b]], splits: now.splits.filter(p => !same(p, body.a, body.b)) });
-                // the player that had either of them keeps the pair
-                const pair = detectPads().find(c => c.combined && c.memberKeys.includes(body.a) && c.memberKeys.includes(body.b));
-                if (pair) config.setPlayers(playersLib.repin(config.getPlayers(), [body.a, body.b], playersLib.padKey(pair)));
                 if (daemonBridge.daemonConnected) {
-                    const leftPad = before.find(c => playersLib.padKey(c) === body.a);
-                    if (leftPad && leftPad.daemonId) await daemonBridge.setJoyConMode(leftPad.daemonId, 'combined').catch(() => {});
+                    const matchPad = ref => before.find(c => playersLib.padKey(c) === ref || c.id === ref || c.daemonId === ref);
+                    const padA = matchPad(body.a);
+                    const padB = matchPad(body.b);
+                    const daemonTarget = [padA, padB].find(p => p && p.daemonId);
+                    if (daemonTarget) {
+                        await daemonBridge.setJoyConMode(daemonTarget.daemonId, 'combined').catch(() => {});
+                        await daemonBridge.client.queryState().catch(() => {});
+                    }
                 }
-            } else {
+                else {
+                    // the player that had either of them keeps the pair
+                    const pair = detectPads().find(c => c.combined && c.memberKeys.includes(body.a) && c.memberKeys.includes(body.b));
+                    if (pair) config.setPlayers(playersLib.repin(config.getPlayers(), [body.a, body.b], playersLib.padKey(pair)));
+                }
+            }
+            else {
                 const members = Array.isArray(body.members) ? body.members : [];
-                if (members.length !== 2 || members.some(m => typeof m !== 'string')) return sendJson(res, 400, { error: 'bad_pair', message: 'Say which controller to split' }), true;
-                const [a, b] = members;
-                // A pair made by hand is forgotten; one the menu made by itself is remembered as taken apart
-                const made = now.merges.some(p => same(p, a, b));
-                config.setJoyconPairs({ merges: now.merges.filter(p => !same(p, a, b)), splits: made ? now.splits : [...now.splits.filter(p => !same(p, a, b)), [a, b]] });
-                // the player that had the pair keeps its first half
-                const pair = before.find(c => c.combined && c.memberKeys.includes(a) && c.memberKeys.includes(b));
-                if (pair) config.setPlayers(playersLib.repin(config.getPlayers(), [playersLib.padKey(pair)], a));
-                if (daemonBridge.daemonConnected && pair && pair.daemonId) {
+                if (daemonBridge.daemonConnected) {
+                    const pair = before.find(c => (
+                        c.combined
+                        && (
+                            (members.length === 2 && members.every(m => c.memberKeys.includes(m) || (c.members && c.members.includes(m))))
+                            || (typeof body.key === 'string' && (playersLib.padKey(c) === body.key || c.id === body.key))
+                        )
+                    ));
+                    if (!pair || !pair.daemonId) {
+                        return sendJson(res, 400, { error: 'bad_pair', message: 'Say which controller to split' }), true;
+                    }
                     await daemonBridge.setJoyConMode(pair.daemonId, 'split_left').catch(() => {});
+                    await daemonBridge.client.queryState().catch(() => {});
+                }
+                else {
+                    if (members.length !== 2 || members.some(m => typeof m !== 'string')) return sendJson(res, 400, { error: 'bad_pair', message: 'Say which controller to split' }), true;
+                    const [a, b] = members;
+                    // A pair made by hand is forgotten; one the menu made by itself is remembered as taken apart
+                    const made = now.merges.some(p => same(p, a, b));
+                    config.setJoyconPairs({ merges: now.merges.filter(p => !same(p, a, b)), splits: made ? now.splits : [...now.splits.filter(p => !same(p, a, b)), [a, b]] });
+                    // the player that had the pair keeps its first half
+                    const pair = before.find(c => c.combined && c.memberKeys.includes(a) && c.memberKeys.includes(b));
+                    if (pair) config.setPlayers(playersLib.repin(config.getPlayers(), [playersLib.padKey(pair)], a));
                 }
             }
             await syncNow();
@@ -1548,6 +1738,8 @@ function createServer(onGameState) {
     });
 }
 
+let activeHttpServer = null;
+
 // Starts the server on localhost only. port 0 picks a free port.
 function start({ port = 3000, onGameState, onPause, onRestart, onActivity } = {}) {
     if (onPause) pauseHook = onPause;
@@ -1555,9 +1747,12 @@ function start({ port = 3000, onGameState, onPause, onRestart, onActivity } = {}
     if (onActivity) activityHook = onActivity;
     return new Promise((resolve, reject) => {
         const server = createServer(onGameState);
+        activeHttpServer = server;
         server.on('error', reject);
         server.on('close', () => {
-            daemonBridge.disconnect();
+            if (activeHttpServer === server) {
+                daemonBridge.disconnect();
+            }
         });
         server.listen(port, '127.0.0.1', () => {
             const actual = server.address().port;

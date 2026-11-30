@@ -59,12 +59,34 @@ function createRunner({ platform = platformLib.current(), env = process.env, get
 
         allowBluetooth: async emu => { if (!win) await flatpakImpl.allowBluetooth(emu.flatpak); },
 
-        // Starts the emulator; onExit(code, stderrTail) when it ends. Returns the child process.
-        launch(emu, args, onExit) {
-            if (!win) return flatpakImpl.launch(emu.flatpak, args, onExit, emu.env);
+        /**
+         * Launches an emulator process with merged environment variables and reports exit.
+         * @param {Object} emu - Emulator manifest entry
+         * @param {string[]} args - CLI arguments to pass to the emulator
+         * @param {(code: number|null, stderr: string) => void} onExit - Exit callback
+         * @param {Object<string, string>} [extraEnv] - Optional per-launch environment overrides
+         * @returns {Object} Spawned child process handle
+         */
+        launch(emu, args, onExit, extraEnv) {
+            const hasExtraEnv = extraEnv && typeof extraEnv === 'object' && Object.keys(extraEnv).length > 0;
+            const mergedConfigEnv = hasExtraEnv || (emu && emu.env)
+                ? { ...(emu && emu.env ? emu.env : {}), ...(hasExtraEnv ? extraEnv : {}) }
+                : undefined;
+
+            if (!win) {
+                return flatpakImpl.launch(emu.flatpak, args, onExit, mergedConfigEnv);
+            }
             const exe = exePath(emu);
-            if (!exe) { setImmediate(() => onExit(1, `${emu.name} was not found`)); return { kill() {}, pid: null }; }
-            const child = spawnImpl(exe, args, { cwd: path.dirname(exe), stdio: ['ignore', 'ignore', 'pipe'] });
+            if (!exe) {
+                setImmediate(() => onExit(1, `${emu.name} was not found`));
+                return { kill() {}, pid: null };
+            }
+            const spawnEnv = mergedConfigEnv ? { ...env, ...mergedConfigEnv } : env;
+            const child = spawnImpl(exe, args, {
+                cwd: path.dirname(exe),
+                env: spawnEnv,
+                stdio: ['ignore', 'ignore', 'pipe']
+            });
             let stderr = '';
             child.stderr.on('data', d => { stderr = (stderr + d).slice(-2000); });
             child.on('error', err => onExit(1, err.message));

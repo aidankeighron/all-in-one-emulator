@@ -27,6 +27,10 @@ const VIRTUAL_VENDOR_HEX = '045e';
 const VIRTUAL_PRODUCT_HEX = '028e';
 const VIRTUAL_VERSION_HEX = '0110';
 
+// Windows ViGEmBus Xbox 360 Controller identity reported by SDL2 (RawInput/XInput).
+const WINDOWS_VIRTUAL_DEVICE_NAME = 'Xbox 360 Controller';
+const WINDOWS_VIRTUAL_GUID_SUFFIX = '69b90003-045e-0000-8e02-000000007200';
+
 // Dolphin SIDevice values.
 const DOLPHIN_SI_NONE = 0;
 const DOLPHIN_SI_GAMECUBE_CONTROLLER = 6;
@@ -75,6 +79,8 @@ const VALID_EMULATORS = new Set(['dolphin', 'ryujinx']);
  * @typedef {Object} VirtualApplyOptions
  * @property {number} activePlayers - Number of active virtual controller slots (0-4)
  * @property {boolean[]} [realWiimotes] - Per-slot flag indicating real Wii Remote usage
+ * @property {boolean[]} [connectedSlots] - Per-slot flag indicating an active physical controller in that virtual slot
+ * @property {Array<'nintendo'|'generic'>} [playerFamilies] - Per-slot controller family for automatic default profiles
  * @property {'wii'|'gamecube'|null} [game] - Active console for Dolphin ('wii' or 'gamecube')
  * @property {number} [dsuPort] - DSU UDP server port (default 26760)
  * @property {ProfileStore} [profiles] - Mapping profiles store
@@ -85,6 +91,8 @@ const VALID_EMULATORS = new Set(['dolphin', 'ryujinx']);
  * @typedef {Object} ValidatedOptions
  * @property {number} activePlayers - Validated number of active virtual slots (0-4)
  * @property {boolean[]} realWiimotes - 4-element boolean array for real Wii Remote slots
+ * @property {boolean[]|null} connectedSlots - 4-element boolean array of active physical slots, or null when unspecified
+ * @property {Array<'nintendo'|'generic'>} playerFamilies - 4-element array of per-slot controller families
  * @property {'wii'|'gamecube'|null} game - Normalized game target or null
  * @property {number} dsuPort - Validated DSU UDP port number
  * @property {ProfileStore} profilesStore - Profile store instance
@@ -278,26 +286,34 @@ function buildVirtualGuidSuffix() {
 }
 
 const VIRTUAL_GUID_SUFFIX = buildVirtualGuidSuffix();
-const VIRTUAL_GUID_PATTERN = new RegExp(`^[0-${MAX_VIRTUAL_SLOTS - 1}]-${VIRTUAL_GUID_SUFFIX}$`);
+const VIRTUAL_GUID_PATTERN = new RegExp(
+    `^[0-${MAX_VIRTUAL_SLOTS - 1}]-(?:${VIRTUAL_GUID_SUFFIX}|${WINDOWS_VIRTUAL_GUID_SUFFIX})$`
+);
 
 /**
- * Get the virtual device SDL name for a given slot index.
+ * Get the virtual device SDL name for a given slot index and platform.
  * @param {number} slotIndex - Slot index from 0 to 3
- * @returns {string} Static virtual gamepad name (for example, "Virtual Pad 1")
+ * @param {string} [platform='linux'] - Target platform ('win32' or 'linux')
+ * @returns {string} Static virtual gamepad name (for example, "Virtual Pad 1" or "Xbox 360 Controller")
  */
-function virtualDeviceName(slotIndex) {
+function virtualDeviceName(slotIndex, platform = 'linux') {
     const validatedIndex = validateSlotIndex(slotIndex);
+    if (platform === 'win32') {
+        return WINDOWS_VIRTUAL_DEVICE_NAME;
+    }
     return `Virtual Pad ${validatedIndex + 1}`;
 }
 
 /**
- * Get the virtual device Ryujinx GUID for a given slot index.
+ * Get the virtual device Ryujinx GUID for a given slot index and platform.
  * @param {number} slotIndex - Slot index from 0 to 3
- * @returns {string} Static Ryujinx SDL GUID (for example, "0-00000003-045e-0000-8e02-000010010000")
+ * @param {string} [platform='linux'] - Target platform ('win32' or 'linux')
+ * @returns {string} Static Ryujinx SDL GUID for the platform
  */
-function virtualDeviceGuid(slotIndex) {
+function virtualDeviceGuid(slotIndex, platform = 'linux') {
     const validatedIndex = validateSlotIndex(slotIndex);
-    return `${validatedIndex}-${VIRTUAL_GUID_SUFFIX}`;
+    const suffix = platform === 'win32' ? WINDOWS_VIRTUAL_GUID_SUFFIX : VIRTUAL_GUID_SUFFIX;
+    return `${validatedIndex}-${suffix}`;
 }
 
 /**
@@ -399,9 +415,36 @@ class VirtualInputConfigurator {
             playersLibrary.normalize(options.players)
         );
 
+        /** @type {boolean[]|null} */
+        let connectedSlots = null;
+        if (options.connectedSlots !== undefined && options.connectedSlots !== null) {
+            if (!Array.isArray(options.connectedSlots)) {
+                throw new TypeError('options.connectedSlots must be an array of booleans');
+            }
+            connectedSlots = [false, false, false, false];
+            for (let slotIndex = 0; slotIndex < MAX_VIRTUAL_SLOTS; slotIndex += 1) {
+                connectedSlots[slotIndex] = Boolean(options.connectedSlots[slotIndex]);
+            }
+        }
+
+        /** @type {Array<'nintendo'|'generic'>} */
+        const playerFamilies = ['generic', 'generic', 'generic', 'generic'];
+        if (options.playerFamilies !== undefined && options.playerFamilies !== null) {
+            if (!Array.isArray(options.playerFamilies)) {
+                throw new TypeError('options.playerFamilies must be an array of family strings');
+            }
+            for (let slotIndex = 0; slotIndex < MAX_VIRTUAL_SLOTS; slotIndex += 1) {
+                playerFamilies[slotIndex] = options.playerFamilies[slotIndex] === 'nintendo'
+                    ? 'nintendo'
+                    : 'generic';
+            }
+        }
+
         return {
             activePlayers,
             realWiimotes,
+            connectedSlots,
+            playerFamilies,
             game,
             dsuPort,
             profilesStore,
@@ -414,9 +457,10 @@ class VirtualInputConfigurator {
      * @param {NormalizedPlayerSettings} playerSettings - Normalized settings for one player
      * @param {'wii'|'gamecube'|'switch'} target - Emulated console target
      * @param {ProfileStore} profilesStore - Mapping profile lookup store
+     * @param {'nintendo'|'generic'} [family='generic'] - Physical controller family for automatic default selection
      * @returns {MappingProfile} Resolved mapping profile
      */
-    resolveProfile(playerSettings, target, profilesStore) {
+    resolveProfile(playerSettings, target, profilesStore, family = 'generic') {
         const fieldByTarget = {
             wii: 'wii',
             gamecube: 'gc',
@@ -432,8 +476,10 @@ class VirtualInputConfigurator {
             return chosenProfile;
         }
 
+        const preferredDefaultId = mappings.defaultFor(target, family === 'nintendo' ? 'nintendo' : 'generic');
         const defaultGenericId = mappings.defaultFor(target, 'generic');
-        const resolvedDefault = profilesStore.get(defaultGenericId)
+        const resolvedDefault = profilesStore.get(preferredDefaultId)
+            || profilesStore.get(defaultGenericId)
             || profilesStore.get(mappings.DEFAULT_PROFILE[target]);
 
         if (!resolvedDefault) {
@@ -462,10 +508,11 @@ class VirtualInputConfigurator {
     /**
      * Formats the static SDL device string expected by Dolphin for a virtual slot.
      * @param {number} slotIndex - Slot index from 0 to 3
-     * @returns {string} Dolphin SDL device string (e.g., "SDL/0/Virtual Pad 1")
+     * @param {string} [platform='linux'] - Target platform ('win32' or 'linux')
+     * @returns {string} Dolphin SDL device string (e.g., "SDL/0/Virtual Pad 1" or "SDL/0/Xbox 360 Controller")
      */
-    formatDolphinDevice(slotIndex) {
-        return `SDL/${slotIndex}/${virtualDeviceName(slotIndex)}`;
+    formatDolphinDevice(slotIndex, platform = 'linux') {
+        return `SDL/${slotIndex}/${virtualDeviceName(slotIndex, platform)}`;
     }
 
     /**
@@ -529,11 +576,12 @@ class VirtualInputConfigurator {
                 const wiiProfile = this.resolveProfile(
                     options.normalizedPlayers[slotIndex],
                     'wii',
-                    options.profilesStore
+                    options.profilesStore,
+                    options.playerFamilies[slotIndex]
                 );
-                const deviceName = this.formatDolphinDevice(slotIndex);
+                const deviceName = this.formatDolphinDevice(slotIndex, context.platform);
                 wiimoteIni.replaceSection(sectionName, mappings.dolphinSection(wiiProfile, deviceName));
-                configuredSummaries.push(`Player ${slotIndex + 1}: ${virtualDeviceName(slotIndex)} (${wiiProfile.name})`);
+                configuredSummaries.push(`Player ${slotIndex + 1}: ${virtualDeviceName(slotIndex, context.platform)} (${wiiProfile.name})`);
             }
             else {
                 wiimoteIni.replaceSection(sectionName, [['Source', String(DOLPHIN_WIIMOTE_NONE)]]);
@@ -549,16 +597,17 @@ class VirtualInputConfigurator {
                 const gamecubeProfile = this.resolveProfile(
                     options.normalizedPlayers[assignedSlot],
                     'gamecube',
-                    options.profilesStore
+                    options.profilesStore,
+                    options.playerFamilies[assignedSlot]
                 );
-                const deviceName = this.formatDolphinDevice(assignedSlot);
+                const deviceName = this.formatDolphinDevice(assignedSlot, context.platform);
                 mainIni.set('Core', `SIDevice${portIndex}`, String(DOLPHIN_SI_GAMECUBE_CONTROLLER));
                 gamecubeIni.replaceSection(
                     `GCPad${portIndex + 1}`,
                     mappings.dolphinSection(gamecubeProfile, deviceName)
                 );
                 if (!configureWiiSide) {
-                    configuredSummaries.push(`Player ${assignedSlot + 1}: ${virtualDeviceName(assignedSlot)} (${gamecubeProfile.name})`);
+                    configuredSummaries.push(`Player ${assignedSlot + 1}: ${virtualDeviceName(assignedSlot, context.platform)} (${gamecubeProfile.name})`);
                 }
             }
             else if (hasAnyVirtualPad) {
@@ -568,6 +617,13 @@ class VirtualInputConfigurator {
 
         mainIni.set('Input', 'DSUServerAddress', DSU_SERVER_HOST);
         mainIni.set('Input', 'DSUServerPort', String(options.dsuPort));
+
+        if (hasAnyVirtualPad) {
+            mainIni.set('SDL_Hints', 'SDL_JOYSTICK_HIDAPI', '0');
+            mainIni.set('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_JOY_CONS', '0');
+            mainIni.set('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS', '0');
+            mainIni.set('SDL_Hints', 'SDL_JOYSTICK_HIDAPI_SWITCH', '0');
+        }
 
         if (hasRealWiimote || !configureWiiSide) {
             mainIni.set('Core', 'WiimoteContinuousScanning', 'False');
@@ -589,16 +645,17 @@ class VirtualInputConfigurator {
     /**
      * Builds a single Ryujinx input_config entry for one virtual pad slot.
      * @param {number} slotIndex - Virtual pad slot index (0-3)
-     * @param {number} playerNumber - Switch player number (1-4)
+     * @param {string} playerIndex - Switch player index ('Player1'..'Player4' or 'Handheld')
+     * @param {'ProController'|'Handheld'} controllerType - Ryujinx controller type
+     * @param {string} platform - Target platform ('win32' or 'linux')
      * @param {ValidatedOptions} options - Validated virtual input options
      * @param {RyujinxInputEntry[]} previousEntries - Existing Config.json input_config entries
      * @param {Object<string, string>} minusPlusSpelling - Ryujinx Back/Start vs Minus/Plus token map
      * @returns {RyujinxInputEntry} Constructed Ryujinx controller configuration entry
      */
-    buildRyujinxEntry(slotIndex, playerNumber, options, previousEntries, minusPlusSpelling) {
-        const playerIndex = `Player${playerNumber}`;
-        const deviceGuid = virtualDeviceGuid(slotIndex);
-        const deviceName = virtualDeviceName(slotIndex);
+    buildRyujinxEntry(slotIndex, playerIndex, controllerType, platform, options, previousEntries, minusPlusSpelling) {
+        const deviceGuid = virtualDeviceGuid(slotIndex, platform);
+        const deviceName = virtualDeviceName(slotIndex, platform);
 
         const existingEntry = previousEntries.find(
             entry => entry && entry.player_index === playerIndex && entry.id === deviceGuid
@@ -612,13 +669,14 @@ class VirtualInputConfigurator {
             id: deviceGuid,
             name: `${deviceName} (${slotIndex})`,
             player_index: playerIndex,
-            controller_type: 'ProController'
+            controller_type: controllerType
         };
 
         const switchProfile = this.resolveProfile(
             options.normalizedPlayers[slotIndex],
             'switch',
-            options.profilesStore
+            options.profilesStore,
+            options.playerFamilies[slotIndex]
         );
         const patch = /** @type {RyujinxControllerPatch} */ (mappings.ryujinxPatch(switchProfile));
 
@@ -731,11 +789,21 @@ class VirtualInputConfigurator {
         );
         const minusPlusSpelling = usesMinusPlus ? { Back: 'Minus', Start: 'Plus' } : {};
 
+        const handheldMode = parsedConfig.docked_mode === false;
+        const effectiveSlots = handheldMode && options.connectedSlots
+            ? virtualSlotIndices.filter((slotIndex, orderIndex) => orderIndex === 0 || options.connectedSlots[slotIndex])
+            : virtualSlotIndices;
+
         /** @type {RyujinxInputEntry[]} */
-        const configuredEntries = virtualSlotIndices.map((slotIndex, orderIndex) => {
+        const configuredEntries = effectiveSlots.map((slotIndex, orderIndex) => {
+            const isHandheldPrimary = handheldMode && orderIndex === 0;
+            const playerIndex = isHandheldPrimary ? 'Handheld' : `Player${orderIndex + 1}`;
+            const controllerType = isHandheldPrimary ? 'Handheld' : 'ProController';
             return this.buildRyujinxEntry(
                 slotIndex,
-                orderIndex + 1,
+                playerIndex,
+                controllerType,
+                context.platform,
                 options,
                 previousEntries,
                 minusPlusSpelling
@@ -746,6 +814,9 @@ class VirtualInputConfigurator {
         const takenIds = new Set(configuredEntries.map(entry => entry.id));
         const preservedEntries = previousEntries.filter((entry) => {
             if (!entry || typeof entry !== 'object') {
+                return false;
+            }
+            if (entry.player_index === 'Handheld' || (handheldMode && entry.player_index === 'Player1')) {
                 return false;
             }
             if (takenPlayerIndices.has(entry.player_index) || takenIds.has(entry.id)) {

@@ -48,6 +48,17 @@ pub enum DaemonEvent {
         /// Updated battery level.
         level: BatteryLevel,
     },
+    /// Emitted when Back+Start (Minus+Plus on Switch) pause chord transitions.
+    PauseComboChanged {
+        /// Unique identifier of a physical controller involved in the chord.
+        #[serde(rename = "controllerId")]
+        controller_id: String,
+        /// Virtual slot index (`0..4`) owning the controller or Joy-Con pair, if any.
+        #[serde(rename = "slotIndex")]
+        slot_index: Option<usize>,
+        /// `true` while Back+Start are held simultaneously; `false` when released.
+        held: bool,
+    },
 }
 
 /// Commands sent from the Node.js application to `virtualpad-daemon`.
@@ -192,6 +203,9 @@ pub struct PhysicalController {
     pub assigned_slot: Option<usize>,
     /// Current Joy-Con split/combine mode, or `None` for non-Joy-Con controllers.
     pub joycon_mode: Option<JoyConMode>,
+    /// Identifier of the paired Joy-Con partner when [`Self::joycon_mode`] is [`JoyConMode::Combined`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair_partner_id: Option<String>,
     /// Whether the physical device is currently connected (internal router state).
     #[serde(default = "default_connected", skip_serializing_if = "is_true")]
     pub connected: bool,
@@ -299,6 +313,7 @@ mod tests {
             connection_type: ConnectionType::Bluetooth,
             assigned_slot: Some(0),
             joycon_mode: Some(JoyConMode::SplitLeft),
+            pair_partner_id: None,
             connected: true,
         }
     }
@@ -362,6 +377,11 @@ mod tests {
             DaemonEvent::BatteryUpdate {
                 controller_id: "ctrl-1".to_string(),
                 level: BatteryLevel::Critical,
+            },
+            DaemonEvent::PauseComboChanged {
+                controller_id: "ctrl-1".to_string(),
+                slot_index: Some(0),
+                held: true,
             },
         ];
 

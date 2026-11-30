@@ -7,14 +7,37 @@
 <body>
 <script>
     // Windows only: a hidden window of the app (see electron/main.js) that keeps reading the controllers while a game has the
-    // screen, and tells the menu when Back + Start (− and + on a Nintendo controller) goes down and comes back up. The menu
-    // times the hold and opens the pause menu, the way it does from the joystick devices on Linux. The window is never
-    // shown, so it never takes the focus from the game.
+    // screen, and tells the menu when Back + Start (− and + on a Nintendo controller) goes down and comes back up.
+    // When virtualpad-daemon is connected it monitors Back+Start natively (including across Dual Joy-Con halves) without
+    // polling Bluetooth HID in Chromium, so this fallback stays idle whenever daemonConnected is true.
     // In the standard layout button 8 is Back / View / −, and 9 is Start / Menu / +
     const BACK = 8, START = 9;
     let held = false;
+    let daemonHandlesCombo = false;
     const pressed = (gp, n) => !!(gp.buttons[n] && gp.buttons[n].pressed);
+
+    async function refreshDaemonStatus() {
+        try {
+            const response = await fetch('/api/controllers');
+            if (!response.ok) {
+                return;
+            }
+            const data = await response.json();
+            const connected = Boolean(data && data.daemonConnected);
+            if (connected && !daemonHandlesCombo && held) {
+                held = false;
+            }
+            daemonHandlesCombo = connected;
+        }
+        catch {
+            // Keep prior state when the local HTTP server is restarting.
+        }
+    }
+
     function check() {
+        if (daemonHandlesCombo) {
+            return;
+        }
         const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
         const now = pads.some(gp => gp && gp.mapping === 'standard' && pressed(gp, BACK) && pressed(gp, START));
         if (now === held) return;
@@ -22,6 +45,8 @@
         fetch('/api/game/pause-combo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ held }) })
             .catch(() => { held = !now; });     // tried again at the next check
     }
+    void refreshDaemonStatus();
+    setInterval(refreshDaemonStatus, 2000);
     setInterval(check, 50);
 </script>
 </body>

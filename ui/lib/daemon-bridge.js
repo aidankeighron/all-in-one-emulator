@@ -3,6 +3,7 @@
 
 const { VirtualPadClient } = require('./virtualpad');
 const controllers = require('./controllers');
+const players = require('./players');
 
 const DEFAULT_DAEMON_PORT = 26780;
 const SLOT_COUNT = 4;
@@ -94,6 +95,7 @@ const CONNECTION_LABEL_MAP = {
  * @property {number|null} assignedSlot
  * @property {JoyConMode|null} joyconMode
  * @property {string} daemonId
+ * @property {string[]} [daemonPairIds]
  */
 
 /**
@@ -456,6 +458,7 @@ class DaemonBridge {
 
     /**
      * Detects controllers using daemon state when connected, falling back to OS detection.
+     * Filters disconnected controllers and collapses combined Left+Right Joy-Con pairs into one entry.
      * @param {DetectControllersOptions} [options={}]
      * @returns {LegacyControllerRecord[]}
      */
@@ -465,12 +468,15 @@ class DaemonBridge {
         }
 
         if (this._client.connected) {
-            const physicalControllers = this._client.state.physicalControllers;
+            const connectedControllers = this._client.state.physicalControllers.filter(
+                (physicalController) => physicalController.connected !== false
+            );
             /** @type {Map<string, number>} */
             const nameCountMap = new Map();
             let padOrderIndex = 0;
 
-            return physicalControllers.map((physicalController, index) => {
+            /** @type {LegacyControllerRecord[]} */
+            const convertedAll = connectedControllers.map((physicalController, index) => {
                 const nameKey = physicalController.name || physicalController.id;
                 const nameIndex = nameCountMap.get(nameKey) || 0;
                 nameCountMap.set(nameKey, nameIndex + 1);
@@ -481,6 +487,70 @@ class DaemonBridge {
                 }
                 return converted;
             });
+
+            /** @type {Set<string>} */
+            const consumedIds = new Set();
+            /** @type {LegacyControllerRecord[]} */
+            const mergedList = [];
+
+            for (let index = 0; index < connectedControllers.length; index += 1) {
+                const rawController = connectedControllers[index];
+                if (consumedIds.has(rawController.id)) {
+                    continue;
+                }
+
+                const converted = convertedAll[index];
+                if (rawController.joyconMode === 'combined') {
+                    const partnerIndex = connectedControllers.findIndex((candidate, candidateIndex) => {
+                        if (candidateIndex === index || consumedIds.has(candidate.id)) {
+                            return false;
+                        }
+                        if (candidate.joyconMode !== 'combined') {
+                            return false;
+                        }
+                        if (rawController.pairPartnerId && candidate.id === rawController.pairPartnerId) {
+                            return true;
+                        }
+                        return rawController.assignedSlot !== null
+                            && candidate.assignedSlot === rawController.assignedSlot;
+                    });
+
+                    if (partnerIndex !== -1) {
+                        const partnerRaw = connectedControllers[partnerIndex];
+                        const partnerConverted = convertedAll[partnerIndex];
+                        consumedIds.add(rawController.id);
+                        consumedIds.add(partnerRaw.id);
+
+                        const firstHalf = rawController.kind === 'switch_joycon_right' ? partnerConverted : converted;
+                        const secondHalf = rawController.kind === 'switch_joycon_right' ? converted : partnerConverted;
+                        const pairSlot = firstHalf.assignedSlot !== null ? firstHalf.assignedSlot : secondHalf.assignedSlot;
+                        const firstHalfKey = players.padKey({ ...firstHalf, combined: false });
+                        const secondHalfKey = players.padKey({ ...secondHalf, combined: false });
+                        const combinedRecord = {
+                            ...firstHalf,
+                            id: firstHalf.id,
+                            name: 'Nintendo Switch Joy-Con (L/R)',
+                            label: 'Switch Controller (combined)',
+                            combined: true,
+                            sdlName: controllers.JOYCON_PAIR_SDL_NAME,
+                            assignedSlot: pairSlot,
+                            player: pairSlot !== null ? pairSlot + 1 : firstHalf.player,
+                            members: [firstHalf.id, secondHalf.id],
+                            memberKeys: [firstHalfKey, secondHalfKey],
+                            memberNames: [firstHalf.name, secondHalf.name],
+                            daemonId: firstHalf.id,
+                            daemonPairIds: [firstHalf.id, secondHalf.id]
+                        };
+                        mergedList.push(combinedRecord);
+                        continue;
+                    }
+                }
+
+                consumedIds.add(rawController.id);
+                mergedList.push(converted);
+            }
+
+            return mergedList;
         }
 
         return controllers.detect(options);

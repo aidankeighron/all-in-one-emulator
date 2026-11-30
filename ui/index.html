@@ -2327,11 +2327,12 @@
 
         async function refreshControllers() {
             try {
-                if (padPlatform === 'win32') await reportPads();
+                if (padPlatform === 'win32' && !padDaemonConnected) await reportPads();
                 let data = await (await fetch('/api/controllers')).json();
                 if (padPlatform === null) {
                     padPlatform = data.platform;
-                    if (padPlatform === 'win32') { await reportPads(); data = await (await fetch('/api/controllers')).json(); }
+                    padDaemonConnected = Boolean(data.daemonConnected);
+                    if (padPlatform === 'win32' && !padDaemonConnected) { await reportPads(); data = await (await fetch('/api/controllers')).json(); }
                 }
                 const changed = applyControllers(data);
                 if (changed && onControllers() && !settingsOpen) renderPage();
@@ -5032,9 +5033,15 @@
             const now = Date.now();
             updateHeld();
             let pads = (navigator.getGamepads ? [...navigator.getGamepads()] : []).filter(gp => gp && !isWiiRemotePad(gp));
-            const standard = pads.filter(gp => gp.mapping === 'standard' || isNintendoPad(gp));
-            if (standard.length) pads = standard;
-            else if (pads.some(gp => gp.buttons.length >= 8)) pads = pads.filter(gp => gp.buttons.length >= 8);
+            const standardNonNintendo = pads.filter(gp => gp.mapping === 'standard' && !isNintendoPad(gp));
+            if (padDaemonConnected && standardNonNintendo.length) {
+                pads = standardNonNintendo;
+            }
+            else {
+                const standard = pads.filter(gp => gp.mapping === 'standard' || isNintendoPad(gp));
+                if (standard.length) pads = standard;
+                else if (pads.some(gp => gp.buttons.length >= 8)) pads = pads.filter(gp => gp.buttons.length >= 8);
+            }
 
             const remotes = [...wiiRemotes.values()];
             const remote = remotes.reduce((best, r) => (!best || r.changedAt > best.changedAt ? r : best), null);

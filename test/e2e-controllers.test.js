@@ -227,7 +227,126 @@ test('virtual slot daemon mode: hot-swap, reorder, and Joy-Con split/combine kee
             assert.strictEqual(statusRes.body.physicalControllers[1].joyconMode, 'split_left');
         }
     } finally {
+        const closed = new Promise((resolve) => srv.once('close', resolve));
         srv.close();
+        if (srv.closeAllConnections) srv.closeAllConnections();
+        await closed;
+        server.daemonBridge.client.disconnect();
+        server.daemonBridge.client._host = origHost;
+        server.daemonBridge.client._port = origPort;
+        for (const s of sockets) s.destroy();
+        await new Promise((resolve) => mockDaemon.close(resolve));
+    }
+});
+
+test('daemon mode aligns combined Joy-Cons to Player 1 despite stale legacy player config and handles split', async () => {
+    const net = require('net');
+    const config = require('../ui/lib/config');
+    let state = {
+        type: 'StateUpdate',
+        slots: [
+            { index: 0, assignedPhysical: 'jc-left', active: true },
+            { index: 1, assignedPhysical: null, active: false },
+            { index: 2, assignedPhysical: null, active: false },
+            { index: 3, assignedPhysical: null, active: false }
+        ],
+        physicalControllers: [
+            {
+                id: 'jc-left', name: 'Nintendo Switch Joy-Con (L)', kind: 'switch_joycon_left',
+                vendorId: 0x057e, productId: 0x2006, hasGyro: true, hasAccelerometer: true,
+                batteryLevel: 'high', connectionType: 'bluetooth', assignedSlot: 0, joyconMode: 'combined',
+                pairPartnerId: 'jc-right'
+            },
+            {
+                id: 'jc-right', name: 'Nintendo Switch Joy-Con (R)', kind: 'switch_joycon_right',
+                vendorId: 0x057e, productId: 0x2007, hasGyro: true, hasAccelerometer: true,
+                batteryLevel: 'full', connectionType: 'bluetooth', assignedSlot: 0, joyconMode: 'combined',
+                pairPartnerId: 'jc-left'
+            }
+        ]
+    };
+
+    const sockets = new Set();
+    const mockDaemon = net.createServer((socket) => {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+        socket.write(`${JSON.stringify(state)}\n`);
+        let buf = '';
+        socket.on('data', (chunk) => {
+            buf += chunk.toString('utf8');
+            let nl = buf.indexOf('\n');
+            while (nl !== -1) {
+                const line = buf.slice(0, nl).trim();
+                buf = buf.slice(nl + 1);
+                if (line) {
+                    const cmd = JSON.parse(line);
+                    if (cmd.type === 'SetJoyConMode' && cmd.mode === 'split_left') {
+                        state = {
+                            type: 'StateUpdate',
+                            slots: [
+                                { index: 0, assignedPhysical: 'jc-left', active: true },
+                                { index: 1, assignedPhysical: 'jc-right', active: true },
+                                { index: 2, assignedPhysical: null, active: false },
+                                { index: 3, assignedPhysical: null, active: false }
+                            ],
+                            physicalControllers: [
+                                { ...state.physicalControllers[0], assignedSlot: 0, joyconMode: 'split_left', pairPartnerId: null },
+                                { ...state.physicalControllers[1], assignedSlot: 1, joyconMode: 'split_right', pairPartnerId: null }
+                            ]
+                        };
+                        socket.write(`${JSON.stringify(state)}\n`);
+                    }
+                    else if (cmd.type === 'QueryState') {
+                        socket.write(`${JSON.stringify(state)}\n`);
+                    }
+                }
+                nl = buf.indexOf('\n');
+            }
+        });
+    });
+
+    await new Promise((resolve) => mockDaemon.listen(0, '127.0.0.1', resolve));
+    const origHost = server.daemonBridge.client._host;
+    const origPort = server.daemonBridge.client._port;
+    server.daemonBridge.client.disconnect();
+    server.daemonBridge.client._host = '127.0.0.1';
+    server.daemonBridge.client._port = mockDaemon.address().port;
+
+    config.setPlayers([
+        { device: 'pad:057e:200e:Joy-Con L+R#0', wii: 'auto', gc: 'auto', sw: 'auto' },
+        { device: 'auto', wii: 'auto', gc: 'auto', sw: 'auto' },
+        { device: 'auto', wii: 'auto', gc: 'auto', sw: 'auto' },
+        { device: 'auto', wii: 'auto', gc: 'auto', sw: 'auto' }
+    ]);
+
+    const { server: srv, port } = await server.start({ port: 0 });
+    try {
+        await server.daemonBridge.client.connect().catch(() => {});
+        await server.daemonBridge.client.queryState().catch(() => {});
+        assert.ok(
+            await until(() => server.daemonBridge.daemonConnected && server.daemonBridge.getStatus().physicalControllers.length === 2),
+            'daemon connected with both halves'
+        );
+
+        const viewRes = await api(port, 'GET', '/api/controllers');
+        assert.strictEqual(viewRes.status, 200);
+        assert.strictEqual(viewRes.body.controllers.length, 1, 'combined dual Joy-Con renders as 1 device');
+        assert.strictEqual(viewRes.body.controllers[0].player, 1, 'combined dual Joy-Con is Player 1 despite stale config.json');
+        assert.strictEqual(viewRes.body.controllers[0].combined, true);
+        assert.strictEqual(viewRes.body.controllers[0].memberKeys.length, 2);
+
+        const splitRes = await api(port, 'POST', '/api/controllers/split', { members: viewRes.body.controllers[0].memberKeys });
+        assert.strictEqual(splitRes.status, 200);
+        assert.strictEqual(splitRes.body.controllers.length, 2);
+        assert.deepStrictEqual(
+            splitRes.body.controllers.map((c) => [c.player, c.joyconMode]),
+            [[1, 'split_left'], [2, 'split_right']]
+        );
+    }
+    finally {
+        server.daemonBridge.client.disconnect();
+        srv.close();
+        if (srv.closeAllConnections) srv.closeAllConnections();
         server.daemonBridge.client._host = origHost;
         server.daemonBridge.client._port = origPort;
         for (const s of sockets) s.destroy();

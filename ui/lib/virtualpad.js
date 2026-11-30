@@ -64,6 +64,8 @@ const VALID_JOYCON_MODES = new Set([
  * @property {ConnectionType} connectionType
  * @property {number|null} assignedSlot - 0-3 or null
  * @property {JoyConMode|null} joyconMode
+ * @property {string|null} pairPartnerId - Paired opposite Joy-Con ID when combined
+ * @property {boolean} connected - Whether physically connected
  */
 
 /**
@@ -84,6 +86,13 @@ const VALID_JOYCON_MODES = new Set([
  * @typedef {Object} HomeButtonEvent
  * @property {string} controllerId
  * @property {number|null} slotIndex
+ */
+
+/**
+ * @typedef {Object} PauseComboEvent
+ * @property {string} controllerId
+ * @property {number|null} slotIndex
+ * @property {boolean} held
  */
 
 /**
@@ -123,6 +132,7 @@ const VALID_JOYCON_MODES = new Set([
  * @property {string} [controllerId]
  * @property {string} [id]
  * @property {number|null} [slotIndex]
+ * @property {boolean} [held]
  * @property {string|BatteryLevelInfo} [level]
  * @property {string} [message]
  * @property {string} [error]
@@ -175,7 +185,9 @@ function cloneController(controller) {
         batteryLevel: controller.batteryLevel ? { level: controller.batteryLevel.level } : null,
         connectionType: controller.connectionType,
         assignedSlot: controller.assignedSlot,
-        joyconMode: controller.joyconMode
+        joyconMode: controller.joyconMode,
+        pairPartnerId: controller.pairPartnerId,
+        connected: controller.connected
     };
 }
 
@@ -331,6 +343,12 @@ function normalizePhysicalController(rawController) {
         ? rawController.productId
         : 0;
 
+    const pairPartnerId = (
+        typeof rawController.pairPartnerId === 'string' && rawController.pairPartnerId.trim().length > 0
+    )
+        ? rawController.pairPartnerId.trim()
+        : null;
+
     return {
         id,
         name,
@@ -342,7 +360,9 @@ function normalizePhysicalController(rawController) {
         batteryLevel: normalizeBatteryLevel(rawController.batteryLevel),
         connectionType,
         assignedSlot,
-        joyconMode
+        joyconMode,
+        pairPartnerId,
+        connected: rawController.connected !== false
     };
 }
 
@@ -517,9 +537,10 @@ class VirtualPadClient extends EventEmitter {
             });
 
             socket.on('close', () => {
-                if (this._socket === socket) {
-                    this._socket = null;
+                if (this._socket !== socket) {
+                    return;
                 }
+                this._socket = null;
                 this._receiveBuffer = '';
                 this._connected = false;
                 this._hasReceivedInitialState = false;
@@ -878,6 +899,11 @@ class VirtualPadClient extends EventEmitter {
                 this._handleHomeButton(daemonMessage);
                 break;
             }
+            case 'PauseCombo':
+            case 'PauseComboChanged': {
+                this._handlePauseCombo(daemonMessage);
+                break;
+            }
             case 'Battery':
             case 'BatteryUpdate':
             case 'BatteryChanged': {
@@ -1043,6 +1069,37 @@ class VirtualPadClient extends EventEmitter {
             slotIndex
         };
         this.emit('home-button', payload);
+    }
+
+    /**
+     * Handles a Back+Start pause chord transition notification from the daemon.
+     * @private
+     * @param {IncomingDaemonMessage} daemonMessage
+     * @returns {void}
+     */
+    _handlePauseCombo(daemonMessage) {
+        if (typeof daemonMessage.controllerId !== 'string' || daemonMessage.controllerId.trim().length === 0) {
+            return;
+        }
+
+        /** @type {number|null} */
+        let slotIndex = null;
+        if (
+            typeof daemonMessage.slotIndex === 'number'
+            && Number.isInteger(daemonMessage.slotIndex)
+            && daemonMessage.slotIndex >= 0
+            && daemonMessage.slotIndex < SLOT_COUNT
+        ) {
+            slotIndex = daemonMessage.slotIndex;
+        }
+
+        /** @type {PauseComboEvent} */
+        const payload = {
+            controllerId: daemonMessage.controllerId.trim(),
+            slotIndex,
+            held: Boolean(daemonMessage.held)
+        };
+        this.emit('pause-combo', payload);
     }
 
     /**
