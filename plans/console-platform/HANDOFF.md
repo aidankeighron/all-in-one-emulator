@@ -1,0 +1,122 @@
+# Handoff checklist
+
+The resume point for any session. Read [README.md](README.md) once, then work down this list. Each spec is
+self-contained; S0 and S1 include the current behaviour of the code they change.
+
+## Rules
+
+- Tick a box (`[x]`) as soon as its item is finished and verified, and write one line under it if anything was
+  surprising (test counts, a manual check result, a deviation from the spec).
+- **Commit once per system** (more often is fine), message `S<n>: <what>`, ending with the attribution lines the
+  session asks for. Do not push unless the owner asks.
+- Steps marked **[opus]** go to an Opus subagent with: the spec file, the step number, the files involved, what has been
+  tried, and "done" = the spec's acceptance checks. Ask for a reply of about 12 lines. Verify its result before ticking.
+- Never commit key files, firmware, games, movies, `node_modules`, `ui/bin`, `dist`, or `cloud-token.txt`. Once the S11
+  slice 1 guard exists, `npm run guard` must pass before every commit.
+- Keep every existing test passing. If a spec says an existing test must stay unmodified, do not edit it to make it pass.
+- If something in a spec turns out to be wrong about the code, fix the spec in the same commit and say so here.
+
+## Verify commands (from `package.json`)
+
+| What | Command |
+|---|---|
+| Install dependencies | `npm ci` |
+| All Node tests | `npm test` (= `node --test test/*.test.js`) |
+| One test file | `node --test test/<name>.test.js` |
+| Menu server without Electron | `npm run server` then open `http://localhost:3000` |
+| App | `npm start` |
+| Controller daemon build | `npm run build:daemon` (Rust toolchain needed) |
+| Daemon tests | `cd daemon && cargo test` |
+| Content guard (after S11 Round 1 slice) | `npm run guard` |
+| New Rust crates (Round 3+) | `cargo test --workspace` at the repo root (workspace added in S5) |
+
+## Do not touch (unless the spec for the current step says so)
+
+- `daemon/` (until S9 adds remote pad commands), `ui/lib/hotkey.js`, `ui/lib/mappings.js`, `ui/lib/saves/*`,
+  `ui/lib/inputconfig*.js`, `ui/lib/virtualpad.js`, `ui/lib/bluetooth.js`, `ui/lib/wiimote*.js`.
+- The 127.0.0.1-only binding and `allowed(req)` in `ui/server.js`.
+- Game file names and the `title`/`console` of games (save slots depend on them).
+- `ui/lib/library.js` until S6 acceptance passes.
+- `plans/console-platform/reference/*` (historical).
+
+## Step 0 (before Round 1)
+
+- [ ] `npm ci && npm test`; record pass/fail counts here: `____ passed, ____ failed` (list failing files, do not fix
+      unrelated ones).
+- [ ] `git status` clean apart from `plans/`.
+
+## Round 1: S0, S1, S2 (+ S11 slice 1)
+
+S0 [Library core](S0-library-core.md)
+- [ ] S0.1 baseline noted
+- [ ] S0.2 `ui/lib/jsonstore.js` + `test/jsonstore.test.js`
+- [ ] S0.3 `ui/lib/contenthash.js`, `ui/lib/hashworker.js` + `test/contenthash.test.js`
+- [ ] S0.4 `ui/lib/items.js` + `test/items.test.js`
+- [ ] S0.5 `ui/lib/itemstate.js` + `test/itemstate.test.js`
+- [ ] S0.6 server wiring + `test/server-items.test.js`; `test/server-settings.test.js` passes unmodified
+- [ ] S0.7 full `npm test` green (same pre-existing failures only); manual: covers not re-downloaded, marks kept
+- [ ] S0.8 commit `S0: ...`
+
+S1 [Categories and navigation](S1-categories-navigation.md)
+- [ ] S1.1 `ui/lib/categories.js` + `test/categories.test.js`
+- [ ] S1.2 `emulators.json` `categories` arrays
+- [ ] S1.3 server: `categories` in `/api/games`, `GET /api/categories` + `test/server-categories.test.js`
+- [ ] S1.4 `ui/assets/nav.js` + `test/nav.test.js`
+- [ ] S1.5 `ui/index.html` data side (per-category pages, header pill, memory)
+- [ ] S1.6 `ui/index.html` input side (LT/RT edges, `category` zone, keyboard `[`/`]`)
+- [ ] S1.7 README controller section
+- [ ] S1.8 `npm test` green + manual checks 1-10 from the spec (write results below)
+- [ ] S1.9 commit `S1: ...`
+
+S11 slice 1 [Content guard and sources](S11-install-update-troubleshoot.md)
+- [ ] `scripts/content-guard.js`, `scripts/content-guard.allow`, `test/content-guard.test.js`, `guard` script
+- [ ] `.githooks/pre-commit` + README line (`git config core.hooksPath .githooks`)
+- [ ] guard in `scripts/build.js` and `scripts/after-pack.js`
+- [ ] `.gitignore` additions
+- [ ] emulator source check (Ryujinx sources answer; R-DOLPHINSRC result; README line 21 updated)
+- [ ] commit `S11: content guard`
+
+S2 [Local importer](S2-local-importer.md)
+- [ ] S2.1 export `roms.js` helpers
+- [ ] S2.2 `importer/classify.js` + tests
+- [ ] S2.3 **[opus]** `importer/journal.js`, `importer/safemove.js` + safemove and recovery tests
+- [ ] S2.4 `importer/index.js`
+- [ ] S2.5 `fsbrowse.js` + `/api/import/*`, `/api/fs/list` + tests
+- [ ] S2.6 review screen, folder browser, recent imports (controller-only)
+- [ ] S2.7 media folder setting
+- [ ] S2.8 README; manual cross-volume + kill test
+- [ ] S2.9 commit `S2: ...`
+
+## Round 2: S4, S3 (+ S11 slice 2)
+
+- [ ] Research R-FFMPEG, R-HDR, R-TMDB -> `research.md`
+- [ ] S4 [Video compatibility](S4-video-compat-pipeline.md) steps 1-5 (step 3 **[opus]**); commit
+- [ ] S3 [Player and series](S3-movie-player-series.md) steps 1-7; commit
+- [ ] S11 slice 2: ffmpeg detection/download, Fix-it video checks; commit
+
+## Round 3: S5, S6, S7 (+ S11 slice 3)
+
+- [ ] Research R-IROH, R-PAKE, R-QRLIB, R-SAFESTORAGE, R-RYUFW, R-RYULOG -> `research.md` **[opus]**
+- [ ] Ask the owner README Q3 (relays) and Q5 (auto-send keys) if not answered yet
+- [ ] S5 [Identity and pairing](S5-device-identity-pairing.md) steps 1-8 (**[opus]** except UI); commit
+- [ ] S6 [Device network](S6-device-network.md) steps 1-8 (**[opus]** core, sonnet UI); commit
+- [ ] S7 [Keys and firmware vault](S7-keys-firmware-vault.md) steps 1-5; commit
+- [ ] S11 slice 3: package netd, network/keys Fix-it checks, retire legacy share, remove S0 config mirror (owner OK); commit
+
+## Round 4: S8, S9 (+ S11 slice 4)
+
+- [ ] Owner answers README Q1 (platform) and Q2 (Wii games on phone)
+- [ ] Research R-SUNSHINE, R-MOBILE, R-IOS-BG, R-DOLPHIN-ANDROID
+- [ ] S8 [LAN streaming](S8-lan-streaming.md); commit
+- [ ] S9 [Native mobile app](S9-native-mobile-app.md) (**[opus]** core/FFI/service/daemon input); commit
+- [ ] S11 slice 4: Sunshine install/check, mobile build notes; commit
+
+## Round 5: S10, S11, S12
+
+- [ ] S10 [Console mode](S10-console-mode.md) steps 1-5; commit
+- [ ] S11 slice 5: packaged auto-update, full Fix-it, Copy report, one-click setup; commit
+- [ ] S12 [Headless node](S12-headless-node.md); commit
+
+## Notes from sessions
+
+(append dated lines here)
