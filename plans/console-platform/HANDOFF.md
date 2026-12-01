@@ -41,21 +41,24 @@ self-contained; S0 and S1 include the current behaviour of the code they change.
 
 ## Step 0 (before Round 1)
 
-- [ ] `npm ci && npm test`; record pass/fail counts here: `____ passed, ____ failed` (list failing files, do not fix
+- [x] `npm ci && npm test`; record pass/fail counts here: `280 passed, 2 failed` (list failing files, do not fix
       unrelated ones).
-- [ ] `git status` clean apart from `plans/`.
+      Pre-existing failures (daemon-related, left alone): `createDaemonBridge uses daemon state and forwards commands when daemon is connected` and `daemon endpoints expose slot status, assign, swap, joycon-mode, and auto-assign via mocked virtualpad daemon`.
+- [x] `git status` clean apart from `plans/`.
 
 ## Round 1: S0, S1, S2 (+ S11 slice 1)
 
 S0 [Library core](S0-library-core.md)
-- [ ] S0.1 baseline noted
-- [ ] S0.2 `ui/lib/jsonstore.js` + `test/jsonstore.test.js`
-- [ ] S0.3 `ui/lib/contenthash.js`, `ui/lib/hashworker.js` + `test/contenthash.test.js`
-- [ ] S0.4 `ui/lib/items.js` + `test/items.test.js`
-- [ ] S0.5 `ui/lib/itemstate.js` + `test/itemstate.test.js`
-- [ ] S0.6 server wiring + `test/server-items.test.js`; `test/server-settings.test.js` passes unmodified
-- [ ] S0.7 full `npm test` green (same pre-existing failures only); manual: covers not re-downloaded, marks kept
-- [ ] S0.8 commit `S0: ...`
+- [x] S0.1 baseline noted (280 pass / 2 fail, see Step 0)
+- [x] S0.2 `ui/lib/jsonstore.js` + `test/jsonstore.test.js`
+- [x] S0.3 `ui/lib/contenthash.js`, `ui/lib/hashworker.js` + `test/contenthash.test.js`
+- [x] S0.4 `ui/lib/items.js` + `test/items.test.js`
+      `refresh()` is async with a bounded inline quick-key for move detection (spec corrected, see S0 'As built').
+- [x] S0.5 `ui/lib/itemstate.js` + `test/itemstate.test.js`
+- [x] S0.6 server wiring + `test/server-items.test.js`; `test/server-settings.test.js` passes unmodified
+- [x] S0.7 full `npm test` green (same pre-existing failures only); manual: covers not re-downloaded, marks kept
+      302 tests: 300 pass, 2 fail (same 2 as Step 0). Manual cover/marks check on a real library still to do by hand.
+- [x] S0.8 commit `S0: ...`
 
 S1 [Categories and navigation](S1-categories-navigation.md)
 - [ ] S1.1 `ui/lib/categories.js` + `test/categories.test.js`

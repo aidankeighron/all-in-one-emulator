@@ -1,6 +1,6 @@
 # S0 Library core
 
-Status: not started. Round 1. Builder: [sonnet] except where a step says [opus].
+Status: done (built in Round 1; see the 'As built' note at the end). Round 1. Builder: [sonnet] except where a step says [opus].
 Depends on: nothing. Needed by: S1, S2, S3, S6, every later system.
 
 ## Purpose
@@ -246,3 +246,19 @@ on purpose (not `/api/library/`).
 ## Not in S0
 
 Categories (S1), movies and episodes scanning (S2/S3), the mouse-only audit (S10 step 1), emulator source checks (S11).
+
+## As built (deviations from the spec above)
+
+- `refresh()` / `refreshFrom()` are **async**. Move detection needs the content key of a file at a *new* path, and the
+  hash cache is keyed by path, so it cannot know it yet. When (and only when) a record vanished with the same `size`,
+  `refreshFrom` reads the 2 MiB quick key of the new file inline. Every other content key is still computed in the
+  background queue, so `refresh` never waits on hashing in the common case. `items.settle()` resolves when the
+  background keys are done (used by tests).
+- `refreshFrom(scanned, romsDir)` returns a `Map<path, record>`; the server uses it to set `g.id = record.id`.
+- `jsonstore` also exports `readVersioned(file, version)` -> `{ value, from, newer }` for the newer-file rule.
+- `itemstate.getMark` prefers `state.json` unless it says `none`, then falls back to the legacy keys (so an older build
+  that stars a game is still seen).
+- Full hashing pauses by polling `isBusy()` every 5 s (`pollMs`) rather than checking every 64 MiB inside the worker.
+- `POST /api/items/hash` queues every local game; `fullHashes.progress()` is returned but no GET progress route yet.
+- Not run by hand in this session: "covers not re-downloaded, marks kept" (needs a real library); the ids are asserted
+  equal to `scanGames` ids in `test/items.test.js`, which is what keeps the covers.

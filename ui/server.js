@@ -38,6 +38,9 @@ const { createDaemonBridge } = require('./lib/daemon-bridge');
 const inputconfigVirtual = require('./lib/inputconfig-virtual');
 const buildInfo = require('./lib/build-info');
 
+const { createItemStore } = require('./lib/items');
+const { createItemState } = require('./lib/itemstate');
+const { createHashCache, createFullHashQueue } = require('./lib/contenthash');
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'emulators.json'), 'utf8'));
 const emulatorsById = new Map(manifest.emulators.map(e => [e.id, e]));
 const emulatorsByFolder = roms.folderMap(manifest);
@@ -84,6 +87,12 @@ const validationCache = new ValidationCache({
     validator: validate.defaultValidator
 });
 let startupValidation = null;
+
+// Item model (see lib/items): stable ids, content keys, marks and last played
+const hashCache = createHashCache({ file: path.join(config.itemsDir, 'hashes.json') });
+const items = createItemStore({ dir: config.itemsDir, manifest, getRomsDir: () => config.getRomsDir(), hashCache, log: console.log });
+const itemState = createItemState({ file: path.join(config.itemsDir, 'state.json'), legacy: config, log: console.log });
+const fullHashes = createFullHashQueue({ cache: hashCache, isBusy: () => isGameRunning() });
 
 /**
  * Runs static ROM validation for the current library and optionally clears prior cached entries first.
@@ -664,7 +673,8 @@ async function startGame(relPath, slotId, onGameState) {
         }
     };
     current.child = runner.launch(emu, args, afterGame, virtualLaunchEnvironment());
-    config.recordLastPlayed(relPath);
+    const played = items.byPath('games', relPath);
+    if (played) itemState.recordPlayed(played); else config.recordLastPlayed(relPath);   // no record yet: first launch right after adding the file
     if (onGameState) onGameState(true);
     return { status: 200, body: { status: 'launched', emulator: emu.id } };
 }
@@ -1489,30 +1499,39 @@ function createServer(onGameState) {
                     const installed = new Set(states.emulators.filter(e => e.installed).map(e => e.id));
                     const { romsDir, scanned, validations } = await validateLibrary();
                     const covers = artworkFor(romsDir);
+                    const records = await items.refreshFrom(scanned, romsDir);
+                    if (!itemState.isMigrated()) itemState.importLegacy([...records.values()]);
+                    for (const g of scanned) { const rec = records.get(g.path); if (rec) g.id = rec.id; }   // a moved game keeps its id, and so its cover
                     covers.ensure(scanned);
                     gamesById = new Map(scanned.map(g => [g.id, g]));
-                    const games = scanned.map(g => ({
-                        ...g,
-                        installed: installed.has(g.emulator),
-                        art: covers.find(g) ? `/api/art/${g.id}` : null,
-                        validation: validations.get(g.path) || null
-                    }));
+                    const games = scanned.map(g => {
+                        const rec = records.get(g.path);
+                        return {
+                            ...g,
+                            itemId: g.id,
+                            kind: 'game',
+                            categoryId: g.console,
+                            contentKey: rec ? rec.contentKey : null,
+                            installed: installed.has(g.emulator),
+                            art: covers.find(g) ? `/api/art/${g.id}` : null,
+                            validation: validations.get(g.path) || null
+                        };
+                    });
                     // Games that are on the other computer but not on this one
                     const theirs = await remoteIndex();
                     const have = new Set(scanned.map(g => g.path));
-                    const onServer = theirs ? theirs.games.filter(g => !have.has(g.path)).map(g => ({ ...g, remote: true, installed: installed.has(g.emulator), art: null })) : [];
+                    const onServer = theirs ? theirs.games.filter(g => !have.has(g.path)).map(g => ({ ...g, kind: 'game', categoryId: g.console, remote: true, installed: installed.has(g.emulator), art: null })) : [];
                     games.push(...onServer);
                     // Games you have come first: starred, then backlog, then everything else; within each tier, most recently played first, then title.
-                    const stars = new Set(config.getFavorites());
-                    const backlog = new Set(config.getBacklog());
-                    const lastPlayed = config.getLastPlayed();
                     for (const g of games) {
-                        const isStar = !g.remote && stars.has(g.path);
-                        const isBacklog = !g.remote && !isStar && backlog.has(g.path);
+                        const rec = g.remote ? null : records.get(g.path);
+                        const mark = rec ? itemState.getMark(rec) : 'none';
+                        const isStar = mark === 'star';
+                        const isBacklog = mark === 'backlog';
                         g.favorite = isStar;
                         g.backlog = isBacklog;
                         g.status = isStar ? 'star' : isBacklog ? 'backlog' : 'none';
-                        g.lastPlayed = !g.remote && Number.isFinite(lastPlayed[g.path]) ? lastPlayed[g.path] : 0;
+                        g.lastPlayed = rec ? itemState.getLastPlayed(rec) : 0;
                     }
                     const tierOf = g => (g.remote ? 3 : g.favorite ? 0 : g.backlog ? 1 : 2);
                     games.sort((a, b) => {
@@ -1538,14 +1557,19 @@ function createServer(onGameState) {
                     else if (typeof body.favorite === 'boolean') {
                         nextStatus = body.favorite ? 'star' : 'none';
                     }
-                    if (typeof body.path !== 'string' || !body.path || !nextStatus) {
+                    let rec = typeof body.itemId === 'string' && body.itemId ? items.get(body.itemId) : null;
+                    if (rec && rec.root !== 'games') rec = null;
+                    const gamePath = rec ? rec.path : body.path;
+                    if (typeof gamePath !== 'string' || !gamePath || !nextStatus) {
                         return sendJson(res, 400, { error: 'invalid', message: 'Send a game path and status (none, star, or backlog)' });
                     }
-                    if (nextStatus !== 'none' && !roms.scanGames(config.getRomsDir(), manifest).some(g => g.path === body.path)) {
+                    const local = roms.scanGames(config.getRomsDir(), manifest).some(g => g.path === gamePath);
+                    if (nextStatus !== 'none' && !local) {
                         return sendJson(res, 400, { error: 'not_owned', message: 'Download the game before starring or adding it to backlog' });
                     }
-                    config.setGameStatus(body.path, nextStatus);
-                    return sendJson(res, 200, { path: body.path, status: nextStatus, favorite: nextStatus === 'star', backlog: nextStatus === 'backlog' });
+                    rec = rec || items.byPath('games', gamePath);
+                    if (rec) itemState.setMark(rec, nextStatus); else config.setGameStatus(gamePath, nextStatus);   // no record: a path that is no longer a game, only ever cleared
+                    return sendJson(res, 200, { path: gamePath, status: nextStatus, favorite: nextStatus === 'star', backlog: nextStatus === 'backlog' });
                 }
                 if (route === 'POST /api/art/retry') {
                     const covers = artworkFor(config.getRomsDir());
@@ -1560,6 +1584,19 @@ function createServer(onGameState) {
                         }
                     }
                     return sendJson(res, 200, { count: scanned.length, errors });
+                }
+                if (route === 'POST /api/items/hash') {
+                    let queued = 0;
+                    for (const rec of items.list()) {
+                        if (rec.root === 'games' && fullHashes.enqueue({ root: rec.root, path: rec.path, abs: path.join(config.getRomsDir(), ...rec.path.split('/')) })) queued++;
+                    }
+                    return sendJson(res, 200, { queued, ...fullHashes.progress() });
+                }
+                const it = url.pathname.match(/^\/api\/items\/(\w+)$/);
+                if (req.method === 'GET' && it) {
+                    const rec = items.get(it[1]);
+                    if (!rec) return sendJson(res, 404, { error: 'not_found' });
+                    return sendJson(res, 200, { item: rec, state: { mark: itemState.getMark(rec), lastPlayedAt: itemState.getLastPlayed(rec) } });
                 }
                 const a = url.pathname.match(/^\/api\/art\/(\w+)$/);
                 if (req.method === 'GET' && a) {
