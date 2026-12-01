@@ -61,15 +61,18 @@ S0 [Library core](S0-library-core.md)
 - [x] S0.8 commit `S0: ...`
 
 S1 [Categories and navigation](S1-categories-navigation.md)
-- [ ] S1.1 `ui/lib/categories.js` + `test/categories.test.js`
-- [ ] S1.2 `emulators.json` `categories` arrays
-- [ ] S1.3 server: `categories` in `/api/games`, `GET /api/categories` + `test/server-categories.test.js`
-- [ ] S1.4 `ui/assets/nav.js` + `test/nav.test.js`
-- [ ] S1.5 `ui/index.html` data side (per-category pages, header pill, memory)
-- [ ] S1.6 `ui/index.html` input side (LT/RT edges, `category` zone, keyboard `[`/`]`)
-- [ ] S1.7 README controller section
+- [x] S1.1 `ui/lib/categories.js` + `test/categories.test.js`
+- [x] S1.2 `emulators.json` `categories` arrays
+- [x] S1.3 server: `categories` in `/api/games`, `GET /api/categories` + `test/server-categories.test.js`
+- [x] S1.4 `ui/assets/nav.js` + `test/nav.test.js`
+- [x] S1.5 `ui/index.html` data side (per-category pages, header pill, memory)
+- [x] S1.6 `ui/index.html` input side (LT/RT edges, `category` zone, keyboard `[`/`]`)
+      Triggers use `Nav.triggerEdges` each frame; a pull over an overlay is dropped. Pill is an invisible `<select>` under a styled span.
+- [x] S1.7 README controller section
+      README step 1 was wrong (X opens Settings); it now says to use the gear. No keyboard `S` handler exists, and the README never promised one.
 - [ ] S1.8 `npm test` green + manual checks 1-10 from the spec (write results below)
-- [ ] S1.9 commit `S1: ...`
+      `npm test` part done: 312 tests, 310 pass, 2 fail (same 2 as Step 0). Browser-driven results (headless Chromium, fake standard pad) are in the S1 spec 'As built'. **Still for the owner:** checks 9 and 10 and real pads (see the report).
+- [x] S1.9 commit `S1: ...`
 
 S11 slice 1 [Content guard and sources](S11-install-update-troubleshoot.md)
 - [ ] `scripts/content-guard.js`, `scripts/content-guard.allow`, `test/content-guard.test.js`, `guard` script

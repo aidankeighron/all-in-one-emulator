@@ -1,6 +1,6 @@
 # S1 Categories and navigation
 
-Status: not started. Round 1. Builder: [sonnet].
+Status: done (built in Round 1; see 'As built' at the end). Round 1. Builder: [sonnet].
 Depends on: S0 (items carry `kind` and `categoryId`). Needed by: S3 (Movies, Series, Continue watching), S10.
 
 ## Purpose
@@ -246,3 +246,19 @@ By hand (write the result into HANDOFF):
 
 Movies and Series contents (S3), user-defined category order or hiding (later, Settings), per-device sync of
 navigation memory (never).
+
+## As built (deviations from the spec above)
+
+- Spec step 5 said `switchCategory` should "leave" the Controllers page; it means the Controllers page is left and the
+  category's remembered page is shown (decision 4 and manual check 3). Built that way.
+- The "LT / RT" hint is a small inline label next to the pill (before "page N of M"), not under it, so the top bar keeps its height.
+- The select (`#category-select`) is kept invisible on top of the pill, so the existing `ddOpen` list can position itself.
+- Held triggers: the first step is immediate, repeats start after 500 ms then every 250 ms. A pull made while an overlay is
+  open is dropped (`homeGridActive()`), so it never fires after the overlay closes.
+- When the current category becomes empty (last favorite unstarred in Favorites) the grid switches to Everything and keeps
+  the toggled game selected. If the game is still in the category, focus follows it as before.
+- `POST /api/favorites` from the page now sends `itemId` as well as `path` (S0 accepts both).
+- Plain Xbox pads in non-standard mapping without the daemon still have no category triggers (risk listed above, unchanged).
+- Automated checks run in this session (headless Chromium with a fake standard gamepad, 14 Wii + 2 GameCube + 1 Switch
+  dummy files): manual checks 1, 2, 3 (partly), 4, 5, 6, 7 (settings), 8 (pause window loads) behave as written. Real pads and
+  checks 9 and 10 are left for the owner.

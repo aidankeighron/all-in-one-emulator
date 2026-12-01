@@ -9,6 +9,10 @@
         "wii",
         "gamecube"
       ],
+      "categories": [
+        { "folder": "wii", "name": "Wii" },
+        { "folder": "gamecube", "name": "GameCube" }
+      ],
       "extensions": [
         "iso",
         "rvz",
@@ -53,6 +57,9 @@
       "flatpak": "io.github.ryubing.Ryujinx",
       "folders": [
         "switch"
+      ],
+      "categories": [
+        { "folder": "switch", "name": "Switch" }
       ],
       "extensions": [
         "nsp",

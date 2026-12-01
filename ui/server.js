@@ -38,6 +38,7 @@ const { createDaemonBridge } = require('./lib/daemon-bridge');
 const inputconfigVirtual = require('./lib/inputconfig-virtual');
 const buildInfo = require('./lib/build-info');
 
+const { buildCategories } = require('./lib/categories');
 const { createItemStore } = require('./lib/items');
 const { createItemState } = require('./lib/itemstate');
 const { createHashCache, createFullHashQueue } = require('./lib/contenthash');
@@ -1545,8 +1546,9 @@ function createServer(onGameState) {
                         }
                         return a.title.localeCompare(b.title);
                     });
-                    return sendJson(res, 200, { games, romsDir, artPending: covers.pending(), server: theirs ? { name: theirs.name, offline: !!remote.error } : null });
+                    return sendJson(res, 200, { games, categories: buildCategories(manifest), romsDir, artPending: covers.pending(), server: theirs ? { name: theirs.name, offline: !!remote.error } : null });
                 }
+                if (route === 'GET /api/categories') return sendJson(res, 200, { schemaVersion: 1, categories: buildCategories(manifest) });
                 if (route === 'GET /api/appearance') return sendJson(res, 200, { theme: config.getTheme() });
                 if (route === 'POST /api/favorites') {
                     const body = await readJson(req);
