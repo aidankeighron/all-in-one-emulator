@@ -1,0 +1,402 @@
+<title>Build Plan Systems</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: sticky system index on the left, one spec card per system on the right. Same cool palette as the roadmap page. */
+:root{
+  --bg:#f3f6fa; --surface:#ffffff; --surface2:#e9eff6; --fg:#14202e; --muted:#566678; --line:#d3dde9;
+  --accent:#1c6fd1; --accent-fg:#ffffff; --good:#1a7f4b; --warn:#a15c00; --bad:#b3261e;
+  --good-bg:#e1f3e9; --warn-bg:#fdf0d8; --bad-bg:#fbe4e2;
+  --display:'Space Grotesk',system-ui,sans-serif; --body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1722; --surface:#172231; --surface2:#1f2e42; --fg:#e6edf5; --muted:#9bacbf; --line:#2a3b52;
+  --accent:#5aa2ff; --accent-fg:#06121f; --good:#5fd69a; --warn:#f0b455; --bad:#ff8a80;
+  --good-bg:#14301f; --warn-bg:#3a2d12; --bad-bg:#3b1a18; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1722; --surface:#172231; --surface2:#1f2e42; --fg:#e6edf5; --muted:#9bacbf; --line:#2a3b52;
+  --accent:#5aa2ff; --accent-fg:#06121f; --good:#5fd69a; --warn:#f0b455; --bad:#ff8a80;
+  --good-bg:#14301f; --warn-bg:#3a2d12; --bad-bg:#3b1a18; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;padding-block:32px 80px}
+nav.rail{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:2px;font-size:14px;max-height:calc(100vh - 48px);overflow-y:auto}
+nav.rail a{color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:6px;display:flex;gap:8px;align-items:baseline}
+nav.rail a:hover,nav.rail a:focus-visible{color:var(--fg);background:var(--surface2);outline:none}
+nav.rail a i{font-style:normal;font-family:var(--display);font-weight:700;font-size:12px;color:var(--accent);min-width:26px}
+nav.rail b{font-family:var(--display);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 10px 4px}
+nav.rail a .dot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--line);flex:none;align-self:center}
+nav.rail a .dot.d1{background:var(--warn)}nav.rail a .dot.d2{background:var(--accent)}nav.rail a .dot.d3{background:var(--good)}
+main{min-width:0}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em}
+h2{font-size:26px;margin-bottom:6px}
+h3{font-size:17px;margin:20px 0 6px}
+p{margin:0 0 12px;max-width:68ch} ul,ol{margin:0 0 12px;padding-left:22px;max-width:70ch} li{margin-bottom:5px}
+section{padding-top:48px;scroll-margin-top:8px}
+.lede{font-size:18px;color:var(--muted);max-width:62ch;margin-top:12px}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted);vertical-align:middle;white-space:nowrap}
+.tag.good{background:var(--good-bg);color:var(--good)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.tag.opus{background:var(--accent);color:var(--accent-fg)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:14px 0}
+.grid .card{margin:0;min-width:0}.grid h3{margin-top:0;font-size:16px}
+.callout{border-left:4px solid var(--accent);background:var(--surface2);padding:14px 18px;border-radius:0 10px 10px 0;margin:16px 0;max-width:74ch}
+.callout.warn{border-color:var(--warn);background:var(--warn-bg)}
+.callout p:last-child{margin:0}
+.scroll{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--display);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:var(--surface2);padding:1px 6px;border-radius:5px}
+pre.code{background:var(--surface2);padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.5;margin:10px 0}
+pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;overflow-x:auto;margin:14px 0}
+.sys{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-top:18px}
+.sys header{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;justify-content:space-between}
+.sys .id{font-family:var(--display);font-weight:700;font-size:13px;background:var(--accent);color:var(--accent-fg);border-radius:8px;padding:3px 9px;margin-right:10px;vertical-align:middle}
+.sys .meta{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.sys .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 28px}
+.sys .cols>div{min-width:0}
+.sys h4{font-family:var(--display);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px}
+.sys select{font:inherit;font-size:13px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.sys select:focus-visible{outline:2px solid var(--accent)}
+.sys .why{border-top:1px dashed var(--line);margin-top:14px;padding-top:10px;color:var(--muted);font-size:14px}
+.summary{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.summary span{background:var(--surface2);border-radius:99px;padding:4px 12px;font-size:13px;font-variant-numeric:tabular-nums}
+.themebtn{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer;z-index:5}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:0}
+  nav.rail{position:static;max-height:none;flex-direction:row;flex-wrap:wrap;gap:4px;margin-bottom:8px}nav.rail b{display:none}
+  nav.rail a{background:var(--surface2)}nav.rail a span{display:none}nav.rail a .dot{margin-left:4px}}
+</style>
+
+<div class="wrap">
+<nav class="rail" aria-label="Systems" id="rail">
+  <b>Decisions</b>
+  <a href="#decisions"><i>&#9679;</i><span>Your answers</span></a>
+  <a href="#arch"><i>&#9679;</i><span>How it fits together</span></a>
+  <b>Systems</b>
+</nav>
+
+<main>
+<header>
+  <span class="tag">Build plan, revision 2</span>
+  <h1 style="margin-top:12px">Thirteen systems to design and build</h1>
+  <p class="lede">Scoped to your devices only: no sharing with friends, no content shipped, streaming on your own network. Each system below has what to build, what it touches in the repo today, how to know it is done, and who should build it. Use the status menus to track progress; they are saved in this browser only.</p>
+  <div class="summary" id="summary" aria-live="polite"></div>
+</header>
+
+<section id="decisions">
+  <h2>What changed, and my answers to your questions</h2>
+
+  <div class="callout">
+    <p><b>Content rule for the project.</b> The app never includes, hosts, indexes, or links to games, keys, firmware, or movies. Everything in a library comes from files you add on your own devices. Keys and firmware are only ever read from your own Drive folder or your own devices, and the repo and releases are checked automatically for key files so one cannot slip in by accident (system S11). Anyone else who uses the project sets up their own devices the same way.</p>
+  </div>
+
+  <h3>Can I download from my other devices, or do I need a master node that has everything?</h3>
+  <p>You can do both with the same design, and I would not make a master mandatory. The proposal is a <b>device mesh with an optional "home node"</b>:</p>
+  <div class="grid">
+    <div class="card"><h3>Every device is a source</h3><p style="margin:0">Each paired device lists what it holds. When you ask for a game or movie, the app picks any online device that has it. This is what <code>ui/lib/library.js</code> already does one-to-one (host, access key, resumable downloads); the work is making it many-to-many with a shared list.</p></div>
+    <div class="card"><h3>Home node is a preference</h3><p style="margin:0">Mark one always-on machine as the home node. The app tries it first because it is awake and on wired network. Laptops and phones sleep, so without it the file you want is often on a device that is off. If the home node dies, the others still work.</p></div>
+    <div class="card"><h3>Why not a required master</h3><p style="margin:0">A required master means a single point of failure and extra setup before anything works. With only your own devices on one network, none of the hard parts of a public network (quotas, abuse limits, hubs, invites) apply, so a peer design is no harder to build.</p></div>
+  </div>
+  <p>Downloads when you are away from home are not built in. If you want them, you install Tailscale (or similar) yourself; your devices then appear as if on one network and the same code works. See open question 3.</p>
+
+  <h3>Other decisions I made from your feedback</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Your feedback</th><th>What it means for the build</th></tr></thead>
+    <tbody>
+      <tr><td>No friend sharing; invite and admin system dropped</td><td>No hub, accounts, invites, quotas, or abuse alerts. Replaced by <b>device pairing</b>: you approve each new device once, and only paired devices can talk (S5).</td></tr>
+      <tr><td>Keep sharing between my own devices, including keys and firmware</td><td>Keys and firmware travel in a small encrypted vault, only between paired devices. A Google Drive folder link is the other source (S7).</td></tr>
+      <tr><td>Ignore compression</td><td>No archive tier, no NSZ or RVZ. Dropped entirely.</td></tr>
+      <tr><td>Movies over 1080p become 1080p</td><td>A video pipeline converts on import and on request, so every transfer and stream is the smaller file (S4). One catch about keeping originals is in open question 1.</td></tr>
+      <tr><td>Streaming only on the same network</td><td>Streaming servers only accept private-network addresses. No internet streaming, no port forwarding, no relays (S8).</td></tr>
+      <tr><td>Ignore tvOS</td><td>Dropped. A TV can still be a browser client of S8 if you ever want it.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="arch">
+  <h2>How the systems fit together</h2>
+  <pre class="mermaid">flowchart LR
+  S0[S0 Library core] --> S1[S1 Categories]
+  S0 --> S2[S2 Importer]
+  S0 --> S4[S4 Video pipeline]
+  S4 --> S3[S3 Movie player]
+  S1 --> S3
+  S0 --> S5[S5 Device pairing]
+  S5 --> S6[S6 Device network]
+  S5 --> S7[S7 Keys and firmware]
+  S6 --> S7
+  S4 --> S8[S8 LAN streaming]
+  S6 --> S8
+  S8 --> S9[S9 Phone companion]
+  S1 --> S10[S10 Console mode]
+  S2 --> S10
+  S6 --> S12[S12 Headless node]
+  S4 --> S12
+  S0 --> S11[S11 Install and update]</pre>
+  <p>S12 is the headless build of S6 plus S4. Arrows mean "build the left one first". Anything with no arrow between it can be built in parallel.</p>
+
+  <h3>Suggested order</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Round</th><th>Systems</th><th>Result you can use</th></tr></thead>
+    <tbody>
+      <tr><td><b>1</b></td><td>S0, S1, S2</td><td>A cleaned-up library with categories, easy local adding, and controller paging. Nothing else depends on guesses after this.</td></tr>
+      <tr><td><b>2</b></td><td>S4, S3</td><td>Movies and series on your main machine with your own player and resume.</td></tr>
+      <tr><td><b>3</b></td><td>S5, S6, S7</td><td>All your devices see each other, share games and movies, and carry keys and firmware.</td></tr>
+      <tr><td><b>4</b></td><td>S8, S9</td><td>Stream movies and games to your phone at home; phone as controller and keyboard.</td></tr>
+      <tr><td><b>5</b></td><td>S10, S11, S12</td><td>Console mode, one-click setup and updates, and the always-on headless box.</td></tr>
+    </tbody>
+  </table></div>
+  <p>S11 (install, update, troubleshooting) can start any time after S0 and gets better as each system lands, so I would grow it a little each round instead of leaving it to the end.</p>
+</section>
+
+<div id="systems"></div>
+
+<section id="cross">
+  <h2>Rules that apply to every system</h2>
+  <ul>
+    <li><b>Controller first.</b> Every new screen is reachable and finishable with a controller. Anything that needs text uses the on-screen keyboard or phone keyboard from S10.</li>
+    <li><b>Tests.</b> The repo already has fake-emulator and unit tests in <code>test/</code>. New systems add tests the same way. Network and video features get a small fixture set (tiny sample videos made by ffmpeg, a loopback two-device test).</li>
+    <li><b>Config and data versioning.</b> Any new file under the user's data folder carries a <code>schemaVersion</code> and a migration, since the format will change as these systems land.</li>
+    <li><b>No telemetry, no outside services by default.</b> Optional ones (movie art lookup, Drive) are off until you turn them on, and say what they contact.</li>
+    <li><b>Cross-platform.</b> Windows and Linux both, from the start. Anything that only works on one is listed in that system's risks.</li>
+    <li><b>Platform-deep pieces get the stronger model.</b> Marked <span class="tag opus">Opus</span> below: pairing and encryption, the transfer protocol, Drive sign-in, and the Linux console session.</li>
+  </ul>
+</section>
+
+<section id="questions">
+  <h2>Open questions</h2>
+  <p class="lede">None block round 1. Recommended answer first.</p>
+  <ol>
+    <li><b>Keep or delete the original 4K file after converting?</b> Recommended: keep it until you press "free up space", because the conversion cannot be undone. If you want it automatic, the app would verify the new file plays before deleting. Do you have any HDR or Dolby Vision movies? Those need extra handling (S4).</li>
+    <li><b>Which video codec for the 1080p copy?</b> Recommended: H.264, because every phone, browser, and TV plays it. H.265 is about a third smaller but some devices and browsers cannot play it. Bandwidth on your own network is rarely the limit, so compatibility wins.</li>
+    <li><b>Do you want downloads from home when you are away?</b> Recommended: not built in; you install Tailscale on your devices yourself and the app treats it as another network. If you want it built in, that adds NAT traversal work and is a separate system.</li>
+    <li><b>Should the phone store games or movies?</b> Recommended: no. The phone is a streaming screen and controller only. Offline movies on a phone need a native app, which is a later decision.</li>
+    <li><b>Which device is the home node?</b> Do you have an always-on machine? What operating system and how much storage?</li>
+    <li><b>Which Google account holds the Drive folder, and does it contain anything besides keys and firmware?</b> This decides the permission the app asks for (S7).</li>
+    <li><b>Metadata for movies:</b> OK to use TMDB art and episode names with a free key you create? Otherwise everything comes from filenames and folder art.</li>
+    <li><b>Next emulators after Dolphin and Ryujinx?</b> They go in the S0/S1 design, so knowing them now saves a rework.</li>
+  </ol>
+</section>
+</main>
+</div>
+
+<button class="themebtn" id="themebtn" type="button">Toggle theme</button>
+
+<script>
+(function(){
+var SYSTEMS=[
+{id:'S0',name:'Library core',who:'sonnet',size:'Medium',round:1,deps:[],
+ summary:'One data model for everything you can play or watch, so every other system has something stable to build on.',
+ build:[
+  'A single item record: id, title, kind (game or movie or episode), category, file path, size, content hash, art, favorite, last played, watch position.',
+  'Stable ids: a content hash computed lazily in the background (hashing a 6 GB file takes tens of seconds) and cached by path, size, and modified time.',
+  'A move from the current ROM scan to this model, keeping what <code>ui/lib/roms.js</code> and <code>emulators.json</code> do today.',
+  'The audit: list every screen that needs a mouse or keyboard, and confirm where Dolphin and Ryujinx download from, since the README says those addresses are unverified.'],
+ touches:'<code>ui/lib/roms.js</code>, <code>ui/lib/library.js</code>, <code>ui/lib/config.js</code>, <code>ui/lib/artwork.js</code>, <code>emulators.json</code>',
+ done:['Existing tests still pass.','Games show up exactly as before, now as items with ids.','The mouse-only list and the source check are written down in the repo.'],
+ risks:['Hashing large files makes the menu slow if done on the main thread. Do it in a worker and never while a game runs.','Storage: a JSON file is simple but slows down at thousands of items; Node 22+ includes a built-in SQLite you could use. Decide in this system.']},
+
+{id:'S1',name:'Categories and navigation',who:'sonnet',size:'Small',round:1,deps:['S0'],
+ summary:'Switch, Wii, Movies, Series and any future emulator as categories, with fast controller navigation.',
+ build:[
+  'Category record: name, icon, type (emulator, movies, series, virtual), sources, sort order.',
+  'Controls: bumpers change page, triggers change category (wrapping), a dropdown at the top opens with Up then A. Last page remembered per category.',
+  'Virtual categories: Favorites, Recently played, Continue watching, Everything.',
+  'Adding an emulator becomes a config entry in <code>emulators.json</code>, not a code change.',
+  'Your star, square and none marks move to the item, so games and movies share them.'],
+ touches:'<code>ui/index.html</code>, <code>ui/assets/wii-menu.css</code>, <code>emulators.json</code>, <code>ui/lib/mappings.js</code>',
+ done:['Switching category by trigger or dropdown works with a controller and mouse.','A third emulator can be added by editing config only.','No clash with the Back + Start pause combo or hotkeys.'],
+ risks:['The trigger buttons may already be used by the home grid or the daemon. Check before assigning.']},
+
+{id:'S2',name:'Local importer',who:'sonnet',size:'Medium',round:1,deps:['S0'],
+ summary:'Point at folders and the app finds, sorts, and adds your files, instead of you finding the ROM folder and dragging.',
+ build:[
+  'Controller-friendly folder browser (also used by S10).',
+  'Scan: recognise games by extension and header per emulator; movies and episodes by extension and name pattern.',
+  'Review screen: "84 found, 79 recognised, 5 need a decision" with choices to keep in place, copy, or move.',
+  'Watched folders: new files appear automatically. Duplicates found by hash.',
+  'Optional art lookup: existing artwork code for games, TMDB for movies if you add a key.'],
+ touches:'<code>ui/lib/roms.js</code>, <code>ui/lib/artwork.js</code>, the Settings screens in <code>ui/index.html</code>',
+ done:['A messy folder with mixed games and movies imports correctly in one pass.','Nothing is copied or moved without being shown first.','Works with only a controller.'],
+ risks:['Archives (<code>.zip .rar .7z</code>) are already handled for games; keep that behaviour.','Name matching for shows is where most edge cases live. Start simple and show the unmatched list.']},
+
+{id:'S4',name:'Video pipeline',who:'sonnet',size:'Large',round:2,deps:['S0'],
+ summary:'Everything that probes, converts, and prepares video: the 1080p limit, files browsers cannot play, subtitles, and streaming chunks.',
+ build:[
+  'Bundle ffmpeg and ffprobe per platform, or detect a system copy.',
+  '<b>1080p rule:</b> on import, any video taller than 1080 is converted to a 1080p copy in the library folder. Original kept or removed according to your choice in open question 1.',
+  'Playback fallback: if the file will not play directly (audio like DTS or AC3, odd containers), prepare a compatible version or live chunks.',
+  'Subtitles: pick up <code>.srt</code> beside the file and tracks inside; convert to WebVTT. Audio track list.',
+  'Hardware encoding where available (NVENC, QSV, VAAPI, VideoToolbox) with a software fallback.',
+  'Job queue with progress, pause, resume, and <b>automatic pause while an emulator is running</b>, so a conversion never costs you frames.'],
+ touches:'new <code>ui/lib/video/</code>, <code>ui/lib/procs.js</code> (to detect running games), <code>scripts/build.js</code> (bundling ffmpeg)',
+ done:['A 4K sample becomes a 1080p file that plays on a phone.','A DTS sample plays with sound in the player.','Starting a game pauses the queue; closing it resumes.'],
+ risks:['4K HDR and Dolby Vision sources look washed out if just scaled; they need tone mapping to SDR or a 10-bit HEVC output. Needs a decision when you tell me what you own.','Conversion time: with a GPU encoder expect faster than real time; on CPU alone a 2 hour movie can take 1 to 4 hours. The queue runs it in the background.','Licensing: ffmpeg builds vary (GPL or LGPL). Pick one build and record it.']},
+
+{id:'S3',name:'Movie player and series',who:'sonnet',size:'Large',round:2,deps:['S1','S4'],
+ summary:'Your own player with controller controls, remembered position, start over, and shows with seasons.',
+ build:[
+  'Player screen (HTML5 video fed by S4 when needed): play and pause, seek 10 and 60 seconds, subtitles, audio track, start over, exit and save.',
+  'Resume: open at the saved position. A visible "Start over" button. Position saved every few seconds and on exit; watched at about 92 percent.',
+  'Watch state keyed by the content hash (so renames do not lose it): <code>{itemId, positionSec, durationSec, updatedAt, watched}</code>.',
+  'Series: detect Show, Season, Episode from folders and names; clicking a show resumes the next unfinished episode; episode list; next episode countdown; mark watched.',
+  'Movies and episodes appear in the Movies and Series categories from S1 with progress bars.'],
+ touches:'<code>ui/index.html</code> (new player view), <code>ui/lib/</code> watch state module, <code>ui/lib/idle.js</code> and the pause menu',
+ done:['Close mid-movie, reopen on any day, resumes within a few seconds of where you stopped.','Start over works.','A season of a show plays in order with autoplay.','Everything operable with the controller only.'],
+ risks:['Back + Start pause must pause the video, not freeze the window oddly.','Episode naming has many shapes (S01E02, 1x02, anime numbering). Show unmatched files rather than guess.','The series questions from the first artifact still decide details: confirm autoplay and profiles.']},
+
+{id:'S5',name:'Device identity and pairing',who:'opus',size:'Medium',round:3,deps:['S0'],
+ summary:'How your devices know each other and trust only each other. This replaces the old access key and any invite system.',
+ build:[
+  'Each install creates a name and a keypair on first run.',
+  'Pairing: device A shows a short code (and QR). Device B enters or scans it. They exchange public keys and both add each other as "my device".',
+  'Trust model: a device list, signed by an existing member, that every device keeps. Revoke a device from any other paired device.',
+  'Transport: mutually authenticated encrypted connections using the paired keys (for example TLS with each side pinning the other).',
+  'Pairing works with only a controller: the code shows on the console and you type it on your phone.'],
+ touches:'replaces the access-key scheme in <code>ui/lib/library.js</code> and <code>ui/server.js</code>; new <code>ui/lib/devices.js</code>',
+ done:['Two new installs pair with a code and refuse a wrong one.','A removed device is rejected on its next request.','A device that is not paired cannot read anything, including the game list.'],
+ risks:['This is the security core. Weak pairing means anyone on your network can read your library.','Pairing codes must be short-lived and rate-limited.','Platform differences in certificate storage; keep keys in the user data folder with tight file permissions.']},
+
+{id:'S6',name:'Device network',who:'opus',size:'Large',round:3,deps:['S5'],
+ summary:'Devices find each other, publish what they hold, and download from any online device that has it.',
+ build:[
+  'Discovery: local network broadcast (mDNS) plus manual address and Tailscale names.',
+  'Catalog: each device publishes a list of item hashes, sizes, and categories. Every device merges the lists to show "also on Laptop, Desktop (online)" and "available from other devices".',
+  'Download: choose a source (home node first, then fastest online), resumable transfer with hash check at the end. Download one or two at a time; queue the rest. The existing resumable downloader in <code>library.js</code> is the base.',
+  'Download screen: waiting, downloading, verifying, ready. "Watch tonight" moves an item to the front.',
+  'Sync of small state across devices: watch positions, favorites, and the pointer to cloud saves. Last writer wins with a timestamp.',
+  'Home node flag, and a "do not download while gaming" setting that pauses transfers when an emulator runs.',
+  'Only files the app lists as library items can be served, never arbitrary paths (the current code already does this).'],
+ touches:'<code>ui/lib/library.js</code> (extend), <code>ui/server.js</code>, new <code>ui/lib/sync/</code>, Settings screens',
+ done:['Three devices on one network list each other and each other\'s items.','A 6 GB file downloads from the home node, survives a cancel and resume, and passes the hash check.','If the chosen source goes offline mid-download, it continues from another source or waits.','Clocks that are off by minutes do not corrupt watch state.'],
+ risks:['Big files over Wi-Fi are slow; prefer wired sources, and show estimated time.','Two devices changing the same favorite at once: define last writer wins and move on.','Sleeping laptops: show "offline" cleanly instead of hanging.','Disk space: check free space before starting.']},
+
+{id:'S7',name:'Keys and firmware',who:'opus',size:'Medium',round:3,deps:['S5','S6'],
+ summary:'Get prod.keys and Switch firmware onto each of your devices without hunting for folders, without the project ever holding them.',
+ build:[
+  '<b>Local import:</b> choose files or a folder; the app checks they look right (key file format, firmware version) and puts them where Ryujinx expects them for that OS (Linux Flatpak path, Windows <code>%APPDATA%</code> path, portable copies).',
+  '<b>Drive link:</b> three levels, simplest first. (1) Point at a folder that Drive already syncs to the computer (Drive for desktop on Windows). (2) On Linux, use rclone to mount your Drive. (3) Sign in with Google inside the app and read one chosen folder.',
+  '<b>Device sync:</b> once one device has the keys and firmware, other paired devices can pull them over the S6 channel, encrypted with the pairing keys. They are stored in a separate "private vault" item that never appears in any list or catalog and is only ever sent to paired devices that ask.',
+  '<b>Checks:</b> do keys exist, do they open the game, is the firmware new enough for this game. Turn Ryujinx\'s vague "missing keys" errors into plain messages with the next step.',
+  '<b>Safety rail:</b> the repo and release builds are scanned for key and firmware files so none can be committed by accident (see S11).'],
+ touches:'<code>ui/lib/emulatorinstall.js</code>, <code>ui/lib/validate.js</code>, <code>ui/lib/ryujinxtune.js</code>, new <code>ui/lib/vault.js</code>',
+ done:['A new Windows PC gets working Switch keys from your Drive folder with no manual copying.','A new laptop gets them from the desktop with one button.','A game that needs newer firmware tells you exactly that.'],
+ risks:['<b>Google sign-in details to verify before building:</b> as I understand it, an app left in "testing" status gets sign-ins that expire after 7 days, so a personal app has to be set to "in production" (unverified, which shows a warning only to you). Sign-in on devices with no browser is limited to narrower permissions that cannot read an arbitrary folder. Level 1 and 2 above avoid both issues.','Whether Ryujinx can install firmware from the command line or needs its own dialog has to be checked against the version you use. Research task, first thing.','Plain files on disk: set restrictive permissions and never log paths with contents.']},
+
+{id:'S8',name:'LAN streaming',who:'sonnet',size:'Large',round:4,deps:['S4','S6'],
+ summary:'Watch movies and play games from another device in the same house, with nothing going to the internet.',
+ build:[
+  '<b>Movies:</b> the device server provides S4 chunks to any paired device. The same player page works in a phone or laptop browser.',
+  '<b>Games, first version:</b> run Sunshine on the PC and Moonlight on the other device. The app installs and pairs Sunshine for you, adds your menu (and each game) as launchable entries, and passes controllers through. Low effort, mature, low latency.',
+  '<b>Games, later:</b> your own streaming with the phone showing your game grid, if Moonlight\'s integration is not enough. Large effort; decide after the first version.',
+  '<b>Same-network lock:</b> servers bind to private addresses and reject requests from public ones. No port forwarding is ever suggested.',
+  '<b>Wake and prepare:</b> from the phone, wake the PC (Wake-on-LAN) and start a chosen game to its title screen so it is ready when you connect.'],
+ touches:'<code>ui/server.js</code>, <code>ui/lib/runner.js</code>, <code>ui/lib/cec.js</code> (already handles TV control), <code>ui/lib/daemon-bridge.js</code>, installer scripts',
+ done:['A movie plays on a phone on the same Wi-Fi with seeking and resume.','A game streams to the phone with a Bluetooth controller connected to the phone.','A request from outside the private range is refused.'],
+ risks:['Game streaming quality depends on Wi-Fi: use 5 GHz or wired for the PC.','Sunshine needs the graphics driver\'s hardware encoder; behaviour differs between NVIDIA, AMD, and Intel, and on Wayland versus X11.','Moonlight apps install separately on each client.']},
+
+{id:'S9',name:'Phone companion',who:'sonnet',size:'Medium',round:4,deps:['S8'],
+ summary:'The phone as a screen, a remote, a controller, and a keyboard. Start as a web page, not a native app.',
+ build:[
+  'The menu already runs as a web page (<code>npm run server</code>), so the phone opens it at the PC\'s address. A phone layout and a Home Screen install (PWA) come first.',
+  'Remote: browse the library, start a game or movie on the PC or on this phone, see downloads, and start or cancel them.',
+  'Phone as controller: touch controls or the phone\'s own Bluetooth pad sent to the PC. The daemon already has a socket server and virtual devices (<code>daemon/src/ws.rs</code>, <code>virtual_device.rs</code>); check how phone input would plug in.',
+  'Phone as keyboard: a text box that types into whatever text field the console is showing. Used by S5 pairing, S10, and Wi-Fi setup.',
+  'Phone notifications while the page is open (download ready). Real push needs a native app, so it is out for now.'],
+ touches:'<code>ui/index.html</code> (responsive layout), <code>ui/server.js</code>, <code>daemon/src/</code> (input source)',
+ done:['Phone opens the menu over Wi-Fi, installs it to the Home Screen, and browses.','Typing on the phone fills a field on the PC.','A phone-attached controller drives a game on the PC (through S8).'],
+ risks:['Browsers cannot talk to Bluetooth controllers while the page is in the background.','Input latency over Wi-Fi: send input as small messages on a socket, not HTTP requests.','iPhones limit web page background behaviour. Test on both.']},
+
+{id:'S10',name:'Console mode',who:'opus',size:'Large',round:5,deps:['S1','S2'],
+ summary:'Turn the computer on and it is only this app, usable with just a controller. Your Linux desktop stays available.',
+ build:[
+  '<b>Console session:</b> a second choice at the login screen that runs only the app inside a small kiosk window manager (for example cage), instead of the full desktop. Or boot straight into it and hold a button combo for the desktop.',
+  'Builds on the existing kiosk mode in <code>ui/lib/system.js</code> (auto-login, autostart, no lock or sleep). Keep that as the simple option.',
+  'Controller-only everything: on-screen keyboard, folder browser, Wi-Fi setup, pairing, and a settings tree with no dialogs that need a mouse.',
+  'Crash handling: if an emulator or the app dies, return to the menu, never to a bare desktop.',
+  'Power: sleep, wake, and shut down from the controller; controller wakes the machine where the hardware allows.',
+  'Optional later: a full custom OS image. Not planned now.'],
+ touches:'<code>ui/lib/system.js</code>, <code>ui/lib/wifi.js</code>, <code>ui/lib/bluetooth.js</code>, <code>ui/lib/cec.js</code>, <code>electron/main.js</code>, new session files',
+ done:['A fresh machine boots to the menu with no keyboard or mouse attached and plays a game.','Wi-Fi can be set up with only a controller (or the phone keyboard).','Killing an emulator returns to the menu.'],
+ risks:['Wayland compositors and Electron focus handling can fight each other; test on your actual GPU.','Anything the emulators themselves pop up that needs a mouse. The menu must pre-configure so these never appear.','Does not apply to Windows. Windows kiosk uses different settings.']},
+
+{id:'S11',name:'Install, update, and troubleshooting',who:'sonnet',size:'Large',round:'grows each round',deps:['S0'],
+ summary:'One-click setup on Windows and Linux, automatic updates instead of cloning the repo, and a screen that finds and fixes common problems.',
+ build:[
+  '<b>Setup flow</b> that installs everything in order with a progress screen: both emulators, the controller driver on Windows, ffmpeg, and Sunshine when you turn on streaming. Confirm the download sources for Dolphin first.',
+  '<b>Updates:</b> replace "clone the repo and copy" with updates that download in the background and install on restart, with a rollback. Read <code>ui/lib/updater.js</code> first to see how far it already goes.',
+  '<b>Fix it screen:</b> green and red checks (emulators installed, keys and firmware, controller driver, daemon, ffmpeg, disk space, network, other devices) each with a repair button, and a "copy report" button that removes personal paths.',
+  '<b>Content guard:</b> a build check that fails if any key, firmware, or game file, or a common key file name, is in the repo or the release package.',
+  '<b>Distribution page:</b> optional. A GitHub Releases page is enough at first; a small site can come later.'],
+ touches:'<code>scripts/build.js</code>, <code>scripts/after-pack.js</code>, <code>electron/main.js</code>, <code>ui/lib/updater.js</code>, <code>ui/lib/emulatorinstall.js</code>, <code>ui/lib/system.js</code>',
+ done:['A clean Windows machine goes from installer to a working menu with emulators in a few clicks.','An update installs without touching the repo.','The content guard blocks a test file named like a key file.'],
+ risks:['Windows shows a warning for programs without a code signing certificate (roughly $100 to $400 a year). Fine for you and your own devices; a real issue for strangers.','Emulator download addresses change. Keep them in config so they can be fixed without a new release.','Auto-update of a program that can start games must never replace itself during play.']},
+
+{id:'S12',name:'Headless node',who:'sonnet',size:'Small',round:5,deps:['S4','S6'],
+ summary:'The same device network and video pipeline with no screen: an always-on box that holds and serves your files.',
+ build:[
+  'A build with no Electron: just the server, sync, video jobs, and a plain web page to manage it.',
+  'Runs as a service on Linux (systemd) or in Docker, and as a Windows service.',
+  'Takes the home node role from S6; does background 1080p conversions overnight.',
+  'Pairs the same way as any device; the setup page shows the pairing code.',
+  'Optional: a folder watcher so dropping a file on the box adds it to the library.'],
+ touches:'<code>ui/server.js</code> (already runs without Electron), packaging scripts, a Dockerfile',
+ done:['A box with no display pairs, appears as a source, and serves a movie to the phone.','Restarts cleanly after a power cut.'],
+ risks:['Low risk if S6 is cleanly split from Electron code. Keep that split in mind during S6.']}
+];
+
+var STATES=['Not started','Designing','Building','Done'];
+var KEY='buildplan-status-v2';
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+var status=load();
+
+var rail=document.getElementById('rail');
+var host=document.getElementById('systems');
+function li(a){return a.map(function(x){return '<li>'+x+'</li>'}).join('')}
+var html='<section id="sys-list"><h2>The systems</h2><p class="lede">Ordered by build round. Each card is meant to be turned into its own spec and handoff checklist.</p>';
+SYSTEMS.forEach(function(s){
+  var a=document.createElement('a');a.href='#'+s.id;
+  a.innerHTML='<i>'+s.id+'</i><span>'+s.name+'</span><em class="dot" data-dot="'+s.id+'"></em>';
+  a.querySelector('em').className='dot';a.querySelector('em').style.fontStyle='normal';
+  rail.appendChild(a);
+  var sizeCls=s.size==='Small'?'good':(s.size==='Medium'?'':'warn');
+  html+='<article class="sys" id="'+s.id+'"><header><div><h2 style="margin:0"><span class="id">'+s.id+'</span>'+s.name+'</h2></div>'+
+   '<label style="font-size:13px;color:var(--muted)">Status <select data-sel="'+s.id+'" id="sel-'+s.id+'">'+STATES.map(function(t){return '<option>'+t+'</option>'}).join('')+'</select></label></header>'+
+   '<p style="margin-top:10px">'+s.summary+'</p>'+
+   '<div class="meta"><span class="tag '+sizeCls+'">Size: '+s.size+'</span>'+
+   '<span class="tag '+(s.who==='opus'?'opus':'')+'">'+(s.who==='opus'?'Opus':'Sonnet')+' builds</span>'+
+   '<span class="tag">Round '+s.round+'</span>'+
+   '<span class="tag">Needs: '+(s.deps.length?s.deps.join(', '):'nothing')+'</span></div>'+
+   '<div class="cols"><div><h4>What to build</h4><ul>'+li(s.build)+'</ul></div>'+
+   '<div><h4>Done when</h4><ul>'+li(s.done)+'</ul><h4>Risks and catches</h4><ul>'+li(s.risks)+'</ul></div></div>'+
+   '<div class="why"><b>Touches in the repo:</b> '+s.touches+'</div></article>';
+});
+html+='</section>';
+host.innerHTML=html;
+
+function refresh(){
+  var counts=[0,0,0,0];
+  SYSTEMS.forEach(function(s){
+    var v=status[s.id]||STATES[0],i=Math.max(0,STATES.indexOf(v));counts[i]++;
+    var sel=document.getElementById('sel-'+s.id);if(sel&&sel.value!==v)sel.value=v;
+    var d=rail.querySelector('[data-dot="'+s.id+'"]');if(d)d.className='dot'+(i?' d'+i:'');
+  });
+  document.getElementById('summary').innerHTML=STATES.map(function(t,i){return '<span>'+t+': '+counts[i]+'</span>'}).join('')+'<span>Total: '+SYSTEMS.length+'</span>';
+}
+host.addEventListener('change',function(e){
+  var id=e.target.getAttribute&&e.target.getAttribute('data-sel');
+  if(!id)return;status[id]=e.target.value;save(status);refresh();
+});
+refresh();
+
+document.getElementById('themebtn').addEventListener('click',function(){
+  var r=document.documentElement,cur=r.getAttribute('data-theme');
+  if(!cur)cur=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+  r.setAttribute('data-theme',cur==='dark'?'light':'dark');
+});
+})();
+</script>

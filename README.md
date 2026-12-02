@@ -205,7 +205,8 @@ Nothing else to install: the AppImage already contains the menu and its runtime.
 
 # Using it
 
-1. Click the gear at the bottom right (or press **X** on the controller) to open Settings.
+1. Click the gear at the bottom right (with a controller: move down to the bottom buttons and press **A** on the gear) to open Settings.
+   On a game tile, **X** and **Y** change the game's mark instead (see step 4).
 2. Click **Install** next to the emulators you want. They download from Flathub in the background.
    Once installed, **Open** starts the emulator itself so you can map controllers, add BIOS files and
    change settings. Close it to return to the menu.
@@ -218,6 +219,13 @@ Nothing else to install: the AppImage already contains the menu and its runtime.
 
 4. Click a game (or press **A**) to play. To set a game's priority, press **X** or **Y** on it (or **F**, or click the top-right badge on its tile; only local games can be marked):
    pressing cycles **Starred** (gold star) → **Backlog** (green square) → **Cleared**. On the home menu, local games are grouped by tier (**Starred** first, then **Backlog**, then everything else), and sorted by **last played** (most recently played first, falling back to title order) within each tier; games only on another computer follow on their own page. Priority and last-played timestamps are saved between runs. Closing the emulator brings you back to the menu.
+
+   **Categories:** the home screen shows one category at a time: **Everything** (the default), **Favorites** (starred games),
+   **Recently played**, then one per system (Wii, GameCube, Switch). Empty categories are hidden. **LT / RT** on a controller (or **[** and **]** on
+   the keyboard) go to the previous or next category and wrap around; hold to keep stepping. **LB / RB** (or Page Up / Page Down) still turn pages
+   inside the category. Press **Up** from the top row of tiles to reach the category name at the top, **A** to open the list and pick one (a mouse click
+   on the name does the same; this is also how a Wii Remote, which has no triggers, changes category). The menu remembers the page and game in each category,
+   and the last category you used. A new system added to `emulators.json` gets its own category with no code change.
 
    **Pause menu:** hold **Back + Start** (1.5 seconds by default; Settings -> Sound & controls has a slider from 0 to 2
    seconds in half-second steps, 0 opens it at once). The game is frozen (its processes are stopped, so

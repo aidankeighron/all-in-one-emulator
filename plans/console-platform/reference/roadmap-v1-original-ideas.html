@@ -1,0 +1,538 @@
+<title>Console Platform Roadmap</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: sticky section rail on wide screens, single column on phones. Cool Wii-menu whites, one blue accent. */
+:root{
+  --bg:#f3f6fa; --surface:#ffffff; --surface2:#e9eff6; --fg:#14202e; --muted:#566678; --line:#d3dde9;
+  --accent:#1c6fd1; --accent-fg:#ffffff; --good:#1a7f4b; --warn:#a15c00; --bad:#b3261e;
+  --good-bg:#e1f3e9; --warn-bg:#fdf0d8; --bad-bg:#fbe4e2;
+  --display:'Space Grotesk',system-ui,sans-serif; --body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1722; --surface:#172231; --surface2:#1f2e42; --fg:#e6edf5; --muted:#9bacbf; --line:#2a3b52;
+  --accent:#5aa2ff; --accent-fg:#06121f; --good:#5fd69a; --warn:#f0b455; --bad:#ff8a80;
+  --good-bg:#14301f; --warn-bg:#3a2d12; --bad-bg:#3b1a18; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1722; --surface:#172231; --surface2:#1f2e42; --fg:#e6edf5; --muted:#9bacbf; --line:#2a3b52;
+  --accent:#5aa2ff; --accent-fg:#06121f; --good:#5fd69a; --warn:#f0b455; --bad:#ff8a80;
+  --good-bg:#14301f; --warn-bg:#3a2d12; --bad-bg:#3b1a18; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.6;
+  padding-block:0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;padding-block:32px 80px}
+nav.rail{position:sticky;top:24px;align-self:start;display:flex;flex-direction:column;gap:2px;font-size:14px}
+nav.rail a{color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:6px;border-left:2px solid transparent}
+nav.rail a:hover,nav.rail a:focus-visible{color:var(--fg);background:var(--surface2);outline:none}
+nav.rail b{font-family:var(--display);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 10px 6px}
+main{min-width:0}
+h1,h2,h3{font-family:var(--display);line-height:1.2;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.02em}
+h2{font-size:28px;margin-bottom:6px;letter-spacing:-.01em}
+h3{font-size:18px;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:68ch} ul,ol{margin:0 0 14px;padding-left:22px;max-width:68ch} li{margin-bottom:5px}
+a{color:var(--accent)}
+section{padding-top:56px;scroll-margin-top:8px}
+.lede{font-size:18px;color:var(--muted);max-width:62ch;margin-top:12px}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted);vertical-align:middle}
+.tag.good{background:var(--good-bg);color:var(--good)} .tag.warn{background:var(--warn-bg);color:var(--warn)} .tag.bad{background:var(--bad-bg);color:var(--bad)}
+.verdict{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:6px 0 14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:14px 0}
+.grid .card{margin:0;min-width:0}
+.grid h3{margin-top:0;font-size:16px}
+.callout{border-left:4px solid var(--warn);background:var(--warn-bg);padding:14px 18px;border-radius:0 10px 10px 0;margin:18px 0;max-width:72ch}
+.callout.info{border-color:var(--accent);background:var(--surface2)}
+.callout p:last-child{margin:0}
+.scroll{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--display);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:var(--surface2);padding:1px 6px;border-radius:5px}
+pre.code{background:var(--surface2);padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.5;margin:12px 0}
+pre.mermaid{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;overflow-x:auto;margin:14px 0}
+details{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:10px 0}
+summary{cursor:pointer;padding:12px 16px;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:'+';display:inline-block;width:1.2em;color:var(--accent);font-weight:700}
+details[open]>summary::before{content:'\2212'}
+summary:focus-visible{outline:2px solid var(--accent);border-radius:10px}
+details .in{padding:0 18px 14px}
+.phase{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:start}
+.phase .no{font-family:var(--display);font-size:13px;font-weight:700;background:var(--accent);color:var(--accent-fg);border-radius:8px;padding:4px 10px;white-space:nowrap}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:14px 0}
+.calc label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.calc input{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);min-width:0}
+.calc input:focus-visible{outline:2px solid var(--accent)}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.out div{background:var(--surface2);border-radius:10px;padding:12px 14px}
+.out strong{display:block;font-family:var(--display);font-size:24px;font-variant-numeric:tabular-nums}
+.out span{font-size:13px;color:var(--muted)}
+.q{margin:6px 0}.q b{color:var(--accent)}
+.themebtn{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer;z-index:5}
+@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);gap:0}
+  nav.rail{position:static;flex-direction:row;flex-wrap:wrap;gap:4px;margin-bottom:8px}nav.rail b{display:none}
+  nav.rail a{background:var(--surface2);border:0}}
+</style>
+
+<div class="wrap">
+<nav class="rail" aria-label="Sections">
+  <b>Sections</b>
+  <a href="#summary">Summary</a><a href="#categories">Categories</a><a href="#movies">Movie player</a><a href="#series">Series questions</a>
+  <a href="#console">Console mode</a><a href="#network">Shared network</a><a href="#onboarding">Setup &amp; updates</a>
+  <a href="#mobile">Phone &amp; TV</a><a href="#archive">Compression</a><a href="#costs">Costs &amp; speed</a><a href="#phases">Build order</a><a href="#questions">Your decisions</a>
+</nav>
+
+<main>
+<header id="summary">
+  <span class="tag">Planning document</span>
+  <h1 style="margin-top:12px">From emulator menu to home console platform</h1>
+  <p class="lede">Your ideas fit together as one product: a controller-only console that plays games and movies, pulls them from a private invite-only network, and streams to your phone. Below is what each piece takes, what is easy, what is hard, and what it costs.</p>
+
+  <div class="card">
+    <h3 style="margin-top:0">What you already have</h3>
+    <p style="margin-bottom:0">From the repo: an Electron menu (<code>ui/</code>, <code>electron/</code>) with a Rust controller daemon (<code>daemon/</code>), Dolphin and Ryujinx launching, Flatpak installs on Linux, an in-app Windows installer for emulators, a kiosk mode for Ubuntu, a library you can browse and download from another machine, cloud saves over git, an updater, and Windows builds. So several of your ideas are extensions, not new ground. I have only skimmed the code so far; the mouse audit and the library data model are the first things to read properly.</p>
+  </div>
+
+  <h3>Verdicts at a glance</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Idea</th><th>Verdict</th><th>Size</th><th>Main catch</th></tr></thead>
+    <tbody>
+      <tr><td>Categories, LB/RB pages, LT/RT categories, dropdown</td><td><span class="tag good">Easy</span></td><td>Small</td><td>Needs a data model change so a game belongs to a category</td></tr>
+      <tr><td>Movie library with resume</td><td><span class="tag good">Easy</span></td><td>Medium</td><td>Position tracking per file</td></tr>
+      <tr><td>Fully custom movie player</td><td><span class="tag warn">Doable</span></td><td>Medium to large</td><td>Codecs: MKV, HEVC, AC3/DTS audio, subtitles</td></tr>
+      <tr><td>Controller-only console mode on Linux</td><td><span class="tag warn">Doable</span></td><td>Medium</td><td>Every dialog that needs a mouse or keyboard</td></tr>
+      <tr><td>Own dedicated OS image</td><td><span class="tag warn">Optional</span></td><td>Large</td><td>Driver support and ongoing maintenance</td></tr>
+      <tr><td>Apple TV (tvOS) app that runs the emulators</td><td><span class="tag bad">Not possible</span></td><td>n/a</td><td>No emulator can run there. A streaming client can.</td></tr>
+      <tr><td>Smart TV or TV box as a client</td><td><span class="tag good">Possible</span></td><td>Medium</td><td>Client only; the PC does the work</td></tr>
+      <tr><td>Private distributed network with quotas</td><td><span class="tag warn">Big project</span></td><td>Large</td><td>Security, NAT traversal, admin tooling. Legal risk, see below.</td></tr>
+      <tr><td>Headless node</td><td><span class="tag good">Easy once the network exists</span></td><td>Small</td><td>Same code, no UI</td></tr>
+      <tr><td>One-click installer and auto-update</td><td><span class="tag good">Standard</span></td><td>Medium</td><td>Code signing costs money</td></tr>
+      <tr><td>Phone as controller or screen, LAN and remote</td><td><span class="tag good">Yes</span></td><td>Large</td><td>Latency over the internet</td></tr>
+      <tr><td>Compress games small for storage</td><td><span class="tag warn">Partly</span></td><td>Small</td><td>Lossless gains are modest, and movies barely compress</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="callout">
+    <p><b>One thing to decide early: legality.</b> Sharing game files, Switch firmware and <code>prod.keys</code>, or movies with other people is copyright infringement in most countries, even in a small private group, and invite-only does not change that. An open source project that ships a sharing network for those files is the part most likely to draw takedowns, and a public repo makes it visible. Moving your own dumps and your own keys between your own devices is much safer. I would build the network as general private file sharing (your own homebrew, your own rips, your own backups) with nothing in the code that names or indexes copyrighted titles, and treat what members put in it as their responsibility. That is a design choice for you to make, not something I can settle for you.</p>
+  </div>
+</header>
+
+<!-- ========== CATEGORIES ========== -->
+<section id="categories">
+  <h2>1. Categories and navigation</h2>
+  <p class="lede">Your idea works well. The bumpers already page; adding triggers for categories and a dropdown gives you three ways to move, and each one is useful in a different situation.</p>
+
+  <div class="grid">
+    <div class="card"><h3>LB / RB</h3><p style="margin:0">Previous and next page inside the current category. Keeps current behavior.</p></div>
+    <div class="card"><h3>LT / RT</h3><p style="margin:0">Previous and next category, wrapping around. Fast when you have 4 to 6 categories.</p></div>
+    <div class="card"><h3>Dropdown at top</h3><p style="margin:0">Press Up from the grid to focus it, A to open, pick one. Works with a mouse too. Best when the list gets long.</p></div>
+  </div>
+
+  <h3>Suggested model</h3>
+  <p>A category is a named group with a type. The type decides what it launches and which tools it shows.</p>
+<pre class="code">Category { id, name, icon, type, sources[], sort, order }
+  type = "emulator"   -> launches an emulator (Switch, Wii, GameCube, later: N64, PS2...)
+  type = "movies"     -> opens the custom player
+  type = "series"     -> show &rarr; season &rarr; episode drill-down
+  type = "all"        -> a virtual "Everything" and "Recently played" view
+Item { id, categoryId, path, title, art, favorite, lastPlayed, resume? }</pre>
+  <ul>
+    <li><b>Adding a new emulator later</b> becomes one entry in <code>emulators.json</code> plus a category, not a code change. That file already exists for Dolphin and Ryujinx.</li>
+    <li><b>Virtual categories</b> are free once items have metadata: Favorites, Recently Played, Continue Watching, Downloaded, Not Yet Downloaded.</li>
+    <li><b>Your star, square, and "nothing" system</b> moves from per-game to per-item, so it works identically for games and movies.</li>
+    <li>The page numbers show per category and the last page you were on is remembered per category.</li>
+  </ul>
+  <div class="callout info"><p>Risk: the controller button map is shared with the pause menu and the daemon's Back + Start combo. Check LT/RT do not clash with anything on the home grid. This is a read-the-code task, not a design question.</p></div>
+</section>
+
+<!-- ========== MOVIES ========== -->
+<section id="movies">
+  <h2>2. Movies and the custom player</h2>
+  <p class="lede">Yes, you can make your own player. The UI is easy. The hard part is making every file you own actually play.</p>
+
+  <h3>What you get</h3>
+  <ul>
+    <li>Point the app at a movies folder. Each file becomes a tile in a Movies category, with poster art fetched once and cached.</li>
+    <li>Clicking a tile starts playback immediately, at the saved position.</li>
+    <li>Controls designed for a controller: A pause/play, left/right to seek 10 seconds, triggers for 60 seconds, Y for subtitles, X for audio track, a visible <b>Start over</b> button, B to exit and save.</li>
+    <li>Position saved every few seconds and on exit, stored by file identity (a hash of the first and last megabyte plus size) so renaming or moving a file does not lose your place. Marked watched at about 92%.</li>
+  </ul>
+
+  <h3>How to build the player: three options</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Option</th><th>Pro</th><th>Con</th></tr></thead>
+    <tbody>
+      <tr><td><b>A. HTML5 video in the Electron window</b></td><td>Simplest. Your UI is just web code you already write.</td><td>Browsers do not decode AC3, DTS, many MKV subtitle types, and HEVC support depends on the hardware. A fair share of a downloaded library will fail to play.</td></tr>
+      <tr><td><b>B. HTML5 plus on-the-fly ffmpeg</b> <span class="tag good">Recommended</span></td><td>Same custom UI. When a file will not play natively, ffmpeg remuxes or transcodes it to streamable chunks (HLS) on demand. Plays everything, and the very same pipeline feeds your phone and TV.</td><td>Needs bundled ffmpeg (about 70 MB per platform). Transcoding uses CPU or GPU when it kicks in. Seeking is slightly slower on transcoded files.</td></tr>
+      <tr><td><b>C. libmpv inside the app</b></td><td>Plays almost anything natively with great quality and hardware decoding.</td><td>Embedding mpv's video surface under an Electron UI is awkward and differs between Windows and Linux. Gives you nothing for the phone and TV.</td></tr>
+    </tbody>
+  </table></div>
+  <p>I recommend B. Most files play directly (zero cost). Files that cannot are converted in the background with ffmpeg, which also gives you subtitles rendered as WebVTT and a choice of audio tracks. Option C is the fallback if you find B's edge cases annoying.</p>
+
+  <pre class="mermaid">flowchart LR
+  F[Movie file] --> P{Probe with ffprobe}
+  P -- plays natively --> V[HTML5 video in custom UI]
+  P -- needs help --> T[ffmpeg remux or transcode to HLS]
+  T --> V
+  T --> M[Phone and TV clients]
+  V --> S[(Position saved by file hash)]</pre>
+
+  <h3>Controller specifics</h3>
+  <p>Controller input in the player reuses what the home screen already does, so no new input code is needed. Pausing the system with Back + Start while a movie plays should just pause the video.</p>
+</section>
+
+<!-- ========== SERIES ========== -->
+<section id="series">
+  <h2>3. Series: the questions to answer</h2>
+  <p class="lede">Series add real design decisions. These are the ones that change what gets built. My recommended answer is first in each.</p>
+
+  <details open><summary>How are files organized and recognized?</summary><div class="in">
+    <p class="q"><b>Recommended:</b> a <code>Series/Show Name/Season 01/Show - S01E03.mkv</code> convention, detected automatically, plus a manual "this folder is a show" override.</p>
+    <p>Do you already have a naming scheme? Do some shows have messy names (anime, specials, multi-episode files like S01E01-E02)? Should I fetch names, posters, and episode titles from TMDB/TVDB, which needs a free API key, or keep everything local with filenames only?</p>
+  </div></details>
+  <details><summary>What happens when you click a show?</summary><div class="in">
+    <p class="q"><b>Recommended:</b> clicking a show resumes the next unwatched or half-watched episode immediately, and a button opens the season/episode list. This matches your "clicking should start watching" preference.</p>
+    <p>Alternative: always open the episode list first. Which feels right depends on how you watch.</p>
+  </div></details>
+  <details><summary>Autoplay and ending behavior?</summary><div class="in">
+    <p class="q"><b>Recommended:</b> next episode starts after a 10-second countdown you can cancel, with Skip Intro if you mark one once per show (by time).</p>
+    <p>Do you want credits detection or "skip recap"? That can be per-show manual or skipped entirely for now.</p>
+  </div></details>
+  <details><summary>How is progress shown?</summary><div class="in">
+    <p>A progress bar on each tile, a "Continue watching" virtual category, a watched checkmark per episode, and "mark season watched". Should unwatched episodes of a show you are partway through show as a badge count?</p>
+  </div></details>
+  <details><summary>Subtitles and audio languages?</summary><div class="in">
+    <p>Remember language per show? Burn in subtitles when transcoding image-based ones (PGS)? Pick up external <code>.srt</code> files sitting beside the video?</p>
+  </div></details>
+  <details><summary>Multiple people on one console?</summary><div class="in">
+    <p>Do you want separate watch positions per person (profiles) or one shared state? Profiles also matter for the shared network, since each member has their own history.</p>
+  </div></details>
+  <details><summary>Series in the shared network?</summary><div class="in">
+    <p>Is a show one unit to download, or can members grab single episodes? Does "download the next 3 episodes" count against a member's weekly limit as 3 items or 1? I would count by size, not by item. Details in the quota section.</p>
+  </div></details>
+  <details><summary>Specials, movies in a series, and mixed content</summary><div class="in">
+    <p>Where do OVAs, specials, and extras go? Can a "series" also contain games (for example a franchise collection spanning movies and games)? Probably out of scope at first.</p>
+  </div></details>
+</section>
+
+<!-- ========== CONSOLE ========== -->
+<section id="console">
+  <h2>4. Turning it into a console</h2>
+  <p class="lede">You asked two things: a better Linux setup, and whether it can go on a smart TV. They have different answers.</p>
+
+  <h3>A boot-to-menu Linux setup: options</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Option</th><th>What it is</th><th>Fit</th></tr></thead>
+    <tbody>
+      <tr><td><b>1. Keep Ubuntu, improve kiosk mode</b></td><td>What you have: auto-login, autostart, no lock or sleep. Add a way to exit to the desktop.</td><td>Works today. Desktop is still underneath, which can show through on crashes.</td></tr>
+      <tr><td><b>2. Dedicated "Console" session</b> <span class="tag good">Recommended</span></td><td>A second choice on the login screen that runs only your app inside a tiny kiosk compositor (such as <code>cage</code>) instead of the full desktop. Pick "Desktop" or "Console" at login; or boot straight into Console and hold a button to get the desktop.</td><td>Same install, same disk. Feels like a console and keeps your Linux desktop. Much less to maintain than a new OS.</td></tr>
+      <tr><td><b>3. Dual boot (Console OS and normal OS)</b></td><td>Two systems on the disk, chosen at the boot menu.</td><td>Only worth it if you want Windows for something else. Two systems to update. Not needed to keep the desktop; option 2 already gives you both.</td></tr>
+      <tr><td><b>4. Your own OS image</b></td><td>A custom immutable Linux (in the style of SteamOS or Bazzite) with your app preinstalled, auto-updates, and a recovery partition.</td><td>Best final result and the best "turn it on and it is a console" story. Large ongoing work for drivers, GPU, Bluetooth, and updates. Consider later, after the app is stable.</td></tr>
+    </tbody>
+  </table></div>
+  <p>My plan: do option 2 now. If the project grows and other people want it, build option 4 on top of the same app.</p>
+
+  <h3>Mouse and keyboard audit</h3>
+  <p>I have not audited this yet. These are the likely trouble spots, based on features I can see in the README, and the first job of the console phase is to find the real list:</p>
+  <ul>
+    <li><b>File and folder pickers</b> ("Locate", "Open folder", choosing a ROM or movie folder). Needs a controller-driven folder browser built into the app.</li>
+    <li><b>Text entry</b>: Wi-Fi passwords, server addresses, search, invite codes. Needs an on-screen keyboard (a controller-friendly one) or pairing from your phone.</li>
+    <li><b>The emulators themselves.</b> Dolphin and Ryujinx have their own configuration windows that need a mouse. The menu already writes their controller config for you, which is the right approach; the rest should never be needed in normal use.</li>
+    <li><b>Admin password prompts</b> (the kiosk setup asks for one) and system dialogs. Console mode should run entirely without them after setup.</li>
+    <li><b>Hidden windows and focus</b>: pause menu, notifications, and error dialogs must be focusable by controller, and a crashed emulator must return to the menu rather than a desktop.</li>
+  </ul>
+  <p>Anything left that truly needs a mouse gets a "Phone as keyboard" fallback: scan a QR code, type on your phone. This reuses the phone link from the mobile section.</p>
+
+  <h3>Can it be a tvOS app?</h3>
+  <div class="verdict"><span class="tag bad">The emulators: no</span><span class="tag good">A client that streams from your PC: yes</span></div>
+  <ul>
+    <li><b>Running Dolphin or Ryujinx on an Apple TV is not possible.</b> tvOS apps cannot run JIT code or arbitrary native emulators, and Ryujinx and Dolphin are not built for it.</li>
+    <li><b>A tvOS app that connects to your console</b> and plays streamed games and movies is possible. It needs a native Swift app, an Apple developer account (about $99 a year), and your own streaming protocol (see next section). A cheaper path is existing apps: Moonlight for games and Plex or Jellyfin for movies.</li>
+    <li><b>Smart TVs</b> are the same: the TV is a screen. Android TV and Google TV are the easiest targets (a normal Android app, and they can even sideload). LG and Samsung TVs run web apps, which would reuse your player UI. Fire TV is Android.</li>
+    <li>If you want the TV to be the console itself, the realistic route is a small PC (mini PC or similar) running Console mode, plugged into the TV.</li>
+  </ul>
+</section>
+
+<!-- ========== NETWORK ========== -->
+<section id="network">
+  <h2>5. The private shared network</h2>
+  <p class="lede">An invite-only network where members download from each other, you are the admin, and limits stop abuse. Read the legal note in the summary first; the design below works for any files.</p>
+
+  <h3>Architecture</h3>
+  <pre class="mermaid">flowchart TB
+  A[Admin app<br/>members, limits, alerts] --> H
+  H[Hub: membership, catalog, quotas,<br/>signed download tokens]
+  H --- N1[Member node: desktop app]
+  H --- N2[Member node: desktop app]
+  H --- N3[Headless node<br/>big drive, always on]
+  N1 <-->|file transfer| N2
+  N1 <-->|file transfer| N3
+  N2 <-->|file transfer| N3</pre>
+
+  <div class="grid">
+    <div class="card"><h3>Hub (small, you run it)</h3><p style="margin:0">Knows who is a member, what each node has, and each member's remaining quota. It never stores the files. A cheap server or your own always-on machine runs it. Hands out short-lived signed tickets so a node can only serve someone who is allowed to download.</p></div>
+    <div class="card"><h3>Nodes (everyone)</h3><p style="margin:0">Each app is a node that serves what it has and downloads what it wants. Transfers are encrypted, resumable, chunked, and checked by hash. Multiple holders of a file means downloads come from several sources at once.</p></div>
+    <div class="card"><h3>Headless node</h3><p style="margin:0">The same node program with no UI, run as a service or Docker container on a NAS or server. Always on, big disk, set to seed everything and optionally act as a relay. Managed through the admin app or a small web page.</p></div>
+  </div>
+
+  <h3>Joining and security</h3>
+  <ul>
+    <li><b>Invite only.</b> You generate a one-time invite code or link per person, with an expiry. Redeeming it creates that member's keypair. You can revoke a member and every node stops serving them at once.</li>
+    <li><b>Anyone can download the app;</b> without an invite it shows only the "enter invite" screen and the local features. Open source is fine because the secret is the network's keys, not the code.</li>
+    <li><b>Encrypted transport</b> between nodes, and each member's identity verified by the hub's signature.</li>
+    <li><b>Connecting through home routers:</b> most members cannot accept incoming connections. Use a connection library built for this (hole punching with relay fallback), such as iroh or libp2p, or a mesh VPN such as WireGuard or Tailscale. This is the single biggest source of "it doesn't connect" support issues, which is why built-in troubleshooting matters.</li>
+    <li><b>Multiple networks.</b> A member can join several, and anyone can run their own hub. This is how the open source part makes sense: your network is private; the code is not.</li>
+  </ul>
+
+  <h3>Limits you described</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Limit</th><th>Who sets it</th><th>How it works</th></tr></thead>
+    <tbody>
+      <tr><td>Monthly upload budget for my machine</td><td>Each member, for their own node</td><td>"Serve at most 300 GB a month." When used up, the node stops offering files until next month and the hub routes to others.</td></tr>
+      <tr><td>Weekly download allowance per member</td><td>Admin</td><td>Count by <b>gigabytes</b>, not items, so five tiny files and one huge file are treated fairly. Example: 25 GB a week, resets weekly.</td></tr>
+      <tr><td>Concurrent downloads</td><td>Admin</td><td>Cap active downloads at 1 or 2 per member. The rest wait in a queue. This directly solves "10 movies at once".</td></tr>
+      <tr><td>Per-peer share</td><td>Hub</td><td>One uploader cannot be asked for more than a set fraction of its budget by a single person.</td></tr>
+      <tr><td>Speed cap</td><td>Each member</td><td>Never use more than, say, 40 percent of my upload, with a schedule (off-peak hours full speed).</td></tr>
+      <tr><td>Alerts</td><td>Admin app</td><td>Notify when a member exceeds 2x their normal use, when a node is nearly out of budget, a node has been offline, or a hash mismatch shows corrupt or tampered files.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Request, queue, and "come back later"</h3>
+  <p>You press Download, it goes in a queue and shows in a Downloads screen. Status shows waiting, downloading, verifying, ready. A notification (and a phone push if you set it up) tells you it is ready, and the tile in your category updates from "Not downloaded" to playable. You can also mark one item "Watch tonight" to move it to the front.</p>
+
+  <h3>Catalog and adding your own files</h3>
+  <ul>
+    <li><b>Library importer:</b> pick a folder (or several), and the app scans it, identifies games by emulator-specific rules (extension, header, hash) and movies by filename and TMDB lookup, and shows a review screen: "I found 84 files, 79 recognized, 5 need a decision." Choose to keep in place, copy, or move. This replaces dragging files into a folder you have to know the location of.</li>
+    <li><b>Automatic watching:</b> new files in a watched folder are added without asking.</li>
+    <li><b>De-duplication</b> by hash, so the same game from two sources is one item.</li>
+    <li><b>Share toggle:</b> each item or folder is marked "offer to network" or "private". Defaults to private.</li>
+  </ul>
+
+  <h3>Firmware and keys</h3>
+  <p>For your Switch firmware and keys, the best fit is a <b>private vault inside the network that only you can read</b>, not the shared catalog. You mark it as "my devices only", the hub keeps it encrypted, and each new device you pair (scan a QR code from a device that already has it) pulls it automatically. Compared with Google Drive, it works without a Google login on a console-mode machine and can install the files into the right emulator folders for you. Keeping Drive and just adding a "import from Drive folder" button is also fine, and is much less work.</p>
+</section>
+
+<!-- ========== ONBOARDING ========== -->
+<section id="onboarding">
+  <h2>6. One-click setup, updates, and troubleshooting</h2>
+  <div class="grid">
+    <div class="card"><h3>Download website</h3><p style="margin:0">A static site that detects Windows or Linux and shows one big button. Hosted free on GitHub Pages or Cloudflare Pages. Lists checksums for each release. The site and downloads are public; joining a network is a separate step that needs an invite.</p></div>
+    <div class="card"><h3>Installer</h3><p style="margin:0">Windows: an installer that also fetches Dolphin, Ryujinx, the controller driver (ViGEmBus), and ffmpeg, then opens the app. Linux: an AppImage or <code>.deb</code> plus a one-line script that handles Flatpak. Windows code signing certificate costs roughly $100 to $400 a year; without it, SmartScreen warns every user.</p></div>
+    <div class="card"><h3>Auto-update</h3><p style="margin:0">Replace "clone the repo and copy files" with electron-updater reading GitHub Releases. Updates download in the background, install on next launch, and can roll back. The daemon is updated in the same package. Releases are signed so a hijacked server cannot push bad code.</p></div>
+    <div class="card"><h3>Emulator installs</h3><p style="margin:0">You already have Ryujinx install. Extend it to Dolphin and make setup do all of them in order with a progress screen. Your README notes the download addresses are unverified; confirming the real sources is a first task.</p></div>
+  </div>
+
+  <h3>Built-in troubleshooting</h3>
+  <p>A "Fix it" screen that runs checks and shows green or red with a button for the repair. Candidate checks:</p>
+  <ul>
+    <li>Emulators installed and launchable; correct versions; firmware and keys present and valid (a Switch game fails with a vague error otherwise).</li>
+    <li>Controller driver present, controllers seen, daemon running, DSU port free.</li>
+    <li>Video: file will play, ffmpeg present, GPU decode available.</li>
+    <li>Network: can reach hub, can accept connections, type of NAT, clock correct (clock drift breaks signed tickets), disk space.</li>
+    <li>"Copy report" button that packages the log with personal paths removed, so people can send it to you.</li>
+  </ul>
+
+  <div class="callout info"><p><b>Save sharing:</b> Cloud saves currently go through git. A shared save system within a network is feasible (sync save folders between members' nodes, with conflict handling: last-write-wins with the older one kept as a backup). Switch saves are tied to a game and sometimes a user ID, so profile mapping needs care. This is worth its own spec.</p></div>
+</section>
+
+<!-- ========== MOBILE ========== -->
+<section id="mobile">
+  <h2>7. Phone and remote play</h2>
+  <p class="lede">Almost everything you asked about works. The emulation keeps running on your PC and the phone is a screen and controller.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>You want to</th><th>Works?</th><th>How</th></tr></thead>
+    <tbody>
+      <tr><td>Watch a movie on the phone, at home</td><td><span class="tag good">Yes</span></td><td>The same ffmpeg HLS pipeline as the player. The phone app or a mobile web page plays it.</td></tr>
+      <tr><td>Watch a movie on the phone, away</td><td><span class="tag good">Yes</span></td><td>Same, over the internet. Cheap in bandwidth if the server transcodes down to 2 to 4 Mbps for a phone.</td></tr>
+      <tr><td>Play a game on the phone, streamed from home PC, controller paired to phone</td><td><span class="tag good">Yes</span></td><td>PC captures the screen with hardware video encoding and sends it; the phone sends controller input back. Phone-to-controller is plain Bluetooth.</td></tr>
+      <tr><td>Same, from outside the house</td><td><span class="tag warn">Yes, with limits</span></td><td>Needs a way in: a VPN or mesh (Tailscale, WireGuard) or a port opened on the router. Playable on a good connection, but input latency adds your round-trip time.</td></tr>
+      <tr><td>Wake the PC and preload a game from the phone</td><td><span class="tag good">Yes</span></td><td>Wake-on-LAN, then the app asks the PC to start the game and stream it. The "already booted when I sit down" part: the PC launches the game to its title screen first, then you connect.</td></tr>
+      <tr><td>Run the emulators on the phone itself</td><td><span class="tag warn">Mostly no</span></td><td>Dolphin has an Android version. Ryujinx does not, and Switch emulation on phones is weak or unsupported. iPhones are very restricted. Streaming is the better route for Switch.</td></tr>
+      <tr><td>Phone as a controller or keyboard for the console</td><td><span class="tag good">Yes</span></td><td>Phone page over local Wi-Fi sends touch controls or typed text. Solves text entry in console mode.</td></tr>
+      <tr><td>Phone as admin app</td><td><span class="tag good">Yes</span></td><td>The admin screen can be a web page served by the hub.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Streaming games: shortcut and custom route</h3>
+  <ul>
+    <li><b>Shortcut now:</b> run Sunshine on the host and use Moonlight on the phone, tablet, Apple TV, Android TV, or another PC. It is free, mature, low latency, and supports controllers and remote play. It does not know about your menu, but it can launch the menu itself, which gets you most of the value quickly.</li>
+    <li><b>Custom later:</b> your own client with deep integration (the phone shows your game grid, tapping one launches, streams, and saves the position). Substantial work: video capture and encoding, low-latency transport, input return, and a native Android and iOS app. Worth it only if Sunshine's integration is not enough.</li>
+  </ul>
+
+  <h3>What network quality to expect</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Where</th><th>Bandwidth for 1080p60</th><th>Added latency</th><th>Feels like</th></tr></thead>
+    <tbody>
+      <tr><td>Same Wi-Fi (5 GHz) or wired</td><td class="n">15 to 30 Mbps</td><td class="n">10 to 30 ms</td><td>Close to local</td></tr>
+      <tr><td>Away, good broadband, same region</td><td class="n">10 to 20 Mbps</td><td class="n">30 to 70 ms</td><td>Fine for most games; noticeable in fast ones</td></tr>
+      <tr><td>Away, mobile data</td><td class="n">8 to 15 Mbps</td><td class="n">50 to 120 ms</td><td>OK for turn-based and slower games</td></tr>
+    </tbody>
+  </table></div>
+  <p>Your home upload speed limits the away case. 15 Mbps up is needed to stream one game at a time. Also remember a remote stream uses data: 15 Mbps is about 6.7 GB an hour.</p>
+
+  <h3>Master node for streaming</h3>
+  <p>Yes: a headless always-on machine can hold the library and serve movie streams. For games it also needs a GPU and an emulator, so it is a "console host" not just a file server. A good split: <b>storage node</b> (cheap, big drives, movies and files) and <b>console host</b> (your gaming PC). Remote movie streaming from a storage node needs only a modest CPU if clients play files directly; add a GPU or a recent CPU with hardware video encoding if you want transcoding for many viewers.</p>
+</section>
+
+<!-- ========== ARCHIVE ========== -->
+<section id="archive">
+  <h2>8. Compression and archiving</h2>
+  <p class="lede">You can save real space on games. On movies you mostly cannot, without losing quality.</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>Content</th><th>Format</th><th>Typical saving</th><th>Cost to use it</th></tr></thead>
+    <tbody>
+      <tr><td>Wii and GameCube discs</td><td><b>RVZ</b> (Dolphin's own format)</td><td class="n">30 to 60 percent, lossless</td><td>Dolphin plays RVZ directly. No unpacking needed.</td></tr>
+      <tr><td>Switch games</td><td><b>NSZ / XCZ</b> (zstd, lossless)</td><td class="n">20 to 45 percent (more with trimmed XCI)</td><td>Ryujinx cannot read it directly. Unpack takes minutes for a big game, then play. Always keep a verification hash.</td></tr>
+      <tr><td>Movies and shows (H.264 or HEVC)</td><td>Zip, 7z, anything lossless</td><td class="n">about 0 to 2 percent</td><td>Already compressed. Do not bother.</td></tr>
+      <tr><td>Movies re-encoded to H.265 or AV1</td><td>Lossy re-encode</td><td class="n">30 to 50 percent at similar looks</td><td>Takes hours of CPU or GPU per movie, and lowers quality slightly. Original is gone unless kept.</td></tr>
+      <tr><td>Remuxes with lossless audio and extras</td><td>Strip unused tracks</td><td class="n">10 to 40 percent</td><td>Fast and lossless on the video, but you lose the removed tracks.</td></tr>
+    </tbody>
+  </table></div>
+  <p>There is no format that makes a game "super tiny" and still restorable in 10 minutes. The honest ceiling for lossless is roughly half. That already covers your goal: keep a game around for a year without re-downloading it.</p>
+
+  <h3>An archive tier</h3>
+  <ol>
+    <li><b>Hot</b>: ready to play (RVZ for Wii; unpacked Switch games you play; movies as they are).</li>
+    <li><b>Cold</b>: compressed on a big or external drive, with a stored hash. "Archive" and "Restore" buttons on the item. Restoring a Switch game takes a few minutes, not another download.</li>
+    <li><b>Absent</b>: not stored, but still listed with "Download from network".</li>
+  </ol>
+  <p>Suggested rule: the app offers to archive anything not played in 90 days when disk is under 15 percent free. You approve it.</p>
+
+  <h3>Compression for sharing</h3>
+  <p>Do the compression once, then share the compressed file. RVZ and NSZ files are smaller on the wire, which saves bandwidth for everybody, and the receiving node verifies the hash before using it. Compressing a movie "in transit" gains nothing since the data does not shrink; the real lever for movies is sending a lower-bitrate version when someone only wants to watch on a phone.</p>
+</section>
+
+<!-- ========== COSTS ========== -->
+<section id="costs">
+  <h2>9. Bandwidth, speed, and cost</h2>
+  <p class="lede">Try your own numbers. Defaults match your example: one game and three movies a week per member.</p>
+
+  <div class="card">
+    <div class="calc">
+      <label>Members <input id="c-members" type="number" min="1" value="5"></label>
+      <label>Games per week each <input id="c-games" type="number" min="0" step="0.5" value="1"></label>
+      <label>Average game size (GB) <input id="c-gsize" type="number" min="0.1" step="0.5" value="6"></label>
+      <label>Movies per week each <input id="c-movies" type="number" min="0" step="0.5" value="3"></label>
+      <label>Average movie size (GB) <input id="c-msize" type="number" min="0.1" step="0.5" value="4"></label>
+      <label>Upload speed of the serving machine (Mbps) <input id="c-up" type="number" min="1" value="40"></label>
+      <label>Share served by peers instead of you (%) <input id="c-peer" type="number" min="0" max="90" value="0"></label>
+    </div>
+    <div class="out" aria-live="polite">
+      <div><strong id="o-week">-</strong><span>GB per member per week</span></div>
+      <div><strong id="o-month">-</strong><span>GB per month, whole network</span></div>
+      <div><strong id="o-served">-</strong><span>GB per month served by your machine</span></div>
+      <div><strong id="o-avg">-</strong><span>Mbps average load on your upload</span></div>
+      <div><strong id="o-tg">-</strong><span>time to send one game</span></div>
+      <div><strong id="o-tm">-</strong><span>time to send one movie</span></div>
+      <div><strong id="o-cap">-</strong><span>of your monthly upload capacity at 100% use</span></div>
+    </div>
+    <p style="margin:12px 0 0;font-size:13px;color:var(--muted)">Times assume one download at a time with your whole upload and 85 percent real-world efficiency. Several at once share it. Capacity shown is theoretical at a constant maximum rate.</p>
+  </div>
+
+  <h3>What it costs, by where you host</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Where the files sit</th><th>You pay for</th><th>Monthly cost for the number above</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><b>Your home connection</b></td><td>Nothing extra</td><td class="n" id="k-home">-</td><td>Limited by upload speed and any data cap from your ISP (some cap near 1.2 TB). Home upload is the real limit: 20 to 40 Mbps on cable, 500+ on fiber. Uploading often can also slow your own video calls.</td></tr>
+      <tr><td><b>Cheap VPS with included traffic</b></td><td>Flat price</td><td class="n">about $5 to $15</td><td>Several providers include 10 to 20 TB a month at this price. Storage on them is small, so big libraries need an attached disk or object storage.</td></tr>
+      <tr><td><b>Object storage with free egress</b></td><td>Storage only</td><td class="n" id="k-r2">-</td><td>Cloudflare R2 and Backblaze B2 are the usual picks. Storage near $6 to $15 per TB a month; egress is free or heavily discounted. Terms limit some uses, so read them for large media distribution.</td></tr>
+      <tr><td><b>Big cloud (AWS, GCP, Azure)</b></td><td>Per GB out</td><td class="n" id="k-aws">-</td><td>About $0.08 to $0.12 per GB. Fast and reliable and by far the most expensive for this.</td></tr>
+    </tbody>
+  </table></div>
+  <p style="font-size:13px;color:var(--muted)">Prices are approximate from what I know and change often. Check each provider before committing.</p>
+
+  <h3>Reference times for one big download</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Upload of the sender</th><th class="n">6 GB game</th><th class="n">4 GB movie</th><th class="n">40 GB 4K movie</th></tr></thead>
+    <tbody>
+      <tr><td>20 Mbps</td><td class="n">about 40 min</td><td class="n">about 27 min</td><td class="n">about 4.5 hours</td></tr>
+      <tr><td>40 Mbps</td><td class="n">about 20 min</td><td class="n">about 13 min</td><td class="n">about 2.3 hours</td></tr>
+      <tr><td>100 Mbps</td><td class="n">about 8 min</td><td class="n">about 5 min</td><td class="n">about 53 min</td></tr>
+      <tr><td>1 Gbps</td><td class="n">under 1 min</td><td class="n">under 1 min</td><td class="n">about 5 min</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Stream or download first?</h3>
+  <div class="grid">
+    <div class="card"><h3>Same bytes if direct</h3><p style="margin:0">Streaming a file as it is, and downloading it, move the same data. Streaming is not cheaper by itself.</p></div>
+    <div class="card"><h3>Streaming costs sustained speed</h3><p style="margin:0">A 4 GB two-hour movie averages about 4.5 Mbps. Streaming needs that all the way through, on top of any other use. Downloading ahead only needs the average to finish before you start.</p></div>
+    <div class="card"><h3>Transcoding is the saving</h3><p style="margin:0">Streaming a phone-sized version (1080p at 3 to 4 Mbps, or 720p at 1.5 to 2.5) cuts it to roughly 1.5 to 2 GB, about half. Costs server CPU. Only helps if the viewer does not need the full file.</p></div>
+  </div>
+  <p><b>"Download 20 minutes before watching":</b> works if the sender can do about 25 Mbps to the viewer for a 4 GB movie. With several members and a 40 Mbps home upload, no. So combine three things: queue and weekly limits (prevents "10 movies at once"), a "Watch tonight" priority, and peers also seeding so one machine is not the only source. For on-demand watching with no wait, stream a lower-quality version, and download the full quality file in the background.</p>
+</section>
+
+<!-- ========== PHASES ========== -->
+<section id="phases">
+  <h2>10. Suggested build order</h2>
+  <p class="lede">Each phase leaves the app working and useful. The later ones depend on the earlier ones.</p>
+
+  <div class="card phase"><span class="no">Phase 0</span><div><b>Read and clean up.</b> Audit mouse-only screens, confirm emulator download sources, and read the library and settings model. Output: a real list, not guesses.</div></div>
+  <div class="card phase"><span class="no">Phase 1</span><div><b>Categories.</b> Data model, LB/RB, LT/RT, dropdown, per-category memory. Adds an emulator by config only.</div></div>
+  <div class="card phase"><span class="no">Phase 2</span><div><b>Movies and the player.</b> Library, custom controller UI, resume and start-over, ffmpeg fallback, then series (after your answers).</div></div>
+  <div class="card phase"><span class="no">Phase 3</span><div><b>Importer, installer, updates, troubleshooting.</b> Folder scan with review screen, one-click Windows and Linux setup, auto-update, "Fix it" screen. Makes the app usable by other people.</div></div>
+  <div class="card phase"><span class="no">Phase 4</span><div><b>Console mode.</b> Dedicated login session, controller-only folder browser and keyboard, crash recovery to menu, phone as keyboard.</div></div>
+  <div class="card phase"><span class="no">Phase 5</span><div><b>Private network.</b> Hub, invites, nodes, queue, quotas, admin app, headless node, then shared saves and the keys vault.</div></div>
+  <div class="card phase"><span class="no">Phase 6</span><div><b>Phone, TV, remote play.</b> Start with Sunshine and Moonlight and the HLS movie stream; build custom clients later if needed.</div></div>
+  <div class="card phase"><span class="no">Phase 7</span><div><b>Archive tier and own OS image</b> (optional).</div></div>
+
+  <p>Phases 1 to 4 are one coherent product by themselves: a console you can hand to someone. Phase 5 is the biggest and riskiest, so it comes after the app proves itself. Per your working setup, each phase would be written up as a spec under <code>plans/</code> with a handoff checklist before any code, and security, protocol, and quota design would get a deeper design pass first.</p>
+</section>
+
+<!-- ========== QUESTIONS ========== -->
+<section id="questions">
+  <h2>11. Decisions I need from you</h2>
+  <p class="lede">Recommended answer first. Answer what you can and I will plan around the rest.</p>
+  <ol>
+    <li><b>Legal approach for the network.</b> Recommended: build it as generic private file sharing with no built-in game or movie index, and keep keys and firmware to your own devices. Or: do you want a different approach?</li>
+    <li><b>Player engine.</b> Recommended: HTML5 plus ffmpeg fallback (option B). Are any of your files unusual (4K HDR, DTS, anime with styled subtitles)? That could push toward mpv.</li>
+    <li><b>Console mode.</b> Recommended: a Console session at login, keeping the desktop. Do you want Windows on the same machine too, or Linux only?</li>
+    <li><b>Who is the audience?</b> Just you and a handful of friends, or many strangers? That decides how much to invest in the installer, signing, and support.</li>
+    <li><b>Where does the hub run?</b> Recommended: a small always-on machine at home or a $5 VPS. Do you have an always-on machine already, and what is your home upload speed and data cap?</li>
+    <li><b>Quota unit.</b> Recommended: gigabytes per week plus a limit on concurrent downloads. Fine?</li>
+    <li><b>Metadata.</b> OK to use TMDB for movie and show art with a free key? Anything similar for games, or keep your own cover images?</li>
+    <li><b>Mobile first target.</b> Android, iPhone, or both? Recommended to start with Moonlight and a mobile web page, with no native app yet.</li>
+    <li><b>Profiles.</b> One shared watch history, or one per person?</li>
+    <li><b>Which emulators next</b> after Dolphin and Ryujinx? This affects the category defaults and the importer rules.</li>
+  </ol>
+</section>
+</main>
+</div>
+
+<button class="themebtn" id="themebtn" type="button">Toggle theme</button>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function num(id){var v=parseFloat($(id).value);return isFinite(v)&&v>=0?v:0}
+  function fmtT(min){ if(min<1) return 'under 1 min'; if(min<90) return Math.round(min)+' min'; return (min/60).toFixed(1)+' hours'}
+  function fmtMoney(x){return x<1?'$0':'$'+Math.round(x).toLocaleString()}
+  function calc(){
+    var m=Math.max(1,num('c-members')),g=num('c-games'),gs=num('c-gsize'),mv=num('c-movies'),ms=num('c-msize'),up=Math.max(1,num('c-up')),peer=Math.min(90,num('c-peer'));
+    var week=g*gs+mv*ms, month=week*m*4.33, served=month*(1-peer/100);
+    var avgMbps=served*8000/2592000, cap=up*324;
+    var eff=up*0.85, tg=gs*8000/eff/60, tm=ms*8000/eff/60;
+    $('o-week').textContent=week.toFixed(1);
+    $('o-month').textContent=Math.round(month).toLocaleString();
+    $('o-served').textContent=Math.round(served).toLocaleString();
+    $('o-avg').textContent=avgMbps.toFixed(1);
+    $('o-tg').textContent=fmtT(tg); $('o-tm').textContent=fmtT(tm);
+    $('o-cap').textContent=Math.round(served/cap*100)+'%';
+    $('k-home').textContent=served>1200?'$0 (may exceed ISP cap)':'$0';
+    var stored=Math.max(500,month/4);
+    $('k-r2').textContent=fmtMoney(stored/1000*12)+' (about '+Math.round(stored)+' GB stored)';
+    $('k-aws').textContent=fmtMoney(served*0.09);
+  }
+  ['c-members','c-games','c-gsize','c-movies','c-msize','c-up','c-peer'].forEach(function(id){$(id).addEventListener('input',calc)});
+  calc();
+  var b=$('themebtn');
+  b.addEventListener('click',function(){
+    var r=document.documentElement,cur=r.getAttribute('data-theme');
+    if(!cur){cur=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+    r.setAttribute('data-theme',cur==='dark'?'light':'dark');
+  });
+})();
+</script>

@@ -1050,7 +1050,7 @@
 <body>
 
     <div class="top-bar">
-        <div class="system-title"><span id="page-title">Games</span><small id="page-sub"></small></div>
+        <div class="system-title"><span id="category-pill"><span id="page-title">Games</span><select id="category-select" tabindex="-1" aria-label="Category"></select></span><small id="category-hint">LT / RT</small><small id="page-sub"></small></div>
         <div class="controller-status" id="controller-status">No controller detected</div>
     </div>
 
@@ -1491,6 +1491,7 @@
 
     <script src="/assets/audio.js"></script>
     <script src="/assets/padart.js"></script>
+    <script src="/assets/nav.js"></script>
     <script>
         // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 4 x 3)
         let COLUMNS = 4;
@@ -1502,12 +1503,18 @@
         const bottomColumn = i => [0, 1, cols() - 1][i];   // which grid column each bottom button sits under
 
         let allGames = [];
+        let categories = [];                  // from /api/games: [{id, name, type, ...}]
+        let categoryId = 'everything';        // the category the grid shows (the Controllers page is page -1 of every category)
+        const navStorage = (() => { try { return window.localStorage; } catch { return null; } })();
+        let navMemory = Nav.readMemory(navStorage);   // last category, and page + selected game per category
+        let navReady = false;                 // the remembered category is applied after the first load; nothing is written before that
+        let navTimer = null;
         let padList = [];
         let padSlots = [];                    // what each of the four players has: [{index, mode, controller}]
         let padProfiles = [];                 // the mappings: [{id, name, target, family}]
         let padJson = '';
         let page = 0;                         // CONTROLLERS_PAGE, or a games page
-        let zone = 'grid';                    // 'grid' | 'arrow-left' | 'arrow-right' | 'bottom'
+        let zone = 'grid';                    // 'grid' | 'arrow-left' | 'arrow-right' | 'bottom' | 'category'
         let selectedIndex = 0;                // within the grid on this page
         let bottomIndex = 0;
         let lastInputTime = 0;
@@ -1539,8 +1546,7 @@
         // ================= PAGES =================
         // Games you have fill the first pages; the ones only on the other computer start on a page of their own
         function gamePages() {
-            const chunk = list => Array.from({ length: Math.ceil(list.length / CHANNELS_PER_PAGE) }, (_, i) => list.slice(i * CHANNELS_PER_PAGE, (i + 1) * CHANNELS_PER_PAGE));
-            return [...chunk(allGames.filter(g => !g.remote)), ...chunk(allGames.filter(g => g.remote))];
+            return Nav.pagesFor(Nav.itemsIn(categoryId, categories, allGames), CHANNELS_PER_PAGE);
         }
         function pageCount() { return Math.max(1, gamePages().length); }
         function currentGame() { const p = gamePages()[page]; return p && p[selectedIndex]; }
@@ -1582,8 +1588,12 @@
                 const res = await fetch('/api/games');
                 const data = await res.json();
                 allGames = data.games;
+                categories = data.categories || [];
                 romsDir = data.romsDir;
                 serverName = data.server ? data.server.name : '';
+                if (!navReady) applyRemembered();
+                const visible = Nav.visibleCategories(categories, allGames);
+                if (categories.length && !visible.some(c => c.id === categoryId)) { categoryId = 'everything'; page = Math.min(page, 0); selectedIndex = 0; }
                 if (!restoreSelectedGamePath(selectedPath) && page >= pageCount()) {
                     page = 0;
                 }
@@ -1605,6 +1615,84 @@
             selectedIndex = 0;
             renderPage(); // keeps focus on the arrow if it is still there, otherwise moves it to the grid
         }
+
+        // ---- Categories: LT / RT, the pill at the top, [ and ] ----
+        // Writes where we are (category, page, selected game) so the menu opens there next time. Not in the pause window.
+        function rememberNav() {
+            if (!navReady || isPauseWindow) return;
+            navMemory.category = categoryId;
+            if (!onControllers()) {
+                const g = zone === 'grid' ? currentGame() : null;
+                const prev = navMemory.pages[categoryId];
+                navMemory.pages[categoryId] = { page, path: g ? g.path : (prev && prev.page === page ? prev.path : null) };
+            }
+            clearTimeout(navTimer);
+            navTimer = setTimeout(() => Nav.writeMemory(navStorage, navMemory), 500);
+        }
+
+        // First load: open on the last category (if it still has anything) at its remembered page and game
+        function applyRemembered() {
+            navReady = true;
+            if (isPauseWindow) return;
+            const visible = Nav.visibleCategories(categories, allGames);
+            if (visible.some(c => c.id === navMemory.category)) categoryId = navMemory.category;
+            const mem = navMemory.pages[categoryId];
+            if (mem) {
+                page = Math.max(0, Math.min(mem.page | 0, pageCount() - 1));
+                selectedIndex = 0;
+                if (mem.path) restoreSelectedGamePath(mem.path);
+            }
+        }
+
+        function switchCategory(id) {
+            if (!categories.some(c => c.id === id) || (id === categoryId && !onControllers())) return;
+            rememberNav();
+            categoryId = id;
+            page = 0;
+            selectedIndex = 0;
+            zone = 'grid';
+            const mem = navMemory.pages[id];
+            if (mem) {
+                page = Math.max(0, Math.min(mem.page | 0, pageCount() - 1));
+                if (mem.path) restoreSelectedGamePath(mem.path);
+            }
+            Sfx.play('page');
+            rememberNav();
+            renderPage();
+        }
+
+        function categoryStep(delta) {
+            const visible = Nav.visibleCategories(categories, allGames);
+            if (visible.length < 2 && !onControllers()) return;
+            switchCategory(Nav.stepCategory(visible, categoryId, delta));
+        }
+
+        function syncCategoryHeader() {
+            const select = document.getElementById('category-select');
+            const visible = Nav.visibleCategories(categories, allGames);
+            const key = visible.map(c => `${c.id}:${c.name}`).join('|');
+            if (select.dataset.key !== key) {
+                select.dataset.key = key;
+                select.innerHTML = visible.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+            }
+            select.value = categoryId;
+            select.disabled = onControllers() || visible.length < 2;
+            const cat = categories.find(c => c.id === categoryId);
+            document.getElementById('category-hint').hidden = onControllers() || visible.length < 2;
+            return onControllers() ? 'Controllers' : (cat ? cat.name : 'Games');
+        }
+        document.getElementById('category-select').addEventListener('change', e => switchCategory(e.target.value));
+        {
+            const pill = document.getElementById('category-pill');
+            if (!isPauseWindowEarly()) pill.classList.add('category-pill');
+            pill.addEventListener('mousedown', e => {
+                const sel = document.getElementById('category-select');
+                if (!pill.classList.contains('category-pill') || sel.disabled || gameRunning || settingsOpen) return;
+                e.preventDefault();
+                if (dd.open && dd.sel === sel) ddClose(); else ddOpen(sel);
+            });
+        }
+        function isPauseWindowEarly() { return new URLSearchParams(location.search).get('pause') === '1'; }
 
         // Centres the capital letters in each pill, whatever font is used. The letters' real ink height is measured,
         // the pill is sized to leave equal whole-pixel margins above and below, and the text is shifted so its
@@ -1714,7 +1802,7 @@
 
             if (onControllers()) renderControllers(grid); else renderGames(grid);
 
-            document.getElementById('page-title').textContent = onControllers() ? 'Controllers' : 'Games';
+            document.getElementById('page-title').textContent = isPauseWindow ? 'Games' : syncCategoryHeader();
             document.getElementById('page-sub').textContent = onControllers() ? '' : (pageCount() > 1 ? `page ${page + 1} of ${pageCount()}` : '');
             document.getElementById('prev-page').classList.toggle('hidden', !hasLeft());
             document.getElementById('next-page').classList.toggle('hidden', !hasRight());
@@ -1882,9 +1970,16 @@
             Sfx.play(nextStatus === 'star' ? 'select' : nextStatus === 'backlog' ? 'toggle' : 'back');
             sortGamesList(allGames);
             if (!onControllers()) {
-                page = Math.max(0, gamePages().findIndex(p => p.includes(game)));
-                selectedIndex = Math.max(0, gamePages()[page].indexOf(game));
+                const pages = gamePages();
+                const at = pages.findIndex(p => p.includes(game));
+                if (at >= 0) { page = at; selectedIndex = pages[at].indexOf(game); }   // still here: stay on it
+                else {                                                               // left this category (unstarred in Favorites): stay put
+                    page = Math.min(page, Math.max(0, pages.length - 1));
+                    selectedIndex = Math.min(selectedIndex, Math.max(0, (pages[page] || []).length - 1));
+                }
                 zone = 'grid';
+                if (categories.length && !Nav.visibleCategories(categories, allGames).some(c => c.id === categoryId)) switchCategory('everything');   // the category is now empty
+                if (categoryId === 'everything' && at < 0) restoreSelectedGamePath(game.path);
             }
             renderPage();
             const toastText = nextStatus === 'star'
@@ -1897,7 +1992,7 @@
                 await fetch('/api/favorites', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ path: game.path, status: nextStatus })
+                    body: JSON.stringify({ path: game.path, itemId: game.itemId, status: nextStatus })
                 });
             }
             catch {
@@ -2427,6 +2522,7 @@
         function ensureValidFocus() {
             if (zone === 'arrow-left' && !hasLeft()) zone = 'grid';
             if (zone === 'arrow-right' && !hasRight()) zone = 'grid';
+            if (zone === 'category' && (onControllers() || isPauseWindow || document.getElementById('category-select').disabled)) zone = 'grid';
             if (zone === 'grid' && itemCount() === 0) zone = hasRight() ? 'arrow-right' : 'bottom';
             const n = itemCount();
             if (selectedIndex >= n) selectedIndex = Math.max(0, n - 1);
@@ -2435,10 +2531,12 @@
         function renderFocus() {
             const tiles = document.querySelectorAll('#channel-grid .wii-channel:not(.channel-empty)');
             tiles.forEach((el, idx) => el.classList.toggle('selected', zone === 'grid' && idx === selectedIndex));
-            document.querySelectorAll('.page-arrow, .round-button').forEach(el => el.classList.remove('pad-focus'));
+            document.querySelectorAll('.page-arrow, .round-button, #category-pill').forEach(el => el.classList.remove('pad-focus'));
+            if (zone === 'category') document.getElementById('category-pill').classList.add('pad-focus');
             if (zone === 'arrow-left') document.getElementById('prev-page').classList.add('pad-focus');
             if (zone === 'arrow-right') document.getElementById('next-page').classList.add('pad-focus');
             if (zone === 'bottom') document.getElementById(BOTTOM_BUTTONS[bottomIndex]).classList.add('pad-focus');
+            rememberNav();
             padHints();
         }
 
@@ -2468,7 +2566,10 @@
                     else { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; }
                 } else if (dir === 'up') {
                     if (selectedIndex - COLS >= 0) selectedIndex -= COLS;
+                    else if (!onControllers() && !isPauseWindow && !document.getElementById('category-select').disabled) zone = 'category';   // the pill at the top
                 }
+            } else if (zone === 'category') {
+                if (dir === 'down') zone = 'grid';
             } else if (zone === 'arrow-left' || zone === 'arrow-right') {
                 if (dir === 'down') { bottomIndex = zone === 'arrow-left' ? 0 : BOTTOM_BUTTONS.length - 1; zone = 'bottom'; }
                 else if ((dir === 'right' && zone === 'arrow-left') || (dir === 'left' && zone === 'arrow-right')) {
@@ -2496,6 +2597,7 @@
             if (zone === 'arrow-left') return goPage(page - 1);
             if (zone === 'arrow-right') return goPage(page + 1);
             if (zone === 'bottom') return document.getElementById(BOTTOM_BUTTONS[bottomIndex]).click();
+            if (zone === 'category') return void ddOpen(document.getElementById('category-select'));
             if (onControllers()) return padAction('a');
             const game = currentGame();
             if (game) openSaveSheet(game);
@@ -5212,7 +5314,7 @@
             const remotes = [...wiiRemotes.values()];
             const remote = remotes.reduce((best, r) => (!best || r.changedAt > best.changedAt ? r : best), null);
             const st = { count: pads.length + remotes.length, up: false, down: false, left: false, right: false,
-                         a: false, b: false, x: false, y: false, lb: false, rb: false, start: false, back: false, ids: [], pressed: [] };
+                         a: false, b: false, x: false, y: false, lb: false, rb: false, ltv: 0, rtv: 0, start: false, back: false, ids: [], pressed: [] };
             if (!pads.length) return remote ? wiiRemoteState(remote, st.count) : st;
 
             const tracked = pads.map(gp => ({ gp, s: trackPad(gp, now) }));
@@ -5244,6 +5346,10 @@
             st.lb = side === 'L' ? btn(4) || btn(5) : side === 'R' ? false : btn(4);
             st.rb = side === 'R' ? btn(4) || btn(5) : side === 'L' ? false : btn(5);
             st.start = btn(9);
+            // LT / RT change category on the home grid. Analog value for standard pads (the daemon's virtual Xbox pads), pressed or not for Nintendo layouts.
+            const trigger = i => (isNintendoPad(gp) ? (btn(i) ? 1 : 0) : gp.mapping === 'standard' && down(gp, i) ? (gp.buttons[i].value || 1) : 0);
+            st.ltv = trigger(6);
+            st.rtv = trigger(7);
             // Scrolling: the right stick up/down, or ZL / ZR for a controller with only one stick (a single Joy-Con)
             const rs = gp.axes.length > 3 ? ax(3) : 0;
             const trig = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0);
@@ -5307,6 +5413,12 @@
         }
 
         let padPrev = { a: false, b: false };
+        let trigPrev = { lt: false, rt: false };
+        let trigStep = 0, trigNext = 0;       // a category step waiting for the home grid to take it (-1 or 1), and when a held trigger repeats
+        function homeGridActive(st) {
+            return !isPauseWindow && st.count > 0 && !gameRunning && !pw.open && !cf.open && !pm.open && !dd.open && !settingsOpen && !plr.open
+                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open;
+        }
         function pollGamepad() {
             const st = readPads();
             const now = Date.now();
@@ -5324,6 +5436,16 @@
 
             const ready = now > lastInputTime;      // past the pause given to a screen that just opened
             updatePadStatus(st, now);
+            // LT / RT: one pull is one step. Held, it repeats after 500 ms and then every 250 ms. A pull is only kept while the home grid is what
+            // the pad is driving, so one made over an overlay never fires after it closes.
+            const edges = Nav.triggerEdges(trigPrev, { lt: st.ltv || 0, rt: st.rtv || 0 });
+            trigPrev = { lt: edges.lt, rt: edges.rt };
+            if (homeGridActive(st)) {
+                const held = edges.rt ? 1 : edges.lt ? -1 : 0;
+                if (edges.rtPress || edges.ltPress) { trigStep = edges.rtPress ? 1 : -1; trigNext = now + 500; }
+                else if (held && now >= trigNext) { trigStep = held; trigNext = now + 250; }
+                else if (!held) trigNext = 0;
+            } else { trigStep = 0; trigNext = 0; }
             if (st.scroll && st.count > 0 && (!gameRunning || pause.open)) {
                 padScroll(st.scroll);
             }
@@ -5427,8 +5549,10 @@
                     // Buttons first, so a held direction can never hide them
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (twoSwitchPads && (st.rb || st.lb)) { /* the bumpers join or split Joy-Cons here */ }
+                    else if (trigStep) { const d = trigStep; trigStep = 0; categoryStep(d); lastInputTime = now; }
                     else if (st.rb) { pagePress(1); lastInputTime = now; }
                     else if (st.lb) { pagePress(-1); lastInputTime = now; }
+                    else if (st.b && zone === 'category') { zone = 'grid'; Sfx.play('back'); ensureValidFocus(); renderFocus(); lastInputTime = now + 250; }
                     else if (onControllers() && (st.x || st.y || (st.b && zone === 'grid'))) { padAction(st.y ? 'y' : st.b ? 'b' : 'x'); lastInputTime = now + 400; }
                     else if ((st.x || st.y) && zone === 'grid') { toggleFavorite(currentGame()); lastInputTime = now + 400; }
                     else if (st.a) { activate(); lastInputTime = now + 500; }
@@ -5523,6 +5647,8 @@
             const dirs = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
             if (dirs[e.key]) { navigate(dirs[e.key]); e.preventDefault(); }
             else if (e.key === 'Enter') activate();
+            else if (e.key === ']' || (e.shiftKey && e.key === 'PageDown')) { categoryStep(1); e.preventDefault(); }
+            else if (e.key === '[' || (e.shiftKey && e.key === 'PageUp')) { categoryStep(-1); e.preventDefault(); }
             else if (e.key === 'PageDown') pagePress(1);
             else if (e.key === 'PageUp') pagePress(-1);
             else if (['f', 'x', 'y'].includes(e.key.toLowerCase()) && zone === 'grid' && !onControllers()) toggleFavorite(currentGame());
