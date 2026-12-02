@@ -35,6 +35,7 @@ use crate::ws::WsServer;
 const RUMBLE_KEEPALIVE_INTERVAL: Duration = Duration::from_millis(1000);
 const MICROSOFT_XBOX360_VENDOR_ID: u16 = 0x045E;
 const MICROSOFT_XBOX360_PRODUCT_ID: u16 = 0x028E;
+const MICROSOFT_XINPUT_GENERIC_PRODUCT_ID: u16 = 0x02FF;
 
 #[cfg(target_os = "windows")]
 const CM_CR_SUCCESS: u32 = 0x0000_0000;
@@ -773,7 +774,9 @@ fn current_timestamp_us() -> u64 {
 /// `true` for the vendor/product ids our virtual pads use (Microsoft Xbox 360 wired: 045e:028e).
 /// Many *real* wired pads (genuine and clones) use exactly the same ids, so this alone proves nothing.
 fn is_virtual_x360_ids(vendor_id: u16, product_id: u16) -> bool {
-    vendor_id == MICROSOFT_XBOX360_VENDOR_ID && product_id == MICROSOFT_XBOX360_PRODUCT_ID
+    // 02ff is how SDL lists a pad it only knows as a generic XInput controller (Ryujinx's SDL reports our pads so)
+    vendor_id == MICROSOFT_XBOX360_VENDOR_ID
+        && (product_id == MICROSOFT_XBOX360_PRODUCT_ID || product_id == MICROSOFT_XINPUT_GENERIC_PRODUCT_ID)
 }
 
 /// Parses SDL's XInput-driver device path (`"XInput#N"`) into the XInput user index `N`.

@@ -375,11 +375,11 @@ test('Windows ViGEm virtual device names, SDL GUIDs, Dolphin SDL_Hints, and Ryuj
     assert.strictEqual(inputconfigVirtual.virtualDeviceName(0, 'win32'), 'Xbox 360 Controller');
     assert.strictEqual(
         inputconfigVirtual.virtualDeviceGuid(0, 'win32'),
-        '0-69b90003-045e-0000-8e02-000000007200'
+        '0-8d930003-045e-0000-ff02-000000007200'
     );
     assert.strictEqual(
         inputconfigVirtual.virtualDeviceGuid(2, 'win32'),
-        '2-69b90003-045e-0000-8e02-000000007200'
+        '2-8d930003-045e-0000-ff02-000000007200'
     );
 
     const home = createTempHome();
@@ -440,7 +440,7 @@ test('Windows ViGEm virtual device names, SDL GUIDs, Dolphin SDL_Hints, and Ryuj
     assert.strictEqual(handheldWritten.input_config.length, 1);
     assert.strictEqual(handheldWritten.input_config[0].player_index, 'Handheld');
     assert.strictEqual(handheldWritten.input_config[0].controller_type, 'Handheld');
-    assert.strictEqual(handheldWritten.input_config[0].id, '0-69b90003-045e-0000-8e02-000000007200');
+    assert.strictEqual(handheldWritten.input_config[0].id, '0-8d930003-045e-0000-ff02-000000007200');
     assert.strictEqual(handheldWritten.input_config[0].name, 'Xbox 360 Controller (0)');
     assert.strictEqual(handheldWritten.input_config[0].right_joycon.button_a, 'B');
     assert.strictEqual(handheldWritten.input_config[0].motion.motion_backend, 'CemuHook');
@@ -463,7 +463,7 @@ test('Windows ViGEm virtual device names, SDL GUIDs, Dolphin SDL_Hints, and Ryuj
     assert.ok(!dockedWritten.input_config.some((entry) => entry.player_index === 'Handheld'));
     assert.strictEqual(dockedWritten.input_config[0].player_index, 'Player1');
     assert.strictEqual(dockedWritten.input_config[0].controller_type, 'ProController');
-    assert.strictEqual(dockedWritten.input_config[0].id, '0-69b90003-045e-0000-8e02-000000007200');
+    assert.strictEqual(dockedWritten.input_config[0].id, '0-8d930003-045e-0000-ff02-000000007200');
 
     // Legacy 00000003 Xbox virtual GUIDs and stale Handheld controller_type entries are purged in docked mode.
     dockedWritten.input_config = [
@@ -499,7 +499,7 @@ test('Windows Ryujinx keeps the GUID Ryujinx itself wrote for the virtual pads i
     const ryuDir = path.join(appData, 'Ryujinx');
     fs.mkdirSync(ryuDir, { recursive: true });
     const configPath = path.join(ryuDir, 'Config.json');
-    const learned = 'a1b2c3d4-045e-0000-8e02-000000007700';
+    const learned = 'a1b2c3d4-045e-0000-ff02-000000007700';
     fs.writeFileSync(configPath, JSON.stringify({
         docked_mode: true,
         input_config: [{ player_index: 'Player1', id: `0-${learned}`, backend: 'GamepadSDL2', controller_type: 'ProController' }]

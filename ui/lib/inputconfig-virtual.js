@@ -28,8 +28,11 @@ const VIRTUAL_PRODUCT_HEX = '028e';
 const VIRTUAL_VERSION_HEX = '0110';
 
 // Windows ViGEmBus Xbox 360 Controller identity reported by SDL2 (RawInput/XInput).
+// The suffix is what Ryujinx wrote into Config.json for these pads on a real Windows machine: SDL lists them as the generic
+// XInput controller (product 02ff), driver byte 'r' (RawInput). Earlier guesses are kept so their entries are still recognised.
 const WINDOWS_VIRTUAL_DEVICE_NAME = 'Xbox 360 Controller';
-const WINDOWS_VIRTUAL_GUID_SUFFIX = '69b90003-045e-0000-8e02-000000007200';
+const WINDOWS_VIRTUAL_GUID_SUFFIX = '8d930003-045e-0000-ff02-000000007200';
+const WINDOWS_GUESSED_GUID_SUFFIX = '69b90003-045e-0000-8e02-000000007200';
 const WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX = '00000003-045e-0000-8e02-000000007200';
 
 // Dolphin SIDevice values.
@@ -288,7 +291,7 @@ function buildVirtualGuidSuffix() {
 
 const VIRTUAL_GUID_SUFFIX = buildVirtualGuidSuffix();
 const VIRTUAL_GUID_PATTERN = new RegExp(
-    `^[0-${MAX_VIRTUAL_SLOTS - 1}]-(?:${VIRTUAL_GUID_SUFFIX}|${WINDOWS_VIRTUAL_GUID_SUFFIX}|${WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX})$`
+    `^[0-${MAX_VIRTUAL_SLOTS - 1}]-(?:${VIRTUAL_GUID_SUFFIX}|${WINDOWS_VIRTUAL_GUID_SUFFIX}|${WINDOWS_GUESSED_GUID_SUFFIX}|${WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX})$`
 );
 
 /**
@@ -317,7 +320,8 @@ function virtualDeviceGuid(slotIndex, platform = 'linux') {
     return `${validatedIndex}-${suffix}`;
 }
 
-const XBOX360_ID_PATTERN = /^[0-3]-([0-9a-f]{8}-045e-0000-8e02-[0-9a-f]{12})$/i;
+// Microsoft pads as SDL lists them: product 028e (Xbox 360 wired) or 02ff (generic XInput controller)
+const XBOX360_ID_PATTERN = /^[0-3]-([0-9a-f]{8}-045e-0000-(?:8e02|ff02)-[0-9a-f]{12})$/i;
 
 /**
  * Finds the Ryujinx GUID suffix a Windows machine really reports for its virtual Xbox 360 pads.
@@ -330,7 +334,7 @@ const XBOX360_ID_PATTERN = /^[0-3]-([0-9a-f]{8}-045e-0000-8e02-[0-9a-f]{12})$/i;
  * @returns {string|null} Learned suffix (without the slot prefix), or null when there is nothing to learn from
  */
 function learnWindowsGuidSuffix(previousEntries) {
-    const known = new Set([WINDOWS_VIRTUAL_GUID_SUFFIX, WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX, VIRTUAL_GUID_SUFFIX].map(text => text.toLowerCase()));
+    const known = new Set([WINDOWS_VIRTUAL_GUID_SUFFIX, WINDOWS_GUESSED_GUID_SUFFIX, WINDOWS_LEGACY_VIRTUAL_GUID_SUFFIX, VIRTUAL_GUID_SUFFIX].map(text => text.toLowerCase()));
     /** @type {Map<string, number>} */
     const counts = new Map();
     for (const entry of previousEntries) {
