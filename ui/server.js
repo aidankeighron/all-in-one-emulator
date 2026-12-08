@@ -1327,6 +1327,16 @@ async function handlePlayers(route, req, res) {
             // or forgotten (has to be paired again); either way its player is free for the next controller. A real Wii Remote
             // a player was only kept for is let go the same way.
             const body = await readJson(req);
+            // Daemon-tracked controller with a slot: B unassigns it instead of touching the hardware (Windows has no USB/BT
+            // control to touch anyway). It stays connected and listed, just with no player, until A puts it on a slot again.
+            if (body.how === 'unassign' && daemonBridge.daemonConnected) {
+                const list = detectPads();
+                const c = list.find(x => playersLib.padKey(x) === body.key || x.id === body.key);
+                if (!c) return sendJson(res, 404, { error: 'gone', message: 'That controller is not connected any more' }), true;
+                if (c.daemonId) await daemonBridge.unassign(c.daemonId);
+                await syncNow();
+                return sendJson(res, 200, controllersView()), true;
+            }
             const how = body.how === 'forget' ? 'forget' : 'disconnect';
             const list = detectPads();
             const settings = { players: config.getPlayers(), wiiRemotes: config.getWiiRemotes() };

@@ -36,6 +36,13 @@ const RUMBLE_KEEPALIVE_INTERVAL: Duration = Duration::from_millis(1000);
 const MICROSOFT_XBOX360_VENDOR_ID: u16 = 0x045E;
 const MICROSOFT_XBOX360_PRODUCT_ID: u16 = 0x028E;
 
+// Gamepad layouts for devices SDL only knows as plain joysticks (Windows GUIDs).
+// Logitech G29: steering is the left stick, throttle/brake pedals are RT/LT. The pedals rest at the
+// axis maximum, hence the inverted ("~") bindings.
+const EXTRA_CONTROLLER_MAPPINGS: &[&str] = &[
+    "030000006d0400004fc2000000000000,Logitech G29 Racing Wheel,a:b0,b:b2,x:b1,y:b3,back:b8,start:b9,guide:b24,leftshoulder:b5,rightshoulder:b4,leftstick:b11,rightstick:b10,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,leftx:a0,righttrigger:a1~,lefttrigger:a2~,platform:Windows,",
+];
+
 #[cfg(target_os = "windows")]
 const CM_CR_SUCCESS: u32 = 0x0000_0000;
 #[cfg(target_os = "windows")]
@@ -129,6 +136,13 @@ impl SdlControllerHost {
         let sdl_context = sdl2::init()?;
         let game_controller_subsystem = sdl_context.game_controller()?;
         game_controller_subsystem.set_event_state(true);
+
+        // Must be added before enumeration, or these devices are skipped as non-game-controllers
+        for mapping in EXTRA_CONTROLLER_MAPPINGS {
+            if let Err(error) = game_controller_subsystem.add_mapping(mapping) {
+                warn!("Failed to add controller mapping '{}': {}", mapping, error);
+            }
+        }
 
         unsafe {
             sdl2::sys::SDL_InitSubSystem(sdl2::sys::SDL_INIT_SENSOR);

@@ -8,6 +8,11 @@ const DEFAULT_PROJECT_ROOT = path.resolve(__dirname, '..');
 const DAEMON_BINARY_BASENAME = 'virtualpad-daemon';
 const MAXIMUM_COMMAND_OUTPUT_BYTES = 10 * 1024 * 1024;
 const COMMAND_TIMEOUT_MILLISECONDS = 300000;
+// sdl2-sys' build script picks a cmake generator by probing the newest installed Visual Studio.
+// Versions newer than what the system's cmake release recognizes (e.g. a VS 2026 preview install
+// next to cmake <3.32) get guessed as an invalid generator name ("Visual Studio 18 2026"), so pin
+// a generator every supported cmake release understands unless the caller already set one.
+const FALLBACK_CMAKE_GENERATOR = 'Visual Studio 17 2022';
 
 /**
  * @typedef {'linux' | 'win32'} SupportedPlatform
@@ -25,6 +30,7 @@ const COMMAND_TIMEOUT_MILLISECONDS = 300000;
  * @property {string} [workingDirectory] - Directory in which to execute the command.
  * @property {number} [timeoutMilliseconds] - Maximum allowed execution time in milliseconds.
  * @property {number} [maximumBufferBytes] - Maximum stdout and stderr buffer size in bytes.
+ * @property {Record<string, string>} [environment] - Extra environment variables merged over process.env.
  */
 
 /**
@@ -223,6 +229,10 @@ function executeFileDefault(command, commandArguments, options = {}) {
         executionOptions.cwd = validateNonEmptyString(options.workingDirectory, 'workingDirectory');
     }
 
+    if (options.environment !== undefined) {
+        executionOptions.env = { ...process.env, ...options.environment };
+    }
+
     return new Promise((resolve, reject) => {
         childProcess.execFile(validatedCommand, validatedArguments, executionOptions, (error, stdout, stderr) => {
             const stdoutText = typeof stdout === 'string' ? stdout : String(stdout || '');
@@ -350,9 +360,14 @@ async function build(options) {
             console.log(`Building virtualpad-daemon for ${platformDetails.label} using ${cargoVersion}...`);
         }
 
-        await executeFile('cargo', ['build', '--release'], {
-            workingDirectory: daemonDirectory
-        });
+        /** @type {CommandExecutionOptions} */
+        const cargoBuildOptions = { workingDirectory: daemonDirectory };
+
+        if (platformDetails.platform === 'win32' && !process.env.CMAKE_GENERATOR) {
+            cargoBuildOptions.environment = { CMAKE_GENERATOR: FALLBACK_CMAKE_GENERATOR };
+        }
+
+        await executeFile('cargo', ['build', '--release'], cargoBuildOptions);
 
         const sourcePath = path.join(daemonDirectory, 'target', 'release', platformDetails.binaryName);
         let sourceStatistics;

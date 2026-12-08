@@ -360,6 +360,12 @@
         /* Controller cards (the page left of the games) */
         .pad-card { align-items: center; justify-content: flex-start; gap: 8px; padding: 16px 12px; }
         .pad-card.waiting { opacity: 0.75; }
+        /* Connected but not on a player slot: shown smaller and dimmer, off to the side of the slotted controllers,
+           since the grid already sorts them after player 1-4 (see controllersView() in server.js). */
+        .pad-card.pad-unassigned { opacity: 0.6; border-style: dashed; transform: scale(0.88); }
+        .pad-card.pad-unassigned.selected, .pad-card.pad-unassigned:hover { opacity: 1; }
+        .pad-card.pad-unassigned .pad-art { transform: scale(0.8); }
+        .pill.dim { background: linear-gradient(to bottom, #c3cad0, #a3abb3); }
         .pad-leds { display: flex; gap: 6px; position: relative; z-index: 3; }
         .pad-leds i { width: 12px; height: 12px; border-radius: 50%; background: var(--bg-d3dae0); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15); }
         .pad-leds i.on { background: radial-gradient(circle at 35% 30%, #bfeaff, var(--wii-blue)); box-shadow: 0 0 8px var(--wii-blue-glow); }
@@ -1850,10 +1856,12 @@
                 }
                 else if (game) {
                     const badgeClass = `badge-${game.console}`;
-                    channel.className = `wii-channel ${game.installed ? '' : 'channel-uninstalled'} ${game.art ? 'has-art' : ''}`;
+                    const invalid = game.validation && game.validation.status === 'error';
+                    channel.className = `wii-channel ${game.installed ? '' : 'channel-uninstalled'} ${game.art ? 'has-art' : ''} ${invalid ? 'channel-invalid' : ''}`;
                     channel.dataset.path = game.path;
                     channel.innerHTML = `
                         ${starHtml(game)}
+                        ${validationBadgeHtml(game)}
                         ${game.art ? `<img class="channel-art" src="${game.art}" alt="" draggable="false">` : ''}
                         <span class="channel-badge ${badgeClass}">${escapeHtml(game.console)}</span>
                         <div class="channel-title">${escapeHtml(game.title)}</div>
@@ -2013,22 +2021,23 @@
                 const c = padList[i];
                 const card = document.createElement('div');
                 if (c) {
+                    const unassigned = !c.player && !c.adapter;
                     const leds = [1, 2, 3, 4].map(n => `<i class="${n === c.player ? 'on' : ''}"></i>`).join('');
                     const roles = (c.roles || []).slice(0, 1).map(r => `<span class="role first" title="${escapeHtml((c.roles || []).join('\n'))}">${escapeHtml(r)}</span>`).join('');
-                    card.className = 'wii-channel pad-card';
+                    card.className = `wii-channel pad-card${unassigned ? ' pad-unassigned' : ''}`;
                     card.innerHTML = `
                         <div class="pad-leds">${leds}</div>
                         <div class="pad-art">${padSvg(c)}</div>
                         <div class="pad-name">${escapeHtml(c.adapter ? 'GameCube Adapter' : c.name)}</div>
                         <div class="pad-meta">
                             <span class="pill ${c.connection === 'Bluetooth' ? 'bt' : ''}">${escapeHtml(c.connection)}</span>
-                            ${c.player ? `<span class="pill">Slot ${c.player}</span>` : ''}
+                            ${c.player ? `<span class="pill">Slot ${c.player}</span>` : unassigned ? '<span class="pill dim">Not assigned</span>' : ''}
                             ${c.combined ? '<span class="pill pair">Combined</span>' : (c.joyconMode && c.joyconMode.startsWith('split_') ? '<span class="pill">Split Joy-Con</span>' : '')}
                             ${c.hasGyro ? '<span class="pill">Gyro</span>' : ''}
                             ${c.battery ? `<span class="pill batt ${c.battery.low ? 'low' : ''}">${escapeHtml(batteryText(c.battery))}</span>` : ''}
                             ${wiiBlocked(c) ? '<span class="pill fail">Not in games yet: X</span>' : ''}
                         </div>
-                        <div class="pad-roles">${roles || 'Not used by an emulator'}</div>`;
+                        <div class="pad-roles">${unassigned ? 'Not assigned to a slot · A to assign' : (roles || 'Not used by an emulator')}</div>`;
                     card.addEventListener('mouseenter', select(i));
                     card.addEventListener('click', () => { select(i)(); padAction('a'); });
                 } else {
@@ -2074,7 +2083,7 @@
                         chips.push(['Join', 'Combine Joy-Cons', 'combine']);
                     }
                 }
-                chips.push(['B', c.virtual ? 'Unassign' : 'Remove', 'b']);
+                chips.push(['B', c.virtual || (c.slot !== null && padDaemonConnected) ? 'Unassign' : 'Remove', 'b']);
                 if (nintendoUnits().length >= 2) {
                     chips.push(['L + R', 'Hold bumpers on 2 Joy-Cons: Join / Split', null]);
                 }
@@ -2171,6 +2180,11 @@
             if (c.virtual) {
                 return askChoice(`Stop keeping Player ${c.player} for a Wii Remote?`, 'The player takes the next controller that connects instead. A Wii Remote that connects later still joins as a free player.',
                     [{ label: 'Let it go', run: () => call({ key: 'real', player: c.player }, `Player ${c.player} is free`) }]);
+            }
+            // A controller the daemon has on a slot: Remove unassigns it (the controller stays connected and listed,
+            // off to the side, until A puts it on a slot again) instead of trying to touch the hardware.
+            if (c.slot !== null && padDaemonConnected) {
+                return call({ key: c.key, how: 'unassign' }, `${c.name} is unassigned`);
             }
             const addresses = c.addresses && c.addresses.length ? c.addresses : c.address ? [c.address] : [];
             // (a Switch controller with no address is two joined Joy-Cons: the server finds them — except on Windows,

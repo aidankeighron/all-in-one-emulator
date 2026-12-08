@@ -178,6 +178,7 @@ class ValidationCache {
 
         const switchKeysSignature = computeKeysSignature(options.ryujinxDataRoot);
 
+        let freshlyChecked = 0;
         for (const game of games) {
             const absolutePath = path.join(romsDir, game.path);
             const keysSignature = game.emulator === 'ryujinx' ? switchKeysSignature : 'n/a';
@@ -192,6 +193,7 @@ class ValidationCache {
                     consoleName: game.console
                 });
                 results.set(game.path, missingResult);
+                freshlyChecked += 1;
                 continue;
             }
 
@@ -219,6 +221,7 @@ class ValidationCache {
                 result
             });
             results.set(game.path, result);
+            freshlyChecked += 1;
             dirty = true;
         }
 
@@ -230,6 +233,9 @@ class ValidationCache {
                 /* cache persistence failure should not break game listing */
             }
         }
+
+        const failed = [...results.values()].filter((result) => result.status === 'error').length;
+        console.log(`[VALIDATE] checked ${games.length} game(s): ${freshlyChecked} analyzed now, ${games.length - freshlyChecked} cached, ${failed} failed`);
 
         return results;
     }

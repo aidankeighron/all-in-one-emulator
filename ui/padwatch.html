@@ -10,7 +10,10 @@
     // screen, and tells the menu when Back + Start (− and + on a Nintendo controller) goes down and comes back up.
     // When virtualpad-daemon is connected it monitors Back+Start natively (including across Dual Joy-Con halves) without
     // polling Bluetooth HID in Chromium, so this fallback stays idle whenever daemonConnected is true.
-    // In the standard layout button 8 is Back / View / −, and 9 is Start / Menu / +
+    // In the standard layout button 8 is Back / View / −, and 9 is Start / Menu / +. Some wired Xbox-class pads
+    // (clones, and some genuine ones) report mapping: "" instead of "standard" to Chromium on Windows even though
+    // every button still lines up at the same indices (the emulator reads them fine via XInput directly) — requiring
+    // mapping === 'standard' here silently dropped Back+Start for exactly those pads, so only button count is checked.
     const BACK = 8, START = 9;
     let held = false;
     let daemonHandlesCombo = false;
@@ -39,7 +42,7 @@
             return;
         }
         const pads = navigator.getGamepads ? [...navigator.getGamepads()] : [];
-        const now = pads.some(gp => gp && gp.mapping === 'standard' && pressed(gp, BACK) && pressed(gp, START));
+        const now = pads.some(gp => gp && gp.buttons.length > START && pressed(gp, BACK) && pressed(gp, START));
         if (now === held) return;
         held = now;
         fetch('/api/game/pause-combo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ held }) })
