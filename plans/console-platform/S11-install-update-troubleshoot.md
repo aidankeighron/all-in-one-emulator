@@ -3,6 +3,11 @@
 Status: not started. **Grows every round** (slices below). Builder: [sonnet]; updater signing and rollback [opus] review.
 Depends on: S0 for the first slice; each later slice depends on the systems of its round.
 
+**Changed 2026-12-09 (DECISIONS.md):** the content guard is **cancelled** (do not build the section below or its
+acceptance checks; kept only as history). Packaged auto-update and one-click setup **moved to
+[S13](S13-release-install-update.md)** (Round 1b), and so did the Round 1 emulator source check. S11 keeps ffmpeg,
+Fix-it, Copy report, and the per-round install items (netd, Sunshine), which add their step to S13's first-run setup.
+
 ## Purpose
 
 One-click setup on Windows and Linux, updates without cloning the repo, a "Fix it" screen that finds and repairs common
@@ -23,7 +28,7 @@ problems, and a **content guard** that makes it impossible to commit or ship key
 - No tracked file in the repo has a game, key, archive or video extension (checked with `git ls-files`). Tests write
   fake `prod.keys` files with content like `header_key = 00` into temp folders at run time.
 
-## Content guard (Round 1 slice; the most important part of S11)
+## Content guard (CANCELLED 2026-12-09, history only)
 
 `scripts/content-guard.js` (new), a pure Node script with an exported `scan({ files, readFile })` for tests:
 
@@ -58,11 +63,11 @@ problems, and a **content guard** that makes it impossible to commit or ship key
 
 | Round | Slice |
 |---|---|
-| 1 | Content guard (above). Emulator source check: confirm Ryujinx sources in `emulators.json` still answer; find an official Dolphin Windows source the menu can install from (R-DOLPHINSRC) and add a `release` entry if one exists; update README line 21. |
+| 1 | None. Content guard cancelled; the emulator source check moved to S13 step 7. |
 | 2 | ffmpeg detection and optional download on Windows (sources in config, R-FFMPEG); Fix-it checks: ffmpeg present, GPU decode/encode detected. |
 | 3 | Package `emu-netd` (`scripts/build-netd.js`, `extraResources`); Fix-it: netd running, relay reachable, path type to each device (direct/relay), clock skew warning, keys/firmware checks from S7; retire the legacy key share (`library.js`) after S6 passes; remove S0's legacy `config.json` mirror once the owner agrees. |
 | 4 | Sunshine install/check (S8); mobile build notes. |
-| 5 | Auto-update for packaged builds with `electron-updater` from GitHub Releases (AppImage and NSIS; portable cannot self-update), signed update metadata, rollback to previous version on failed start, never update while a game runs; full Fix-it screen with "Copy report" (paths under home replaced by `~`, no keys, no device keys); one-click setup flow (emulators, ViGEmBus check on Windows, ffmpeg, Sunshine when streaming is on). |
+| 5 | Full Fix-it screen with "Copy report" (paths under home replaced by `~`, no keys, no device keys). (Packaged auto-update and one-click setup moved to S13.) |
 
 ## Data shapes
 

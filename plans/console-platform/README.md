@@ -46,7 +46,7 @@ trigger mapping, the Node version inside Electron 44, every Settings screen.
 | Area | Decision | Why |
 |---|---|---|
 | Audience | Owner's own devices only; no friends, hub, invites, quotas, admin | Legal risk and complexity of sharing with others |
-| Content | Never ship/host/index/link content; content guard in tests, pre-commit and build | Keeps the open-source repo clean and safe |
+| Content | Never ship/host/index/link content (content guard cancelled 2026-12-09) | Keeps the open-source repo clean and safe |
 | Dropped | Compression/archive tier, tvOS, emulators beyond Dolphin and Ryujinx | Owner's call; small gains or not feasible |
 | Paused | 1080p conversion | Keep originals at full quality; minimal compatibility pipeline only |
 | Keys/firmware | Local import + peer-to-peer encrypted vault between paired devices; **no Google Drive or cloud** | Owner's call; avoids sign-in and cloud copies |
@@ -81,7 +81,8 @@ flowchart LR
   S8 --> S9
   S1 --> S10[S10 Console mode]
   S2 --> S10
-  S0 --> S11[S11 Install, update, guard]
+  S0 --> S11[S11 Install, Fix-it]
+  S0 --> S13[S13 Release + update]
   S4 --> S12[S12 Headless node]
   S6 --> S12
 ```
@@ -99,7 +100,7 @@ Phone app (Kotlin) --> emu-core via UniFFI (same Rust code as emu-netd)
 
 New code locations: `crates/emu-core`, `crates/emu-netd`, `crates/emu-mobile-ffi` (Cargo workspace at repo root;
 `daemon/` stays its own crate), `mobile/android/`, `ui/lib/items.js` and friends, `ui/lib/importer/`, `ui/lib/video/`,
-`ui/lib/media/`, `ui/assets/nav.js`, `scripts/content-guard.js`.
+`ui/lib/media/`, `ui/assets/nav.js`, `ui/lib/packagedupdater.js`, `ui/lib/setup.js`, `.github/workflows/` (S13).
 
 ## Specs
 
@@ -116,7 +117,8 @@ New code locations: `crates/emu-core`, `crates/emu-netd`, `crates/emu-mobile-ffi
 | S8 | [LAN streaming](S8-lan-streaming.md) | 4 | sonnet (+opus LAN rule) |
 | S9 | [Native mobile app](S9-native-mobile-app.md) | 4 | opus (+sonnet screens) |
 | S10 | [Console mode](S10-console-mode.md) | 5 | opus (+sonnet screens) |
-| S11 | [Install, update, troubleshooting, content guard](S11-install-update-troubleshoot.md) | every round | sonnet |
+| S11 | [Install, update, troubleshooting](S11-install-update-troubleshoot.md) (content guard cancelled) | every round | sonnet |
+| S13 | [Release, install and update](S13-release-install-update.md) | 1b | sonnet (+opus workflow, updater) |
 | S12 | [Headless node](S12-headless-node.md) | 5 | sonnet |
 
 ## Risks
