@@ -4,6 +4,15 @@ Status: not started. Round 1b (right after Round 1, before Round 2). Builder: [s
 Depends on: nothing new (uses the existing electron-builder config, `scripts/build.js`, `scripts/build-daemon.js`).
 Planned 2026-12-09. Takes over "packaged auto-update" and "one-click setup" from S11 slice 5 (see DECISIONS.md).
 
+## Owner decisions (2026-12-09, supersede anything below that says otherwise)
+
+- **No tests in GitHub Actions.** The release workflow only builds and publishes. Delete the planned `.github/workflows/ci.yml`
+  and drop `npm test` / `cargo test` from the `prepare` job (keep only the cheap tag-versus-`package.json` check). Tests are run
+  by hand before tagging. Open question 2 below is therefore answered: no, tests do not block a release.
+- **The app checks for updates on every start** (not just once an hour), downloads in the background when nothing is
+  running, and installs only when the owner presses Update. The owner decides by hand when to publish a release; nothing
+  is released on a normal push.
+
 ## Open questions for the owner (recommended answer first; none blocks steps 1-4)
 
 1. **Where does the Linux AppImage live once installed?** Recommended: on first start from a downloaded AppImage the
