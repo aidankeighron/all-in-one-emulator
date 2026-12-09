@@ -1099,7 +1099,7 @@
             </div>
             <div class="dock-slot">
                 <div class="dock-well">
-                    <div class="round-button" id="bb-import" onclick="importRoms()" title="Import ROM zips">
+                    <div class="round-button" id="bb-import" onclick="ImportUI.show()" title="Import games and movies">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
                     </div>
                 </div>
@@ -1147,6 +1147,16 @@
                     <button class="btn primary" onclick="saveRomsDir()">Save</button>
                 </div>
                 <div class="folder-chips"><span>Console folders:</span><span id="folder-list" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span></div>
+                </section>
+
+                <section class="set-card wide">
+                <h3>Movies and shows folder</h3>
+                <div class="row">
+                    <input type="text" id="media-dir" spellcheck="false">
+                    <button class="btn" onclick="ImportUI.show({ pickMedia: true }); closeSettings()">Browse</button>
+                    <button class="btn primary" onclick="saveMediaDir()">Save</button>
+                </div>
+                <div class="folder-chips"><span>Watched folders and what is waiting to be imported are managed from the Import button.</span></div>
                 </section>
 
                 <section class="set-card wide">
@@ -1498,6 +1508,7 @@
     <script src="/assets/audio.js"></script>
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
+    <script src="/assets/importui.js"></script>
     <script>
         // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 4 x 3)
         let COLUMNS = 4;
@@ -4841,6 +4852,8 @@
             const focusedId = document.querySelector('#settings-overlay .pad-focus')?.id;
             const data = await (await fetch('/api/settings')).json();
             romsDir = data.romsDir;
+            const mediaInput = document.getElementById('media-dir');
+            if (mediaInput && document.activeElement !== mediaInput) mediaInput.value = data.mediaDir || '';
             const input = document.getElementById('roms-dir');
             if (document.activeElement !== input) input.value = data.romsDir;
             document.getElementById('flatpak-warning').style.display = data.flatpak ? 'none' : 'block';
@@ -5116,6 +5129,13 @@
             } else {
                 showToast(body.message || 'Could not open emulator');
             }
+        }
+
+        async function saveMediaDir() {
+            const dir = document.getElementById('media-dir').value.trim();
+            const res = await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mediaDir: dir }) });
+            showToast(res.ok ? 'Movies and shows folder saved' : ((await res.json()).error || 'Could not save folder'));
+            if (res.ok) refreshSettings();
         }
 
         async function saveRomsDir() {
@@ -5484,6 +5504,11 @@
                         else if (st.left) { pwMove(0, -1); lastInputTime = now; }
                         else if (st.right) { pwMove(0, 1); lastInputTime = now; }
                     }
+                } else if (window.ImportUI && ImportUI.open) {
+                    if (now - lastInputTime > 150) {
+                        const w = ImportUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
+                    }
                 } else if (cf.open) {
                     if (pressA && ready) { confirmPress(); lastInputTime = now; }
                     else if (pressB && ready) { confirmClose(); lastInputTime = now + 400; }
@@ -5619,6 +5644,7 @@
                 else if (dirs[e.key]) pmMove(dirs[e.key]);
                 return e.preventDefault();
             }
+            if (window.ImportUI && ImportUI.open) { if (ImportUI.key(e)) e.preventDefault(); return; }
             if (dd.open) {
                 if (e.key === 'Escape') ddClose();
                 else if (e.key === 'Enter' || e.key === ' ') ddChoose();

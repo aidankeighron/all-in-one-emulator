@@ -34,6 +34,10 @@ const systemLib = require('./lib/system');
 const wifiLib = require('./lib/wifi');
 const validate = require('./lib/validate');
 const { ValidationCache } = require('./lib/validation-cache');
+const fsbrowse = require('./lib/fsbrowse');
+const { createImporter } = require('./lib/importer');
+const { createJournal } = require('./lib/importer/journal');
+const { createSafeMover } = require('./lib/importer/safemove');
 const { createDaemonBridge } = require('./lib/daemon-bridge');
 const inputconfigVirtual = require('./lib/inputconfig-virtual');
 const buildInfo = require('./lib/build-info');
@@ -94,6 +98,27 @@ const hashCache = createHashCache({ file: path.join(config.itemsDir, 'hashes.jso
 const items = createItemStore({ dir: config.itemsDir, manifest, getRomsDir: () => config.getRomsDir(), hashCache, log: console.log });
 const itemState = createItemState({ file: path.join(config.itemsDir, 'state.json'), legacy: config, log: console.log });
 const fullHashes = createFullHashQueue({ cache: hashCache, isBusy: () => isGameRunning() });
+
+// Importer (see lib/importer): watched folders, review queue, safe moves into the library
+const importJournal = createJournal(path.join(config.importDir, 'journal.jsonl'));
+const importer = createImporter({
+    manifest, dir: config.importDir, items, journal: importJournal,
+    getRomsDir: () => config.getRomsDir(), getMediaDir: () => config.getMediaDir(),
+    mover: createSafeMover({ journal: importJournal, log: console.log }),
+    isBusy: () => isGameRunning(),
+    findDuplicate: async (c, hashFile) => {
+        // only files of the same size can be the same file, so only those library games are hashed
+        const romsDir = config.getRomsDir();
+        for (const rec of items.list()) {
+            if (rec.root !== 'games' || rec.size !== c.size) continue;
+            const abs = path.join(romsDir, ...rec.path.split('/'));
+            const [a, b] = await Promise.all([hashFile(c.source), rec.sha256 ? rec.sha256 : hashFile(abs)]);
+            if (a === b) return { itemId: rec.id, sha256: a };
+        }
+        return null;
+    }
+});
+importer.recover().catch(err => console.error(`[IMPORT] recovery failed: ${err.message}`));
 
 /**
  * Runs static ROM validation for the current library and optionally clears prior cached entries first.
@@ -1714,7 +1739,7 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { setup: setupControllers(ids) });
                 }
                 if (route === 'GET /api/settings') {
-                    return sendJson(res, 200, { romsDir: config.getRomsDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), build: buildInfo.readBuildInfo(), ...await emulatorStates() });
+                    return sendJson(res, 200, { romsDir: config.getRomsDir(), mediaDir: config.getMediaDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), build: buildInfo.readBuildInfo(), ...await emulatorStates() });
                 }
                 if (route === 'POST /api/settings') {
                     const body = await readJson(req);
@@ -1725,6 +1750,13 @@ function createServer(onGameState) {
                         fs.mkdirSync(body.romsDir, { recursive: true });
                         config.setRomsDir(body.romsDir);
                         roms.createDefaultFolders(config.getRomsDir(), manifest);
+                    }
+                    if (body.mediaDir !== undefined) {
+                        if (typeof body.mediaDir !== 'string' || !path.isAbsolute(body.mediaDir)) {
+                            return sendJson(res, 400, { error: 'mediaDir must be an absolute path' });
+                        }
+                        fs.mkdirSync(body.mediaDir, { recursive: true });
+                        config.setMediaDir(body.mediaDir);
                     }
                     if (typeof body.autoControllers === 'boolean') config.setAutoControllers(body.autoControllers);
                     if (typeof body.switchTuning === 'boolean') config.setSwitchTuning(body.switchTuning);
@@ -1795,6 +1827,33 @@ function createServer(onGameState) {
                 if (route === 'POST /api/game/restart') {
                     if (!restartCurrent()) return sendJson(res, 409, { error: 'nothing_running', message: 'No game is running' });
                     return sendJson(res, 200, { ok: true });
+                }
+                if (url.pathname.startsWith('/api/import/') || route === 'GET /api/fs/list') {
+                    const sub = url.pathname.replace('/api/import/', '');
+                    try {
+                        if (route === 'GET /api/fs/list') return sendJson(res, 200, fsbrowse.list(url.searchParams.get('path') || ''));
+                        if (route === 'GET /api/import/watched') return sendJson(res, 200, { folders: importer.listWatched(), mediaDir: config.getMediaDir(), romsDir: config.getRomsDir() });
+                        if (route === 'POST /api/import/watched/add') { const b = await readJson(req); return sendJson(res, 200, { folder: importer.addWatched(b.path) }); }
+                        if (route === 'POST /api/import/watched/remove') { const b = await readJson(req); return sendJson(res, 200, { removed: importer.removeWatched(b.id) }); }
+                        if (route === 'POST /api/import/scan') return sendJson(res, 200, await importer.scan());
+                        if (route === 'GET /api/import/review') return sendJson(res, 200, importer.review());
+                        if (route === 'POST /api/import/review/decide') {
+                            const b = await readJson(req);
+                            const c = importer.decide(b.id, b.patch || {});
+                            return c ? sendJson(res, 200, { candidate: c }) : sendJson(res, 404, { error: 'not_found' });
+                        }
+                        if (route === 'POST /api/import/review/commit') {
+                            if (await readJson(req).then(b => b.wait, () => false)) return sendJson(res, 200, await importer.commit());
+                            importer.commit();
+                            return sendJson(res, 202, { started: true });
+                        }
+                        if (route === 'POST /api/import/cancel') { importer.cancel(); return sendJson(res, 200, { ok: true }); }
+                        if (route === 'GET /api/import/recent') return sendJson(res, 200, { recent: importer.recent(), progress: importer.progress() });
+                        if (route === 'POST /api/import/undo') { const b = await readJson(req); await importer.undo(b.job); return sendJson(res, 200, { ok: true }); }
+                    } catch (err) {
+                        const status = { invalid: 400, forbidden: 403, missing: 404, unreadable: 404 }[err.code] || 500;
+                        return sendJson(res, status, { error: err.code || 'failed', message: err.message });
+                    }
                 }
                 if (route === 'POST /api/process-roms') {
                     return sendJson(res, 200, await processRoms());

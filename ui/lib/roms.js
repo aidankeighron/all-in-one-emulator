@@ -336,4 +336,4 @@ async function processRoms(romsDir, manifest, { keepZips = !!process.env.KEEP_ZI
     return { ok: failed === 0, added, failed, lines };
 }
 
-module.exports = { cleanTitle, scanGames, processRoms, createDefaultFolders, folderMap };
+module.exports = { cleanTitle, scanGames, processRoms, createDefaultFolders, folderMap, detectFolder, archiveKind, describeNonZip, extractZip, extractRar, findRarTool, extractWithSevenZip, walkFiles, findSevenZip };

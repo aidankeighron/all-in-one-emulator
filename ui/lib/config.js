@@ -60,6 +60,23 @@ function setRomsDir(dir) {
     save({ ...load(), romsDir: path.resolve(dir) });
 }
 
+// Movies and shows live in their own root so the emulators are never given access to them. Packaged: the user's
+// Videos folder; source checkout: <repo>/media.
+function defaultMediaDir() {
+    const packaged = __dirname.includes('app.asar') || process.env.APPIMAGE;
+    return packaged
+        ? path.join(os.homedir(), 'Videos', 'Emulator Menu')
+        : path.resolve(__dirname, '..', '..', 'media');
+}
+
+function getMediaDir() {
+    return path.resolve(process.env.MEDIA_DIR || load().mediaDir || defaultMediaDir());
+}
+
+function setMediaDir(dir) {
+    save({ ...load(), mediaDir: path.resolve(dir) });
+}
+
 // Auto-configuring emulator controllers before a game starts is on unless turned off
 function getAutoControllers() {
     return load().autoControllers !== false;
@@ -307,6 +324,7 @@ function setLibrary(next) {
 
 const libraryCacheFile = path.join(path.dirname(configFile), 'library-cache.json');
 const itemsDir = path.join(path.dirname(configFile), 'items');
+const importDir = path.join(path.dirname(configFile), 'import');
 const validationCacheFile = path.join(path.dirname(configFile), 'validation-cache.json');
 
 // Windows: where each emulator's program is, when the person chose it with "Locate"
@@ -335,4 +353,4 @@ const mappingsDir = path.join(path.dirname(configFile), 'mappings');
 const artworkDir = path.join(path.dirname(configFile), 'artwork');
 const soundsDir = process.env.SOUNDS_DIR || path.join(path.dirname(configFile), 'sounds');
 
-module.exports = { getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };
+module.exports = { getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };

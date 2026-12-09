@@ -251,6 +251,18 @@ Nothing else to install: the AppImage already contains the menu and its runtime.
 your existing `roms/wii` and `roms/gamecube` work as they are). The AppImage uses `~/ROMs`. Change it
 any time in Settings, or set the `ROMS_DIR` environment variable.
 
+**Importing from other folders.** The import button (box icon) opens the import screen. Under *Watched folders* add
+Downloads, a USB stick or any messy folder (a built-in folder browser works with just a controller). The menu scans
+them and lists what it found on the *Review* tab: games (Wii, GameCube, Switch), movies, episodes and archives.
+**Nothing moves until you press Start** ("Move N files"): **A** includes or skips a row, **Y** changes its category,
+**X** sends it to trash, **LB/RB** switch tabs. Games go to `<ROMs folder>/<console>/` with their file name unchanged;
+movies go to `<Movies and shows folder>/Movies/<Title> (<Year>)/` and episodes to `.../Series/<Show>/Season NN/`
+(Settings -> Games -> *Movies and shows folder*; default `~/Videos/Emulator Menu`, or `media/` in a source checkout).
+Subtitles with the same name move along. Files already in your library (same SHA-256) are shown as "Already in your library".
+Every move is journalled, so a crash or power cut never loses a file; originals go to a `.emumenu-trash` folder inside the
+watched folder (never deleted), and *Recent imports* can put any move back for 30 days. Files modified in the last minute
+are skipped, since they may still be copying.
+
 **Archives.** Drop `.zip`, `.rar` or `.7z` files anywhere in the ROMs folder, then press the import button (the box icon, or **Y**).
 They are also processed whenever the menu starts. Games are unzipped into the right system folder
 and the archive is deleted (set `KEEP_ZIPS=1` to keep it). A zip placed inside a system folder (for
