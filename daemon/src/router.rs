@@ -50,6 +50,12 @@ const SONY_VENDOR_ID: u16 = 0x054C;
 /// Microsoft Xbox USB vendor ID.
 const MICROSOFT_VENDOR_ID: u16 = 0x045E;
 
+/// The last virtual slot is plugged in lazily: only while a controller is actually connected to it. Windows has
+/// only 4 XInput user slots; with all 4 always held by our virtual pads, a real Xbox-class pad has no XInput
+/// slot left, so SDL can read nothing from it (the raw HID path reports zeros for many wired pads). Keeping one
+/// slot unplugged until it is needed leaves a real XInput slot free whenever fewer than 4 controllers are in use.
+const LAZY_VIRTUAL_SLOT_INDEX: usize = SLOT_COUNT - 1;
+
 /// Conversion factor from SDL2 radians/sec to DSU degrees/sec.
 const RAD_TO_DEG: f32 = 180.0 / std::f32::consts::PI;
 
@@ -283,7 +289,8 @@ struct SlotMotionAccumulator {
 /// Routes physical controller input and connection lifecycle events to the 4 virtual slots.
 pub struct InputRouter {
     slots: [VirtualSlot; SLOT_COUNT],
-    virtual_devices: Vec<Box<dyn VirtualGamepad>>,
+    /// `None` for the lazy slot (see [`LAZY_VIRTUAL_SLOT_INDEX`]) while nothing is assigned to it.
+    virtual_devices: Vec<Option<Box<dyn VirtualGamepad>>>,
     physical_controllers: HashMap<String, PhysicalController>,
     assignments: HashMap<String, usize>,
     joycon_pairs: Vec<JoyConPair>,
@@ -311,7 +318,7 @@ impl Default for InputRouter {
 
 impl InputRouter {
     /// Creates a new [`InputRouter`] backed by the provided [`VirtualGamepad`] slots.
-    pub fn new(virtual_devices: Vec<Box<dyn VirtualGamepad>>) -> Self {
+    pub fn new(virtual_devices: Vec<Option<Box<dyn VirtualGamepad>>>) -> Self {
         Self {
             slots: std::array::from_fn(VirtualSlot::new),
             virtual_devices,
@@ -334,8 +341,8 @@ impl InputRouter {
 
     /// Creates a headless [`InputRouter`] backed by no-op virtual gamepads for testing.
     pub fn new_headless() -> Self {
-        let virtual_devices: Vec<Box<dyn VirtualGamepad>> = (0..SLOT_COUNT)
-            .map(|slot_index| Box::new(NullVirtualGamepad::new(slot_index)) as Box<dyn VirtualGamepad>)
+        let virtual_devices: Vec<Option<Box<dyn VirtualGamepad>>> = (0..SLOT_COUNT)
+            .map(|slot_index| Some(Box::new(NullVirtualGamepad::new(slot_index)) as Box<dyn VirtualGamepad>))
             .collect();
         Self::new(virtual_devices)
     }
@@ -370,6 +377,7 @@ impl InputRouter {
     pub fn own_device_identifiers(&self) -> HashSet<String> {
         self.virtual_devices
             .iter()
+            .flatten()
             .map(|device| device.device_identifier().to_string())
             .collect()
     }
@@ -378,13 +386,14 @@ impl InputRouter {
     pub fn owned_xinput_indices(&self) -> HashSet<u32> {
         self.virtual_devices
             .iter()
+            .flatten()
             .filter_map(|device| device.owned_xinput_user_index())
             .collect()
     }
 
     /// Flushes any staged virtual gamepad changes once at the end of a polling tick.
     pub fn flush_virtual_devices(&mut self) {
-        for device in &mut self.virtual_devices {
+        for device in self.virtual_devices.iter_mut().flatten() {
             let _ = device.flush();
         }
     }
@@ -519,6 +528,7 @@ impl InputRouter {
         if let Some(slot_index) = existing_slot {
             self.slots[slot_index].assigned_physical = Some(descriptor.id.clone());
             self.slots[slot_index].active = true;
+            self.sync_lazy_virtual_pad();
             let _ = self.set_slot_led(slot_index);
             self.dirty = true;
             events.push(self.build_state_update());
@@ -624,6 +634,7 @@ impl InputRouter {
             };
             self.slots[slot_idx].active = any_connected;
         }
+        self.sync_lazy_virtual_pad();
 
         self.dirty = true;
         events.push(self.build_state_update());
@@ -707,7 +718,7 @@ impl InputRouter {
         let target_slot = pair_slot.unwrap_or(slot);
 
         if let Some(virtual_button) = sdl_button_to_virtual(mapped_button) {
-            if let Some(device) = self.virtual_devices.get_mut(target_slot) {
+            if let Some(device) = self.virtual_devices.get_mut(target_slot).and_then(|slot| slot.as_mut()) {
                 let _ = device.stage_button(virtual_button, pressed);
             }
         }
@@ -745,7 +756,7 @@ impl InputRouter {
         let target_slot = pair_slot.unwrap_or(slot);
 
         if let Some((virtual_axis, scaled_value)) = sdl_axis_to_virtual(mapped_axis, mapped_value) {
-            if let Some(device) = self.virtual_devices.get_mut(target_slot) {
+            if let Some(device) = self.virtual_devices.get_mut(target_slot).and_then(|slot| slot.as_mut()) {
                 let _ = device.stage_axis(virtual_axis, scaled_value);
             }
         }
@@ -867,6 +878,7 @@ impl InputRouter {
 
         self.slots[slot_index].assigned_physical = Some(primary_id);
         self.slots[slot_index].active = any_connected;
+        self.sync_lazy_virtual_pad();
         let _ = self.set_slot_led(slot_index);
 
         self.dirty = true;
@@ -886,6 +898,7 @@ impl InputRouter {
             })?;
 
         self.vacate_slot(slot_index);
+        self.sync_lazy_virtual_pad();
         self.dirty = true;
         Ok(vec![self.build_state_update()])
     }
@@ -933,6 +946,7 @@ impl InputRouter {
         self.slots[slot_a].index = slot_a;
         self.slots[slot_b].index = slot_b;
 
+        self.sync_lazy_virtual_pad();
         self.neutralize_virtual_device(slot_a);
         self.neutralize_virtual_device(slot_b);
         let _ = self.set_slot_led(slot_a);
@@ -991,12 +1005,14 @@ impl InputRouter {
             });
         }
 
-        match mode {
+        let result = match mode {
             JoyConMode::Combined => self.combine_joycon(controller_id, kind),
             JoyConMode::SplitLeft | JoyConMode::SplitRight => {
                 self.split_joycon(controller_id, mode)
             }
-        }
+        };
+        self.sync_lazy_virtual_pad();
+        result
     }
 
     /// Returns a snapshot of all virtual slots and known physical controllers.
@@ -1119,7 +1135,7 @@ impl InputRouter {
     where
         F: Fn(u16, u16, u32) + Send + 'static,
     {
-        if let Some(device) = self.virtual_devices.get_mut(slot_index) {
+        if let Some(device) = self.virtual_devices.get_mut(slot_index).and_then(|slot| slot.as_mut()) {
             device.set_rumble_callback(Box::new(callback));
         }
     }
@@ -1163,6 +1179,32 @@ impl InputRouter {
             .unwrap_or(false)
     }
 
+    /// Plugs or unplugs [`LAZY_VIRTUAL_SLOT_INDEX`]'s virtual pad to match whether a controller is connected to
+    /// that slot right now. Cheap and a no-op when nothing changed, so it is called after anything that can
+    /// change the slot's state.
+    fn sync_lazy_virtual_pad(&mut self) {
+        let should_be_plugged = self.slots[LAZY_VIRTUAL_SLOT_INDEX].active;
+        let is_plugged = self.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX].is_some();
+
+        if should_be_plugged && !is_plugged {
+            match crate::virtual_device::create_platform_gamepad(LAZY_VIRTUAL_SLOT_INDEX) {
+                Ok(device) => {
+                    self.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX] = Some(device);
+                    log::info!("Plugged in virtual slot {} (a controller connected to it)", LAZY_VIRTUAL_SLOT_INDEX + 1);
+                }
+                Err(error) => {
+                    log::warn!("Failed to plug in virtual slot {}: {error}", LAZY_VIRTUAL_SLOT_INDEX + 1);
+                }
+            }
+        }
+        else if !should_be_plugged && is_plugged {
+            if let Some(mut device) = self.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX].take() {
+                let _ = device.destroy();
+                log::info!("Unplugged virtual slot {} (nothing connected to it)", LAZY_VIRTUAL_SLOT_INDEX + 1);
+            }
+        }
+    }
+
     fn first_free_slot(&self) -> Option<usize> {
         (0..SLOT_COUNT).find(|slot_index| !self.is_slot_occupied(*slot_index))
     }
@@ -1187,14 +1229,14 @@ impl InputRouter {
     }
 
     fn set_slot_led(&mut self, slot_index: usize) -> Result<(), VirtualDeviceError> {
-        if let Some(device) = self.virtual_devices.get_mut(slot_index) {
+        if let Some(device) = self.virtual_devices.get_mut(slot_index).and_then(|slot| slot.as_mut()) {
             device.set_player_led((slot_index + 1) as u8)?;
         }
         Ok(())
     }
 
     fn neutralize_virtual_device(&mut self, slot_index: usize) {
-        if let Some(device) = self.virtual_devices.get_mut(slot_index) {
+        if let Some(device) = self.virtual_devices.get_mut(slot_index).and_then(|slot| slot.as_mut()) {
             let _ = device.reset();
         }
     }
@@ -1401,6 +1443,7 @@ impl InputRouter {
                 emitted.append(&mut events);
             }
         }
+        self.sync_lazy_virtual_pad();
         if emitted.len() > 1 {
             return vec![self.build_state_update()];
         }
@@ -1846,6 +1889,22 @@ mod tests {
             router.handle_button("pad-1", Button::A, true),
             Some((0, Button::A, true))
         );
+    }
+
+    #[test]
+    fn lazy_virtual_slot_plugs_in_only_while_a_controller_is_connected_to_it() {
+        let mut router = InputRouter::new_headless();
+        // Like production boot: the lazy slot starts unplugged
+        router.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX] = None;
+
+        router.handle_controller_added(ControllerDescriptor::basic("pad-1", "Xbox Controller", MICROSOFT_VENDOR_ID, 0x02EA));
+        assert!(router.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX].is_none(), "slot 1 is used first, the lazy slot stays unplugged");
+
+        router.assign("pad-1", LAZY_VIRTUAL_SLOT_INDEX).unwrap();
+        assert!(router.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX].is_some());
+
+        router.handle_controller_removed("pad-1");
+        assert!(router.virtual_devices[LAZY_VIRTUAL_SLOT_INDEX].is_none());
     }
 
     #[test]
