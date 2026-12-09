@@ -1032,12 +1032,13 @@ fn is_vigem_pnp_path(_device_path: &str) -> Option<bool> {
 fn configure_sdl_hints() {
     let hints = [
         ("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"),
-        ("SDL_JOYSTICK_RAWINPUT", "1"),
-        // RAWINPUT pairs each XInput-class pad with an XInput slot (to read the separate triggers and Guide) by
-        // finding the one slot whose state matches. Our four ViGEm pads own the XInput slots and mirror the
-        // physical pads, so a wired pad would be paired with *its own virtual pad*: triggers then read back
-        // what we wrote (stuck at 0), Guide never registers, and rumble would go to the virtual pad. Off: the
-        // triggers come from the HID report instead.
+        // Off: Xbox-class pads are read through XInput. The raw-HID path reports all zeros for many wired pads
+        // (third-party Xbox One pads: no button or stick ever arrives). Our virtual pads sit on XInput slots too;
+        // they are skipped by slot number (see own_virtual_pad_reason) and one slot is kept free for a real pad.
+        ("SDL_JOYSTICK_RAWINPUT", "0"),
+        // (Only matters if RAWINPUT is turned back on.) RAWINPUT pairs each XInput-class pad with an XInput slot by
+        // finding the one slot whose state matches. Our ViGEm pads mirror the physical pads, so a wired pad would be
+        // paired with its own virtual pad: triggers read back what we wrote, Guide never registers.
         ("SDL_JOYSTICK_RAWINPUT_CORRELATE_XINPUT", "0"),
         ("SDL_JOYSTICK_HIDAPI_SWITCH", "1"),
         ("SDL_JOYSTICK_HIDAPI_JOY_CONS", "1"),
@@ -1236,11 +1237,19 @@ fn run() -> Result<(), Box<dyn Error>> {
     let shutdown_requested = Arc::new(AtomicBool::new(false));
     spawn_shutdown_listener(&tokio_runtime, Arc::clone(&shutdown_requested));
 
-    let virtual_slots = virtual_device::create_virtual_slots()?;
+    let mut virtual_slots = virtual_device::create_virtual_slots()?;
     for (slot_index, slot) in virtual_slots.iter().enumerate() {
         info!("Virtual slot {} -> {}", slot_index + 1, slot.device_identifier());
     }
-    info!("Created {} persistent virtual gamepad slots", SLOT_COUNT);
+    info!("Created {} virtual gamepad slots", SLOT_COUNT);
+
+    // The last slot is unplugged until a controller is assigned to it (router::LAZY_VIRTUAL_SLOT_INDEX): this leaves
+    // one of Windows' 4 XInput slots free for a real Xbox-class pad.
+    if let Some(mut lazy_device) = virtual_slots.pop() {
+        let _ = lazy_device.destroy();
+    }
+    let virtual_slots: Vec<Option<Box<dyn virtual_device::VirtualGamepad>>> =
+        virtual_slots.into_iter().map(Some).chain(std::iter::once(None)).collect();
 
     let mut input_router = InputRouter::new(virtual_slots);
     let mut sdl_host = SdlControllerHost::new()?;

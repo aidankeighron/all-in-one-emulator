@@ -179,7 +179,7 @@ pub fn create_virtual_slots() -> Result<Vec<Box<dyn VirtualGamepad>>, VirtualDev
 }
 
 /// Create a boxed platform-specific virtual gamepad for the given `slot_index` (`0..4`).
-fn create_platform_gamepad(slot_index: usize) -> Result<Box<dyn VirtualGamepad>, VirtualDeviceError> {
+pub(crate) fn create_platform_gamepad(slot_index: usize) -> Result<Box<dyn VirtualGamepad>, VirtualDeviceError> {
     #[cfg(target_os = "linux")]
     {
         Ok(Box::new(LinuxVirtualGamepad::create(slot_index)?))

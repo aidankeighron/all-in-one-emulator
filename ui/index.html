@@ -140,9 +140,14 @@
         }
 
         .wii-grid.pads {
-            grid-template-rows: minmax(0, 330px);
-            grid-auto-rows: minmax(0, 330px);
+            /* row 1: the four player slots; then the "not assigned" title and a smaller row for the unassigned controllers */
+            grid-template-rows: minmax(0, 290px) auto minmax(0, 220px);
+            grid-auto-rows: minmax(0, 220px);
             align-content: center;
+        }
+        .pad-section-title {
+            grid-column: 1 / -1; align-self: end; padding: 4px 6px 0; font-size: 12px; font-weight: 800;
+            letter-spacing: 1px; text-transform: uppercase; color: var(--tx-4a5258); opacity: 0.7;
         }
 
         /* Channel tile: white glossy slab with a soft gray rim */
@@ -362,7 +367,7 @@
         .pad-card.waiting { opacity: 0.75; }
         /* Connected but not on a player slot: shown smaller and dimmer, off to the side of the slotted controllers,
            since the grid already sorts them after player 1-4 (see controllersView() in server.js). */
-        .pad-card.pad-unassigned { opacity: 0.6; border-style: dashed; transform: scale(0.88); }
+        .pad-card.pad-unassigned { opacity: 0.6; border-style: dashed; }
         .pad-card.pad-unassigned.selected, .pad-card.pad-unassigned:hover { opacity: 1; }
         .pad-card.pad-unassigned .pad-art { transform: scale(0.8); }
         .pill.dim { background: linear-gradient(to bottom, #c3cad0, #a3abb3); }
@@ -2024,13 +2029,29 @@
         const padSvg = c => PadArt.svg(c);
 
         function renderControllers(grid) {
-            const tiles = padList.length;
             const free = padSlots.filter(sl => sl.mode === 'empty').map(sl => sl.index);
-            const total = Math.min(CHANNELS_PER_PAGE, Math.max(4, tiles));
             const select = i => () => { if (zone !== 'grid' || selectedIndex !== i) Sfx.play('move'); zone = 'grid'; selectedIndex = i; renderFocus(); };
-            for (let i = 0; i < total; i++) {
-                const c = padList[i];
+            // Row 1: the controllers on a player slot, then "waiting" placeholders up to four. Below, under a title: the
+            // connected controllers that have no slot (padList is sorted slotted first, so the DOM order matches padList).
+            const slotted = padList.filter(c => c.player || c.adapter).length;
+            const topCells = Math.max(4, Math.ceil(slotted / 4) * 4);
+            const order = [];
+            for (let i = 0; i < slotted; i++) order.push(i);
+            for (let k = 0; order.length < topCells; k++) order.push(-1 - k);
+            if (padList.length > slotted) {
+                order.push('title');
+                for (let i = slotted; i < padList.length; i++) order.push(i);
+            }
+            for (const entry of order) {
                 const card = document.createElement('div');
+                if (entry === 'title') {
+                    card.className = 'pad-section-title';
+                    card.textContent = 'Not assigned to a slot';
+                    grid.appendChild(card);
+                    continue;
+                }
+                const i = entry;
+                const c = i >= 0 ? padList[i] : null;
                 if (c) {
                     const unassigned = !c.player && !c.adapter;
                     const leds = [1, 2, 3, 4].map(n => `<i class="${n === c.player ? 'on' : ''}"></i>`).join('');
@@ -2052,7 +2073,7 @@
                     card.addEventListener('mouseenter', select(i));
                     card.addEventListener('click', () => { select(i)(); padAction('a'); });
                 } else {
-                    const player = free[i - tiles];
+                    const player = free[-1 - i];
                     card.className = 'wii-channel pad-card channel-empty waiting';
                     card.innerHTML = player === undefined ? '' : `
                         <div class="pad-leds">${[1, 2, 3, 4].map(n => `<i class="${n === player + 1 ? 'on' : ''}" style="${n === player + 1 ? 'opacity:.35' : ''}"></i>`).join('')}</div>
@@ -2572,7 +2593,51 @@
             if (before !== `${zone}/${selectedIndex}/${bottomIndex}`) Sfx.play('move');
         }
 
+        // Controllers page: where each controller sits on screen (see renderControllers): slotted ones fill row 1, the
+        // unassigned ones start on the row below it, so moving by index would land on the wrong tile
+        function padCells() {
+            const slotted = padList.filter(c => c.player || c.adapter).length;
+            const topCells = Math.max(4, Math.ceil(slotted / 4) * 4);
+            return padList.map((c, i) => (i < slotted ? i : topCells + (i - slotted)));
+        }
+        // The controller in a row that is closest to a column, or -1 when the row has none
+        function padInRow(cells, row, col) {
+            let best = -1;
+            cells.forEach((cell, i) => {
+                if (Math.floor(cell / 4) !== row) return;
+                if (best < 0 || Math.abs(cell % 4 - col) < Math.abs(cells[best] % 4 - col)) best = i;
+            });
+            return best;
+        }
+
         function moveWithinMenu(dir) {
+            if (onControllers() && zone === 'grid' && padList.length && selectedIndex < padList.length) {
+                const cells = padCells();
+                const cell = cells[selectedIndex];
+                const row = Math.floor(cell / 4), col = cell % 4;
+                const lastRow = Math.floor(Math.max(...cells) / 4);
+                if (dir === 'right') {
+                    const next = cells.indexOf(cell + 1);
+                    if (col < 3 && next >= 0) selectedIndex = next;
+                    else if (hasRight()) zone = 'arrow-right';
+                } else if (dir === 'left') {
+                    const next = cells.indexOf(cell - 1);
+                    if (col > 0 && next >= 0) selectedIndex = next;
+                    else if (hasLeft()) zone = 'arrow-left';
+                } else if (dir === 'down') {
+                    let next = -1;
+                    for (let r = row + 1; r <= lastRow && next < 0; r++) next = padInRow(cells, r, col);
+                    if (next >= 0) selectedIndex = next;
+                    else { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; }
+                } else if (dir === 'up') {
+                    let next = -1;
+                    for (let r = row - 1; r >= 0 && next < 0; r--) next = padInRow(cells, r, col);
+                    if (next >= 0) selectedIndex = next;
+                }
+                ensureValidFocus();
+                renderFocus();
+                return;
+            }
             const COLS = cols();
             const n = itemCount();
             const col = selectedIndex % COLS;
@@ -2606,7 +2671,12 @@
                 if (dir === 'left') bottomIndex = Math.max(0, bottomIndex - 1);
                 else if (dir === 'right') bottomIndex = Math.min(BOTTOM_BUTTONS.length - 1, bottomIndex + 1);
                 else if (dir === 'up') {
-                    if (n > 0) { zone = 'grid'; selectedIndex = Math.min(n - 1, lastRow * COLS + bottomColumn(bottomIndex)); }
+                    if (n > 0 && onControllers()) {
+                        const cells = padCells();
+                        zone = 'grid';
+                        selectedIndex = Math.max(0, padInRow(cells, Math.floor(Math.max(...cells) / 4), bottomColumn(bottomIndex)));
+                    }
+                    else if (n > 0) { zone = 'grid'; selectedIndex = Math.min(n - 1, lastRow * COLS + bottomColumn(bottomIndex)); }
                     else if (hasRight()) zone = 'arrow-right';
                     else if (hasLeft()) zone = 'arrow-left';
                 }
