@@ -75,15 +75,19 @@ S1 [Categories and navigation](S1-categories-navigation.md)
 - [x] S1.9 commit `S1: ...`
 
 S2 [Local importer](S2-local-importer.md)
-- [ ] S2.1 export `roms.js` helpers
-- [ ] S2.2 `importer/classify.js` + tests
-- [ ] S2.3 **[opus]** `importer/journal.js`, `importer/safemove.js` + safemove and recovery tests
-- [ ] S2.4 `importer/index.js`
-- [ ] S2.5 `fsbrowse.js` + `/api/import/*`, `/api/fs/list` + tests
-- [ ] S2.6 review screen, folder browser, recent imports (controller-only)
-- [ ] S2.7 media folder setting
+- [x] S2.1 export `roms.js` helpers
+- [x] S2.2 `importer/classify.js` + tests
+- [x] S2.3 **[opus]** `importer/journal.js`, `importer/safemove.js` + safemove and recovery tests
+- [x] S2.4 `importer/index.js`
+- [x] S2.5 `fsbrowse.js` + `/api/import/*`, `/api/fs/list` + tests
+- [x] S2.6 review screen, folder browser, recent imports (controller-only)
+- [x] S2.7 media folder setting
 - [ ] S2.8 README; manual cross-volume + kill test
-- [ ] S2.9 commit `S2: ...`
+- [x] S2.9 commit `S2: ...`
+
+      Built 2026-12-09: 361 tests, all pass. Deviations: archives are unpacked and moved when Start is pressed (contents not listed as separate review rows);
+      X sends a row to trash (no on-screen-keyboard title edit yet). **Still for the owner (S2.8):** cross-volume move of a 4+ GB game from a USB stick,
+      kill the app mid-copy and restart, and a controller-only run of the import screen. The UI has not been driven in a browser yet.
 
 ## Round 1b: S13 release, install, update
 

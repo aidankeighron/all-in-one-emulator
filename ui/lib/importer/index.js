@@ -292,7 +292,13 @@ function createImporter({
 
     // ----- history and recovery -----
     const recent = () => journal.recent({ days: 30 });
-    async function undo(job) { return mover.undo(job); }
+    async function undo(job) {
+        const entry = journal.recent({ days: 30 }).find(r => r.job === job);
+        const root = entry && entry.dest && entry.dest.startsWith(getMediaDir() + path.sep) ? getMediaDir() : getRomsDir();
+        const res = await mover.undo(job, { trashRoot: root, trashDate: today(), stagingDir: path.join(root, '.emumenu', 'staging', `${job}~undo`) });
+        if (items) await items.refresh();
+        return res;
+    }
     async function recover() {
         const res = await mover.recover();
         let back = 0;

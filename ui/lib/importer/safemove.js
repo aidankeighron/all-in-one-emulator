@@ -281,8 +281,8 @@ function createSafeMover({ journal, rename = fs.promises.rename, now = Date.now,
             const T = info.trashed || P.dest;
             if (!(await exists(T))) throw codeError('TRASH_MISSING', `trashed file is gone: ${T}`);
             const restored = await restoreByRename(U, job, P, T, P.source, { kind: 'untrash' });
+            j(job, 'undone'); // before the sub-job's done, so a crash in between still leaves the job undone
             j(U, 'done', { itemId: null });
-            j(job, 'undone');
             return { job, restored, mode: 'rename' };
         }
 
@@ -303,8 +303,8 @@ function createSafeMover({ journal, rename = fs.promises.rename, now = Date.now,
                 }
                 throw e;
             }
+            j(job, 'undone'); // before the sub-job's done, so a crash in between still leaves the job undone
             j(U, 'done', { itemId: null });
-            j(job, 'undone');
             return { job, restored, mode: 'rename' };
         }
 
@@ -314,8 +314,8 @@ function createSafeMover({ journal, rename = fs.promises.rename, now = Date.now,
             job: U, source: D, destPath: P.source, stagingDir, trashRoot: libTrashRoot, trashDate: date,
             relForTrash: libRel, sha256: info.verifiedSha || P.sha256 || null, undoOf: job,
         });
-        j(U, 'done', { itemId: null });
         j(job, 'undone');
+        j(U, 'done', { itemId: null });
         return { job, restored: r.dest, mode: r.mode };
     }
 
@@ -326,8 +326,8 @@ function createSafeMover({ journal, rename = fs.promises.rename, now = Date.now,
         const undoOf = P.undoOf || undefined;
         const res = (outcome, reason) => ({ job, source: P.source, dest: P.dest, outcome, reason, ...(undoOf ? { undoOf } : {}) });
         const done = reason => {
+            if (undoOf && !journal.readAll().some(e => e.job === undoOf && e.op === 'undone')) j(undoOf, 'undone');
             j(job, 'done', { itemId: null });
-            if (undoOf) j(undoOf, 'undone');
             return res('done', reason);
         };
         const failed = (reason, requeue) => {
