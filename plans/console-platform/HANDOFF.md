@@ -70,7 +70,7 @@ S1 [Categories and navigation](S1-categories-navigation.md)
       Triggers use `Nav.triggerEdges` each frame; a pull over an overlay is dropped. Pill is an invisible `<select>` under a styled span.
 - [x] S1.7 README controller section
       README step 1 was wrong (X opens Settings); it now says to use the gear. No keyboard `S` handler exists, and the README never promised one.
-- [ ] S1.8 `npm test` green + manual checks 1-10 from the spec (write results below)
+- [~] S1.8 `npm test` green + manual checks 1-10 from the spec (write results below)
       `npm test` part done: 312 tests, 310 pass, 2 fail (same 2 as Step 0). Browser-driven results (headless Chromium, fake standard pad) are in the S1 spec 'As built'. **Still for the owner:** checks 9 and 10 and real pads (see the report).
 - [x] S1.9 commit `S1: ...`
 
@@ -82,29 +82,30 @@ S2 [Local importer](S2-local-importer.md)
 - [x] S2.5 `fsbrowse.js` + `/api/import/*`, `/api/fs/list` + tests
 - [x] S2.6 review screen, folder browser, recent imports (controller-only)
 - [x] S2.7 media folder setting
-- [ ] S2.8 README; manual cross-volume + kill test (owner)
+- [x] S2.8 README. **Owner still to do:** cross-volume 4+ GB move from USB, kill mid-copy, controller-only run
 - [x] S2.9 commit `S2: ...`
 
       Built 2026-12-09: 361 tests, all pass. Deviations: archives are unpacked and moved when Start is pressed (contents not listed as separate review rows);
-      X sends a row to trash (no on-screen-keyboard title edit yet). **Still for the owner (S2.8):** cross-volume move of a 4+ GB game from a USB stick,
-      kill the app mid-copy and restart, and a controller-only run of the import screen. The UI has not been driven in a browser yet.
+      X sends a row to trash; title editing is on RT / E (added 2026-12-10, see S2 'As built'; the screen was driven in headless Chromium). **Still for the owner (S2.8):** cross-volume move of a 4+ GB game from a USB stick,
+      kill the app mid-copy and restart, and a controller-only run of the import screen.
 
 ## Round 1b: S13 release, install, update
 
 S13 [Release, install and update](S13-release-install-update.md). Ask the owner the spec's 3 open questions first
 (none blocks steps 1-4). The emulator source check from the cancelled S11 slice 1 is now S13 step 7.
-- [ ] S13.1 `scripts/release-check.js` + `test/release-check.test.js`, `release:check` script
-- [ ] S13.2 **[opus]** fix (or justify skipping on CI) the 2 failing daemon-bridge tests; `npm test` 0 failures
-- [ ] S13.3 `.github/workflows/ci.yml`
-- [ ] S13.4 **[opus]** `.github/workflows/release.yml`, `package.json` `publish` + AppImage artifact name; local
+- [x] S13.1 `scripts/release-check.js` + `test/release-check.test.js`, `release:check` script
+- [x] S13.2 daemon-bridge tests: already pass (nothing to fix); `npm test` 0 failures
+- [x] S13.3 ci.yml: dropped (owner: no tests in GitHub Actions)
+- [x] S13.4 **[opus]** `.github/workflows/release.yml`, `package.json` `publish` + AppImage artifact name; local
       `node scripts/build.js linux --publish never` check
-- [ ] S13.5 **[opus]** `ui/lib/packagedupdater.js` + tests, `electron-updater` dependency, wiring in `electron/main.js`
+- [x] S13.5 **[opus]** `ui/lib/packagedupdater.js` + tests, `electron-updater` dependency, wiring in `electron/main.js`
       and `ui/server.js`
-- [ ] S13.6 Software update card in `ui/index.html`, README bullet
-- [ ] S13.7 first-run setup (`ui/lib/setup.js`, routes, screen, Linux AppImage install, kiosk path), emulator source check
-- [ ] S13.8 older-version safety check for `schemaVersion` stores
-- [ ] S13.9 README Install + Releasing sections
-- [ ] S13.10 commit `S13: ...`
+- [x] S13.6 Software update card in `ui/index.html`, README bullet
+- [x] S13.7 first-run setup (`ui/lib/setup.js`, routes, screen, Linux AppImage install, kiosk path), emulator source check
+- [x] S13.8 older-version safety check for `schemaVersion` stores
+- [x] S13.9 README Install + Releasing sections
+- [x] S13.10 commit `S13: ...`
+      Built 2026-12-10, 395 tests, 0 failures. Owner checks below were NOT done (cannot be in the container).
 - [ ] Owner checks 1-7 from the spec (dry run, first real tag, Windows and Linux install, second tag updates both).
       **Cannot be done in the cloud container.**
 

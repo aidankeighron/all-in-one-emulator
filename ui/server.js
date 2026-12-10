@@ -894,6 +894,14 @@ async function handleBluetooth(route, req, res) {
 }
 
 // The computer: restart, shut down, kiosk mode (Ubuntu), leave the menu
+const setupLib = require('./lib/setup');
+const setupFlow = setupLib.createSetup({
+    platform: process.platform, env: process.env, getRomsDir: () => config.getRomsDir(),
+    isDone: () => config.getSetupDone(), setDone: v => config.setSetupDone(v),
+    daemonRunning: () => !!daemonBridge.daemonConnected,
+    emulators: () => emulatorStates(),
+    probeVigem: () => new Promise(resolve => { if (process.platform !== 'win32') return resolve(true); require('child_process').execFile('sc', ['query', 'ViGEmBus'], { timeout: 5000 }, err => resolve(!err)); }),
+});
 const system = systemLib.createSystem({ platform: runner.platform, configDir: path.dirname(config.configFile) });
 let systemJob = null;
 const updater = updaterLib.createUpdater();
@@ -1817,6 +1825,15 @@ function createServer(onGameState) {
                     if (body.sound && typeof body.sound === 'object') config.setSound(body.sound);
                     if (body.idle && typeof body.idle === 'object') config.setIdle(body.idle);
                     return sendJson(res, 200, { romsDir: config.getRomsDir(), autoControllers: config.getAutoControllers(), launchFullscreen: config.getLaunchFullscreen() });
+                }
+                if (req.method === 'GET' && url.pathname === '/api/setup') {
+                    const st = await setupFlow.status();
+                    return sendJson(res, 200, { ...st, packaged: !!(process.env.APPIMAGE || __dirname.includes('app.asar') || process.env.PORTABLE_EXECUTABLE_DIR) });
+                }
+                const su = url.pathname.match(/^\/api\/setup\/(roms|appimage|done)$/);
+                if (req.method === 'POST' && su) {
+                    try { return sendJson(res, 200, { ...setupFlow.run(su[1]), ...await setupFlow.status() }); }
+                    catch (err) { return sendJson(res, err.code === 'invalid' || err.code === 'missing' ? 400 : 500, { error: err.code || 'failed', message: err.message }); }
                 }
                 const m = url.pathname.match(/^\/api\/emulators\/([\w-]+)\/(install|uninstall)$/);
                 if (req.method === 'POST' && m) {

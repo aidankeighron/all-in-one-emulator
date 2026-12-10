@@ -1,6 +1,6 @@
 # S13 Release, install and update
 
-Status: not started. Round 1b (right after Round 1, before Round 2). Builder: [sonnet], with the steps marked [opus].
+Status: built 2026-12-10 except the owner checks. Round 1b (right after Round 1, before Round 2). Builder: [sonnet], with the steps marked [opus].
 Depends on: nothing new (uses the existing electron-builder config, `scripts/build.js`, `scripts/build-daemon.js`).
 Planned 2026-12-09. Takes over "packaged auto-update" and "one-click setup" from S11 slice 5 (see DECISIONS.md).
 
@@ -253,3 +253,18 @@ By the owner (cannot be done in this cloud container: no push of tags, no Window
     `lastChecked` (ISO or null), `error` (only when the last check/download failed).
   - Not testable here: a real Windows NSIS update (file locks, `--force-run` relaunch), a real AppImage replace in place
     + relaunch, the kiosk launcher after an update, the portable feed without app-update.yml (owner checks 5-6).
+- **Step 6** (2026-12-10): `ui/index.html` software update card handles installed copies (`renderPackagedUpdate`): Check,
+  Download, Update, "Open download page" (portable), progress, release notes; polls while downloading. Rendered with fake
+  API answers in headless Chromium for available / downloading / downloaded / up to date / portable.
+- **Step 7** (2026-12-10): `ui/lib/setup.js` + `test/setup.test.js` + `test/server-setup.test.js`; routes `GET /api/setup`,
+  `POST /api/setup/{roms,appimage,done}` (emulator Install buttons reuse `/api/emulators/<id>/install`); screen
+  `ui/assets/setupui.js` (controller-only), shown once on a packaged first start (`config.setupDone`) and from Settings ->
+  System. Deviation: `installAppImage` lives in `setup.js`, not `system.js` (the kiosk path follow is `system.followAppImage`,
+  step 5). Emulator source check: the Ryujinx feed answers and has a `win_x64.zip` asset matching the `emulators.json` regex;
+  Dolphin publishes `.7z` and no feed, so no `release` entry was added; README updated.
+- **Step 8** (2026-12-10): stores with `schemaVersion`: `contenthash`, `itemstate`, `items` (already guarded), importer
+  `watched.json` and `review.json` (**not guarded: fixed**). `test/older-version-safety.test.js` covers items and the
+  importer (the importer test fails without the fix).
+- **Step 9**: README "Install" and "Releasing (for the owner)" sections and the installed-copy "Software update" bullet.
+- **Not tested in the cloud container (owner checks 1-7 above):** a real tag and Release, the Windows jobs and install,
+  SmartScreen, AppImage replace-in-place and restart, kiosk after an update, portable feed, the Linux install button on a real desktop.

@@ -1293,6 +1293,10 @@
                         </div>
                     </div>
                 </div>
+                <div class="emu-row">
+                    <div class="info"><div class="name">First-run setup</div><div class="desc">Games folder, controllers, emulators and install, step by step.</div></div>
+                    <div class="setting-actions"><button class="btn" onclick="closeSettings(); SetupUI.show()">Open</button></div>
+                </div>
                 <div id="update-job" class="notice" style="display:none;white-space:pre-line"></div>
                 </section>
 
@@ -1514,6 +1518,7 @@
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
     <script src="/assets/importui.js"></script>
+    <script src="/assets/setupui.js"></script>
     <script>
         // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 4 x 3)
         let COLUMNS = 4;
@@ -5612,6 +5617,11 @@
                         else if (st.left) { pwMove(0, -1); lastInputTime = now; }
                         else if (st.right) { pwMove(0, 1); lastInputTime = now; }
                     }
+                } else if (window.SetupUI && SetupUI.open) {
+                    if (now - lastInputTime > 150) {
+                        const w = SetupUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
+                    }
                 } else if (window.ImportUI && ImportUI.open) {
                     if (now - lastInputTime > 150) {
                         const w = ImportUI.pad(st);
@@ -5752,6 +5762,7 @@
                 else if (dirs[e.key]) pmMove(dirs[e.key]);
                 return e.preventDefault();
             }
+            if (window.SetupUI && SetupUI.open) { if (SetupUI.key(e)) e.preventDefault(); return; }
             if (window.ImportUI && ImportUI.open) { if (ImportUI.key(e)) e.preventDefault(); return; }
             if (dd.open) {
                 if (e.key === 'Escape') ddClose();

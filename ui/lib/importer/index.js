@@ -36,18 +36,21 @@ function createImporter({
     const reviewFile = path.join(dir, 'review.json');
     let watched = [];
     let candidates = [];
+    let watchedWritable = true, reviewWritable = true;
     let running = null;       // promise of the current commit run
     let progress = null;      // { total, done, current, failed }
     let cancelled = false;
 
     {
         const w = jsonstore.readVersioned(watchedFile, 1);
+        if (w.newer) watchedWritable = false;       // written by a newer version: read it, never overwrite it
         if (w.value && Array.isArray(w.value.folders)) watched = w.value.folders;
         const r = jsonstore.readVersioned(reviewFile, 1);
+        if (r.newer) reviewWritable = false;
         if (r.value && Array.isArray(r.value.candidates)) candidates = r.value.candidates;
     }
-    const saveWatched = () => jsonstore.writeJsonAtomic(watchedFile, { schemaVersion: 1, folders: watched });
-    const saveReview = () => jsonstore.writeJsonAtomic(reviewFile, { schemaVersion: 1, candidates });
+    const saveWatched = () => watchedWritable && jsonstore.writeJsonAtomic(watchedFile, { schemaVersion: 1, folders: watched });
+    const saveReview = () => reviewWritable && jsonstore.writeJsonAtomic(reviewFile, { schemaVersion: 1, candidates });
 
     // ----- destinations -----
     function destFor(c) {

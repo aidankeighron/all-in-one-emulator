@@ -17,9 +17,10 @@ The menu runs on Windows too. The differences from Linux:
   address in `config.json` and press **Install** again:
   `{ "emulatorUrls": { "ryujinx": "https://example.com/ryujinx-win_x64.zip" } }`.
   Dolphin has no release feed the menu can read, so it keeps a **Download** button to its website, then
-  unzip it or use **Locate**. The menu also looks in the usual places such as `C:\Dolphin-x64`. The source addresses
-  have not been verified against the live servers: if **Install** says it could not reach them, use the manual routes
-  above, and correct `windows.release` in `emulators.json` once the project's real download address is known.
+  unzip it or use **Locate**. The menu also looks in the usual places such as `C:\Dolphin-x64`. The Ryujinx source
+  (the project's release feed at `git.ryujinx.app`, asset `win_x64.zip`) was checked against the live server on 2026-12-10.
+  Dolphin publishes `.7z` files and no feed, so it stays a manual download. If **Install** says it could not reach a source,
+  use the manual routes above.
 - **Save slots and cloud saves work the same.** They use the emulator's data in `%APPDATA%` (or the folder beside a
   portable copy). Open each emulator once first so it creates its folders. Cloud saves need
   [Git for Windows](https://git-scm.com/download/win), signed in so that `git push` works.
@@ -159,6 +160,12 @@ Everything in it works with a controller alone, so a kiosk needs no keyboard or 
   It is refused while a game runs, when the copy has changes of its own in files git tracks (untracked files such as a
   `roms` folder do not count) or commits that are not on GitHub (then run `git pull` yourself), and for the AppImage
   (download the new one). With `npm run server` the menu updates but cannot restart itself: start it again.
+- **Software update** (an installed copy: the Windows installer or the Linux AppImage): the menu looks at GitHub Releases
+  **every time it starts** (and when this tab opens). A newer version is downloaded in the background when no game is
+  running; it is installed only when you press **Update** (refused while a game runs). The menu then starts again on the new
+  version; settings and marks are kept. The **portable** Windows program does not update itself: it says "Version X is out"
+  and **Open download page** opens the Release. Before an AppImage update the old file is kept as
+  `Emulator-Menu.AppImage.previous` next to it; to go back, quit the menu and rename it over `Emulator-Menu.AppImage`.
 - **Kiosk mode** (Ubuntu): shows whether it is on, and turns it on or off as above.
 - **Wi-Fi** (Linux): for Wi-Fi that stops working after sleep.
   - *Status* shows what the system can see: the kernel version, the Wi-Fi interface and its driver (`ath10k_pci`, ...), the card on
@@ -173,6 +180,35 @@ Everything in it works with a controller alone, so a kiosk needs no keyboard or 
     NetworkManager setting that switches Wi-Fi power saving off. What it does is in the journal (`journalctl -t emulator-menu-wifi`) and
     shows in the Wi-Fi status. Remove it from the same button. Not tested on a real ath10k card (the scripts are tested against stand-ins).
     If it still fails after waking, the kernel messages in the status are what to look at (and the kernel version).
+
+# Install
+
+Download from the project's **Releases** page on GitHub:
+
+- **Windows**: `Emulator-Menu-Setup-<version>.exe` installs for the current user in one click (Start menu and desktop
+  shortcuts). The builds are **not code-signed**, so Windows SmartScreen shows "Windows protected your PC" the first
+  time: choose **More info**, then **Run anyway**. `Emulator-Menu-Portable-<version>.exe` runs without installing and does
+  not update itself.
+- **Linux**: `Emulator-Menu-<version>.AppImage`. Run `sudo apt install flatpak libfuse2t64` once, `chmod +x` the file and
+  start it. On the first start the setup screen offers **Install**, which copies it to
+  `~/Applications/Emulator-Menu.AppImage` and adds a menu entry. Updates replace that one file, so kiosk mode keeps working.
+
+The first start shows a short setup (games folder, controllers, emulators; on Windows a link to the official ViGEmBus page,
+which is never bundled). It can be opened again from Settings -> System.
+
+# Releasing (for the owner)
+
+GitHub Actions only **builds and publishes**; it runs no tests. Run `npm test` yourself first.
+
+1. Raise `version` in `package.json` (patch = fixes, minor = features, major = how the menu works as a whole) and commit.
+2. `git tag v<version>` (for example `v1.4.0`) and `git push origin v<version>`. Nothing is released on a normal push.
+3. The **Release** workflow checks that the tag matches `package.json`, makes a draft, builds the Windows installer, the
+   Windows portable program and the Linux AppImage (each with the controller daemon), uploads them and publishes the
+   Release. Installed copies see it at their next start.
+4. A dry run without publishing: **Actions -> Release -> Run workflow** (leave *dry run* on). The files appear as artifacts.
+5. A bad release: turn it back into a **draft** on the Releases page (installed apps stop offering it) and tag a fixed patch
+   version. Anyone who must go back downloads the older installer or AppImage from the Releases page; old Releases stay.
+   Newer data files carry a higher `schemaVersion`; an older version reads them and does not overwrite them.
 
 # Setup (Ubuntu)
 
