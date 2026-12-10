@@ -117,3 +117,19 @@ Files: `ui/lib/media/{scan,series,watch,tmdb,routes}.js`, `ui/assets/{playerlogi
 - The on-screen keyboard cap is 512 characters for the TMDB key entry (128 elsewhere); Ctrl+V pastes.
 - The TMDB logo is not committed (the notice text and a themoviedb.org link are shown); add the official logo file before a public release (owner check).
 - Owner-only: real TMDB key, real controller, real HDR/4K files (see Round 2 owner checks).
+
+### Browser drive (2026-12-10, headless Chromium via Playwright, `npm run server`, fake standard pad)
+
+Fixtures generated at run time (not committed): two VP9/Opus WebM episodes (8 s), a 20 s VP9 WebM movie with a sidecar `.en.srt`,
+and a 10 s H.264 + AC-3 MKV. Playwright's Chromium here reported `h264: probably, vp9: probably, mkv: maybe`, so the remux path was
+also played for real. Results: caps reported; Movies and Series tiles (series badge 2); direct play; Right/Left ±10 s, RT/LT 60 s
+(clamped), subtitles menu with English cue track showing, bar show/hide; B saves (position 8 s), tile progress bar and Continue
+watching; resume at 3 s; Start over (asks, then position < 2 s); end marks watched; show tile Y opens the episode sheet, A plays,
+10 s countdown, B cancels, countdown starts episode 2, episode 1 watched; MKV AC-3 plays through remux, `stream-start?start=4` gives
+an MP4 with H.264 320x240 + AAC, no orphan ffmpeg after the request ends; Settings, Movies shows "No key" and the four Video
+checks; keyboard (`]`, Space, Esc) works, LT/RT inside the player seek. No `pageerror`.
+Found and fixed: the episode sheet showed the show name twice when TMDB has no name (now "Episode N"). A fixture movie named
+"Remux ..." was titled with its whole file name because `classify.js` treats "remux" as release junk (pre-existing, left).
+Note: A/B pressed within about 0.6 s of the previous action are dropped by the existing `lastInputTime` gating (same for every screen).
+Not tested: real controller, Electron H.264/HEVC playback, real TMDB key and Fix matches against the live service, 4K/HDR/DTS
+files, GPU encoders, Windows ffmpeg download, the power-save blocker in the real app.

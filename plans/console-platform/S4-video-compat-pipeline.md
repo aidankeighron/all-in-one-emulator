@@ -127,3 +127,4 @@ skip with a message when ffmpeg is missing); routes wired in `ui/server.js`; ren
 - Jobs freeze the ffmpeg process tree with `procs.freeze` while `isGameRunning()`.
 - Tone-mapping: libplacebo, else zscale+tonemap, else a "may look washed out" warning (see research.md R-HDR).
 - Media items arrive with S3; until then no id resolves.
+- Browser drive (2026-12-10): caps report, remux of an H.264 + AC-3 MKV (played in Chromium, offset seek, `ffprobe` shows H.264 320x240 + AAC) and no orphan ffmpeg were checked; see the S3 spec.

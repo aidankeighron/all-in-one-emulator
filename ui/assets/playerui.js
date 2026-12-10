@@ -311,7 +311,7 @@
         const rows = [];
         for (const se of v.seasons) {
             rows.push({ head: true, label: se.label, season: se.season, ids: se.episodes.map(e => e.itemId) });
-            for (const e of se.episodes) rows.push({ ep: e, label: `S${String(e.season).padStart(2, '0')}E${e.episode == null ? '??' : String(e.episode).padStart(2, '0')}${e.episodeEnd ? `-E${String(e.episodeEnd).padStart(2, '0')}` : ''} · ${e.name || e.title}` });
+            for (const e of se.episodes) rows.push({ ep: e, label: `S${String(e.season).padStart(2, '0')}E${e.episode == null ? '??' : String(e.episode).padStart(2, '0')}${e.episodeEnd ? `-E${String(e.episodeEnd).padStart(2, '0')}` : ''} · ${e.name || `Episode ${e.episode == null ? '?' : e.episode}`}` });
         }
         const next = rows.findIndex(r => r.ep && r.ep.itemId === v.next);
         S.sheet = { v, rows, i: next >= 0 ? next : 1, back };

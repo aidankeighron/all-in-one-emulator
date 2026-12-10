@@ -115,13 +115,13 @@ down this list in order. Each piece's spec has the files, data shapes, steps and
 
 ## 5. Browser drive ([P5-browser-drive.md](P5-browser-drive.md))
 
-- [ ] P5 [sonnet] headless Chromium (Playwright) + fake pad + generated WebM/MKV against `npm run server`; fix what
+- [x] P5 [sonnet] headless Chromium (Playwright) + fake pad + generated WebM/MKV against `npm run server`; fix what
       breaks (commit with the right prefix); record in S3 (and S4) "As built".
       Verify: no `pageerror`; every numbered check in P5 step 3 passed or fixed; nothing generated is committed.
 
 ## Finish
 
-- [ ] `npm test` green; both HANDOFFs ticked; `plans/console-platform/README.md` research table and HANDOFF notes updated.
+- [x] `npm test` green; both HANDOFFs ticked; `plans/console-platform/README.md` research table and HANDOFF notes updated.
 - [ ] Merge to `master` and push, as the owner's Round 2 start prompt asks (`plans/console-platform/START-ROUND2-PROMPT.md`).
       Do not push before that point unless the owner asks.
 - [ ] Report to the owner: what was built, test counts, deviations, and the owner-only checks below.
