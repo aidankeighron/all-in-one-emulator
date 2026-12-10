@@ -3706,6 +3706,7 @@
                 renderBuildInfo(upd.info.build);
             }
             renderUpdate();
+            updatePollWhileDownloading();
         }
         function renderUpdate() {
             const i = upd.info, btn = document.getElementById('update-button'), desc = document.getElementById('update-desc');
@@ -3716,6 +3717,7 @@
             desc.style.color = '';
             if (!i) { name.textContent = 'GitHub Updates'; desc.textContent = 'Could not check.'; btn.style.display = 'none'; return show(''); }
             if (!i.supported) { name.textContent = 'Packaged Build'; desc.textContent = i.reason; btn.style.display = 'none'; return show(''); }
+            if (i.kind !== 'git') return renderPackagedUpdate(i, btn, desc, name, show, job, busy);
             name.textContent = `GitHub · ${i.version.date.replace(/-/g, '.')}`;
             const ready = i.checked && i.behind > 0 && !i.dirty.length && !i.ahead;
             btn.style.display = i.dirty.length || i.ahead ? 'none' : '';
@@ -3732,6 +3734,35 @@
             desc.title = i.error || '';
             show(job && job.phase === 'failed' ? job.message : '', true);
         }
+        // An installed copy (Windows installer, Linux AppImage) or the portable exe: updates come from GitHub Releases
+        function renderPackagedUpdate(i, btn, desc, name, show, job, busy) {
+            name.textContent = `Version ${i.current || ''}`;
+            const portable = i.kind === 'portable';
+            const pct = i.progress && i.progress.percent != null ? Math.round(i.progress.percent) : null;
+            btn.style.display = '';
+            btn.classList.remove('primary');
+            btn.disabled = busy || upd.checking || i.phase === 'installing';
+            let text, label = 'Check', action = 'check';
+            if (busy || i.phase === 'installing') { text = job && job.message || 'Installing the update…'; label = 'Updating…'; }
+            else if (upd.checking || i.phase === 'checking') text = 'Checking for updates…';
+            else if (i.error && !i.available) text = 'Could not check for updates.';
+            else if (i.available && portable) { text = `Version ${i.latest} is out. The portable program does not update itself.`; label = 'Open download page'; action = 'open'; btn.classList.add('primary'); }
+            else if (i.available && i.downloaded) { text = `Version ${i.latest} is ready to install.`; label = 'Update'; action = 'install'; btn.classList.add('primary'); desc.style.color = 'var(--wii-blue-deep)'; }
+            else if (i.available && i.phase === 'downloading') { text = `Version ${i.latest}: downloading${pct != null ? ' ' + pct + '%' : '…'}`; btn.disabled = true; label = 'Downloading…'; }
+            else if (i.available && i.pausedForGame) { text = `Version ${i.latest} is out. It downloads when the game ends.`; label = 'Check'; }
+            else if (i.available) { text = `Version ${i.latest} is out.`; label = 'Download'; action = 'download'; btn.classList.add('primary'); }
+            else if (!i.checked) text = '';
+            else text = 'Up to date';
+            desc.textContent = text;
+            desc.title = i.error || '';
+            btn.textContent = label; btn.dataset.action = action;
+            const notes = i.available && i.notes ? `What is new in ${i.latest}:\n${i.notes.split('\n').slice(0, 8).join('\n')}` : '';
+            show(job && job.phase === 'failed' ? job.message : notes, !!(job && job.phase === 'failed'));
+        }
+        function updatePollWhileDownloading() {
+            clearTimeout(upd.timer);
+            if (upd.info && upd.info.kind && upd.info.kind !== 'git' && upd.info.phase === 'downloading') upd.timer = setTimeout(updateRefresh, 1500);
+        }
         // Opening the System tab looks for an update by itself
         async function updateAutoCheck() {
             await updateRefresh();
@@ -3744,10 +3775,17 @@
             const i = upd.info;
             if (!i || !i.supported) return;
             Sfx.play('select');
-            if (i.checked && i.behind > 0 && !i.dirty.length && !i.ahead) {
+            const post = async path => { const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); return { res, data: await res.json() }; };
+            const action = i.kind !== 'git' ? (document.getElementById('update-button').dataset.action || 'check') : (i.checked && i.behind > 0 && !i.dirty.length && !i.ahead ? 'install' : 'check');
+            if (action === 'open') { if (i.releaseUrl) window.open(i.releaseUrl, '_blank'); return; }
+            if (action === 'download') {
+                try { const { res, data } = await post('/api/system/update/download'); if (!res.ok) return showToast(data.message || 'That did not work'); upd.info = data; }
+                catch { return showToast('The menu could not be reached.'); }
+                renderUpdate(); return updatePollWhileDownloading();
+            }
+            if (action === 'install') {
                 try {
-                    const res = await fetch('/api/system/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-                    const data = await res.json();
+                    const { res, data } = await post('/api/system/update');
                     if (!res.ok) return showToast(data.message || 'That did not work');
                     sys.data = data;
                 } catch { return showToast('The menu could not be reached.'); }
@@ -3757,7 +3795,7 @@
             upd.checking = true; renderUpdate();
             try { upd.info = await (await fetch('/api/system/update/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(); }
             catch { showToast('The menu could not be reached.'); }
-            upd.checking = false; renderUpdate();
+            upd.checking = false; renderUpdate(); updatePollWhileDownloading();
         }
 
         function sysKiosk() {
