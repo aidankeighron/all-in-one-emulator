@@ -125,6 +125,17 @@ function setMediaPrefs(prefs) {
     const cur = load();
     save({ ...cur, media: { ...(cur.media || {}), ...(typeof prefs.autoplayNext === 'boolean' ? { autoplayNext: prefs.autoplayNext } : {}) } });
 }
+// A folder holding ffmpeg and ffprobe that the owner picked ("Locate"); '' forgets it
+function getFfmpegDir() {
+    const d = (load().video || {}).ffmpegDir;
+    return typeof d === 'string' ? d : '';
+}
+function setFfmpegDir(dir) {
+    const cur = load();
+    const video = { ...(cur.video || {}) };
+    if (dir) video.ffmpegDir = String(dir); else delete video.ffmpegDir;
+    save({ ...cur, video });
+}
 function getTmdbKey() {
     const k = (load().tmdb || {}).key;
     return typeof k === 'string' ? k : '';
@@ -378,4 +389,4 @@ const mappingsDir = path.join(path.dirname(configFile), 'mappings');
 const artworkDir = path.join(path.dirname(configFile), 'artwork');
 const soundsDir = process.env.SOUNDS_DIR || path.join(path.dirname(configFile), 'sounds');
 
-module.exports = { getMediaPrefs, setMediaPrefs, getTmdbKey, setTmdbKey, getSetupDone, setSetupDone, getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };
+module.exports = { getFfmpegDir, setFfmpegDir, getMediaPrefs, setMediaPrefs, getTmdbKey, setTmdbKey, getSetupDone, setSetupDone, getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };

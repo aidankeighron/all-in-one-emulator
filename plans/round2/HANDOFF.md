@@ -106,10 +106,10 @@ down this list in order. Each piece's spec has the files, data shapes, steps and
 
 ## 4. S11 slice 2 ([P4-s11-ffmpeg-fixit.md](P4-s11-ffmpeg-fixit.md))
 
-- [ ] P4.1 [sonnet] `emulators.json` `tools.ffmpeg`, `config` ffmpeg dir, `video/ffmpeginstall.js`;
+- [x] P4.1 [sonnet] `emulators.json` `tools.ffmpeg`, `config` ffmpeg dir, `video/ffmpeginstall.js`;
       `test/tools-sources.test.js`, `test/ffmpeginstall.test.js`. (Sources per R-FFMPEG and owner Q1.)
-- [ ] P4.2 [sonnet] install/locate/fixit routes, setup item + `setupui.js`, new `test/setup.test.js` cases.
-- [ ] P4.3 [sonnet] `ui/lib/fixit.js` + `test/fixit.test.js`, Video checks block, README ffmpeg subsection, S11 spec
+- [x] P4.2 [sonnet] install/locate/fixit routes, setup item + `setupui.js`, new `test/setup.test.js` cases.
+- [x] P4.3 [sonnet] `ui/lib/fixit.js` + `test/fixit.test.js`, Video checks block, README ffmpeg subsection, S11 spec
       note; commit `S11: ffmpeg download on Windows, setup item, Fix-it video checks`.
       Verify: `npm test` green; `curl -s localhost:3000/api/fixit` lists 4 checks.
 

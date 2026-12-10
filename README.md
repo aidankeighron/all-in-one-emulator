@@ -433,6 +433,14 @@ same resolution. That needs **ffmpeg** (see the Windows download button in Setti
 manager on Linux). Nothing is ever scaled down. Picture-based subtitles (PGS) can only be burned in, which is slower. While a
 game is running, background work (reading file details, extracting subtitles) pauses.
 
+**ffmpeg.** The menu uses a copy of ffmpeg on your computer; it never bundles one. Linux: install it with your package manager
+(`sudo apt install ffmpeg`, or `sudo dnf install ffmpeg` with RPM Fusion on Fedora). Windows: the first-run setup and
+**Settings, Movies, Video checks** have a **Download ffmpeg** button that fetches a build from its own site (a GPL build, with
+hardware encoders and tone-mapping) into the menu's tools folder, or press **Locate ffmpeg...** to pick one you installed
+yourself. The download addresses in `emulators.json` (`tools.ffmpeg`) have not been verified against the live servers. The
+Video checks list whether ffmpeg is found, whether a hardware H.264 encoder works, what this window plays directly and whether
+HDR can be converted.
+
 ## Save slots and cloud saves
 
 Clicking a game opens a sheet from the bottom of the screen: **Which save do you want to play with?**

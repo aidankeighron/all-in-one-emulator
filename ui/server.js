@@ -43,6 +43,8 @@ const { createStreamer } = require('./lib/video/stream');
 const { createSubs } = require('./lib/video/subs');
 const { createJobQueue } = require('./lib/video/jobs');
 const { createVideoRoutes } = require('./lib/video/routes');
+const { installFfmpeg } = require('./lib/video/ffmpeginstall');
+const fixitLib = require('./lib/fixit');
 const { createMedia } = require('./lib/media/routes');
 const { createTmdb } = require('./lib/media/tmdb');
 const { serveFile } = require('./lib/serve');
@@ -136,9 +138,17 @@ importer.recover().catch(err => console.error(`[IMPORT] recovery failed: ${err.m
 const tmdb = createTmdb({ getKey: () => config.getTmdbKey(), cacheDir: path.join(path.dirname(config.configFile), 'media-meta'), isBusy: () => isGameRunning(), log: console.log });
 const media = createMedia({ items, itemState, tmdb, config, onPlaying: playing => mediaProgress(playing), sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a), log: console.log });
 
+const fixit = fixitLib.createFixit({ checks: [
+    { id: 'ffmpeg', title: 'ffmpeg', run: async () => { const f = await ffmpegTool.find(); return fixitLib.ffmpegCheck({ found: !!f, version: f && f.version, source: f && f.source, platform: process.platform, hint: manifest.tools.ffmpeg.linux.hint }); } },
+    { id: 'h264-encoder', title: 'Video converter', run: async () => { const f = await ffmpegTool.find(); return fixitLib.encoderCheck({ found: !!f, encoders: f ? await ffmpegTool.encoders() : [] }); } },
+    { id: 'video-decode', title: 'Direct playback', run: async () => fixitLib.decodeCheck({ caps: videoRoutes.getCaps() }) },
+    { id: 'hdr', title: 'HDR movies', run: async () => { const f = await ffmpegTool.find(); return fixitLib.hdrCheck({ found: !!f, filters: f ? await ffmpegTool.filters() : new Set() }); } }
+] });
+
 // Video playback (see lib/video): ffmpeg lookup, probe, play plans, remux/transcode, subtitles, background jobs
 const videoCacheBase = path.join(path.dirname(config.configFile), 'media-cache');
-const ffmpegTool = createFfmpeg({ toolsDir: path.join(path.dirname(config.configFile), 'tools', 'ffmpeg') });
+const ffmpegToolsDir = path.join(path.dirname(config.configFile), 'tools', 'ffmpeg');
+const ffmpegTool = createFfmpeg({ toolsDir: ffmpegToolsDir, getOverrideDir: () => config.getFfmpegDir() || null });
 const videoProber = createProber({ ffmpeg: ffmpegTool, cacheBase: videoCacheBase });
 const videoJobs = createJobQueue({ isBusy: () => isGameRunning(), log: console.log });
 const videoRoutes = createVideoRoutes({
@@ -932,6 +942,8 @@ const setupFlow = setupLib.createSetup({
     isDone: () => config.getSetupDone(), setDone: v => config.setSetupDone(v),
     daemonRunning: () => !!daemonBridge.daemonConnected,
     emulators: () => emulatorStates(),
+    probeFfmpeg: async () => { const f = await ffmpegTool.find(); return { found: !!f, version: f && f.version }; },
+    ffmpegHint: manifest.tools.ffmpeg.linux.hint,
     probeVigem: () => new Promise(resolve => { if (process.platform !== 'win32') return resolve(true); require('child_process').execFile('sc', ['query', 'ViGEmBus'], { timeout: 5000 }, err => resolve(!err)); }),
 });
 const system = systemLib.createSystem({ platform: runner.platform, configDir: path.dirname(config.configFile) });
@@ -1956,6 +1968,30 @@ function createServer(onGameState) {
                         return sendJson(res, status, { error: err.code || 'failed', message: err.message });
                     }
                 }
+                if (route === 'POST /api/video/ffmpeg/install') {
+                    if (isGameRunning()) return sendJson(res, 409, { error: 'busy', message: 'Wait until the game is closed' });
+                    if (process.platform !== 'win32') return sendJson(res, 400, { error: 'manual', message: manifest.tools.ffmpeg.linux.hint });
+                    const id = String(nextJob++);
+                    const job = { id, kind: 'ffmpeg', state: 'running', lines: [] };
+                    jobs.set(id, job);
+                    installFfmpeg({ tool: manifest.tools.ffmpeg, toolsDir: ffmpegToolsDir, onLine: line => { job.lines = [...job.lines, line].slice(-15); } })
+                        .then(async code => { if (code === 0) await ffmpegTool.find({ force: true }); job.state = code === 0 ? 'done' : 'error'; });
+                    return sendJson(res, 200, job);
+                }
+                if (route === 'POST /api/video/ffmpeg/locate') {
+                    const b = await readJson(req);
+                    if (!b.path) { config.setFfmpegDir(''); await ffmpegTool.find({ force: true }); return sendJson(res, 200, { ok: true }); }
+                    if (typeof b.path !== 'string' || !path.isAbsolute(b.path)) return sendJson(res, 400, { error: 'invalid', message: 'Pick the ffmpeg program or its folder' });
+                    let dir = b.path;
+                    try { if (fs.statSync(dir).isFile()) dir = path.dirname(dir); } catch { return sendJson(res, 400, { error: 'invalid', message: 'That path does not exist' }); }
+                    const exe = n => path.join(dir, process.platform === 'win32' ? `${n}.exe` : n);
+                    if (!fs.existsSync(exe('ffmpeg')) || !fs.existsSync(exe('ffprobe'))) return sendJson(res, 400, { error: 'invalid', message: 'That folder needs both ffmpeg and ffprobe' });
+                    config.setFfmpegDir(dir);
+                    const found = await ffmpegTool.find({ force: true });
+                    if (!found) { config.setFfmpegDir(''); return sendJson(res, 400, { error: 'invalid', message: 'That ffmpeg did not start' }); }
+                    return sendJson(res, 200, { ok: true, version: found.version });
+                }
+                if (route === 'GET /api/fixit') return sendJson(res, 200, { checks: await fixit.list() });
                 if (url.pathname.startsWith('/api/media/') || url.pathname.startsWith('/api/video/')) {
                     if (await media.handle(route, url, req, res)) return;
                     if (await videoRoutes.handle(route, url, req, res)) return;

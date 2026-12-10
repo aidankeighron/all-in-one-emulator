@@ -1290,6 +1290,11 @@
                     <div class="emu-row">
                         <div class="info"><div class="name">About movie data</div><div class="desc">This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noopener">themoviedb.org</a></div></div>
                     </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">Video checks</div><div class="desc">Whether movies can play and convert on this computer.</div></div>
+                        <button class="btn" onclick="fixitLoad()">Check again</button>
+                        <button class="btn" id="ffmpeg-locate" onclick="locateFfmpeg()" style="display:none">Locate ffmpeg…</button>
+                    </div>
                     <div id="video-checks"></div>
                 </section>
             </div>
@@ -3570,7 +3575,7 @@
             settingsTab = name;
             document.querySelectorAll('#settings-overlay .tab-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
             document.querySelectorAll('#settings-overlay .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === name); t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
-            if (name === 'movies') moviesRefresh();
+            if (name === 'movies') { moviesRefresh(); fixitLoad(); }
             if (name === 'system') {
                 sysRefresh().then(() => {
                     if (sys.data && sys.data.platform !== 'win32') {
@@ -3628,6 +3633,35 @@
         async function tmdbRemoveKey() {
             await fetch('/api/media/tmdb/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: '' }) });
             moviesRefresh(); showToast('TMDB key removed');
+        }
+        const FIX_ICON = { ok: '✓', warn: '!', fail: '✗', unknown: '?' };
+        async function fixitLoad() {
+            const box = document.getElementById('video-checks');
+            if (window.electronAPI && window.electronAPI.pickFile) document.getElementById('ffmpeg-locate').style.display = '';
+            try {
+                const d = await (await fetch('/api/fixit')).json();
+                box.innerHTML = d.checks.map(c => `<div class="emu-row"><div class="info"><div class="name">${FIX_ICON[c.status] || '?'} ${escapeHtml(c.title)}</div><div class="desc">${escapeHtml(c.message)}</div></div>${c.fix ? `<button class="btn" data-fix="${escapeHtml(c.fix.action)}">${escapeHtml(c.fix.label)}</button>` : ''}</div>`).join('');
+                box.querySelectorAll('[data-fix]').forEach(b => b.addEventListener('click', () => fixitRun(b.dataset.fix, b)));
+            } catch { box.textContent = 'Could not run the checks.'; }
+        }
+        async function fixitRun(action, btn) {
+            btn.disabled = true;
+            const res = await fetch(action, { method: 'POST' });
+            const job = await res.json().catch(() => ({}));
+            if (!res.ok) { btn.disabled = false; return showToast(job.message || 'Could not start'); }
+            const poll = setInterval(async () => {
+                const x = await (await fetch(`/api/jobs/${job.id}`)).json().catch(() => null);
+                if (!x || x.state !== 'running') { clearInterval(poll); showToast(x && x.state === 'error' ? (x.lines || []).slice(-1)[0] || 'Failed' : 'Done'); fixitLoad(); }
+                else btn.textContent = (x.lines || []).slice(-1)[0] || 'Working…';
+            }, 1200);
+        }
+        async function locateFfmpeg() {
+            const file = await window.electronAPI.pickFile('ffmpeg');
+            if (!file) return;
+            const res = await fetch('/api/video/ffmpeg/locate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: file }) });
+            const d = await res.json().catch(() => ({}));
+            showToast(res.ok ? 'ffmpeg set' : (d.message || 'Could not use that'));
+            fixitLoad();
         }
         async function tmdbFetch() {
             const res = await fetch('/api/media/tmdb/fetch', { method: 'POST' });

@@ -93,5 +93,19 @@
         ]
       }
     }
-  ]
+  ],
+  "tools": {
+    "ffmpeg": {
+      "name": "ffmpeg",
+      "description": "Plays MKV files, AC-3/DTS sound and other formats the menu cannot play directly",
+      "linux": { "hint": "Install it with your package manager, for example: sudo apt install ffmpeg (Ubuntu) or sudo dnf install ffmpeg (Fedora, with RPM Fusion)" },
+      "windows": {
+        "download": "https://ffmpeg.org/download.html#build-windows",
+        "release": [
+          { "api": "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest", "asset": "win64-gpl\\.zip$" },
+          { "api": "https://api.github.com/repos/GyanD/codexffmpeg/releases/latest", "asset": "essentials_build\\.zip$" }
+        ]
+      }
+    }
+  }
 }

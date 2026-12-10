@@ -34,7 +34,7 @@ function createSetup({
     platform = process.platform, env = process.env, home = os.homedir(), fsImpl = fs,
     getRomsDir, isDone = () => false, setDone = () => {},
     daemonRunning = () => false, emulators = async () => ({ flatpak: true, emulators: [] }),
-    probeVigem = async () => false, iconPath
+    probeVigem = async () => false, probeFfmpeg = async () => ({ found: true }), ffmpegHint = 'Install ffmpeg with your package manager.', iconPath
 } = {}) {
     async function items() {
         const out = [];
@@ -54,6 +54,12 @@ function createSetup({
             const can = e.installable !== false;
             out.push({ id: `emulator:${e.id}`, title: e.name, state: e.installed ? 'ok' : 'todo', detail: e.installed ? 'Installed.' : (e.description || ''), action: e.installed ? null : { id: 'emulator', emulator: e.id, label: can ? 'Install' : 'Open the download page', url: can ? undefined : e.download } });
         }
+        let ff = { found: true };
+        try { ff = await probeFfmpeg(); } catch { ff = { found: false }; }
+        const win = platform === 'win32';
+        out.push({ id: 'ffmpeg', title: 'ffmpeg (movies)', optional: true, state: ff.found ? 'ok' : (win ? 'todo' : 'info'),
+            detail: ff.found ? `Found${ff.version ? ` (version ${ff.version})` : ''}.` : win ? 'Needed for MKV files and AC-3/DTS sound. Downloaded from its own site when you press the button; never bundled.' : ffmpegHint,
+            action: ff.found || !win ? null : { id: 'ffmpeg', label: 'Download' } });
         const appImage = platform === 'linux' && env.APPIMAGE;
         if (appImage) {
             const target = stableAppImagePath(home);

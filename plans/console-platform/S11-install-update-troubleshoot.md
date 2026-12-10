@@ -102,3 +102,12 @@ config), `scripts/build.js`, `scripts/after-pack.js`, `.gitignore`, `emulators.j
 - Windows code signing costs money; unsigned builds show SmartScreen warnings. Fine for the owner's devices.
 - Emulator download sources move; keep them in config.
 - A guard that is too strict blocks legitimate test fixtures: generate fixtures at run time instead of allow-listing.
+
+## Slice 2 as built (2026-12-10, Round 2)
+
+ffmpeg detection is `ui/lib/video/ffmpeg.js` (S4). New: `emulators.json` `tools.ffmpeg` (BtbN GPL build first, gyan.dev second,
+unverified against the live servers), `ui/lib/video/ffmpeginstall.js` (Windows only, from the button; never bundled),
+`POST /api/video/ffmpeg/install` (job at `/api/jobs/:id`) and `/locate` (accepts the program or its folder), setup item
+`ffmpeg` (optional), `ui/lib/fixit.js` with `GET /api/fixit` (checks: ffmpeg, h264-encoder, video-decode, hdr) and a Video
+checks block in Settings, Movies. Locate uses `electronAPI.pickFile` (there is no folder picker). Owner checks: the Windows
+download on a clean PC, Locate, hardware encoder shown on a GPU machine.

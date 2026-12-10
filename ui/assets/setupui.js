@@ -58,6 +58,12 @@
                 await j(`/api/emulators/${a.emulator}/install`, 'POST');
                 S.busy = `Installing ${it.title}…`; render(); poll(); return;
             }
+            if (a.id === 'ffmpeg') {
+                const job = await j('/api/video/ffmpeg/install', 'POST');
+                S.busy = 'Downloading ffmpeg…'; render();
+                const t = setInterval(async () => { try { const x = await j(`/api/jobs/${job.id}`); if (x.state !== 'running') { clearInterval(t); S.busy = ''; await load(); if (x.state === 'error') toast((x.lines || []).slice(-1)[0] || 'Download failed'); } } catch { clearInterval(t); S.busy = ''; render(); } }, 1500);
+                return;
+            }
             const d = await j(`/api/setup/${a.id}`, 'POST'); S.items = d.items;
             if (a.id === 'appimage') toast('Installed. Start it from your applications menu next time.');
         } catch (err) { toast(err.message === 'flatpak_missing' ? 'Install flatpak first' : err.message); }

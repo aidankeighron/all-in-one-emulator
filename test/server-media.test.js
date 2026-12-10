@@ -130,3 +130,15 @@ test('settings never expose a TMDB key; with no key the fetch route is refused w
         assert.ok(r.body.entries.some(e => e.matchKey.startsWith('tv:Show')));
     } finally { srv.close(); }
 });
+
+test('GET /api/fixit lists the four video checks; locate rejects a folder without ffmpeg', async () => {
+    const { server: srv, port } = await server.start({ port: 0 });
+    try {
+        let r = await api(port, 'GET', '/api/fixit');
+        assert.deepStrictEqual(r.body.checks.map(c => c.id), ['ffmpeg', 'h264-encoder', 'video-decode', 'hdr']);
+        r = await api(port, 'POST', '/api/video/ffmpeg/locate', { path: os.tmpdir() });
+        assert.strictEqual(r.status, 400);
+        r = await api(port, 'POST', '/api/video/ffmpeg/install');
+        assert.ok(r.status === 400 || r.status === 200);   // Linux: manual hint
+    } finally { srv.close(); }
+});

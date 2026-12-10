@@ -61,3 +61,18 @@ test('done flag and unknown steps', async () => {
     assert.strictEqual((await s.status()).done, true);
     assert.throws(() => s.run('rm-rf'), /Unknown/);
 });
+
+test('ffmpeg item: Windows todo with a download action, Linux info without, found ok', async () => {
+    const mk = (platform, probe) => setup.createSetup({ platform, home: tmp(), env: {}, getRomsDir: () => tmp(), probeFfmpeg: probe, ffmpegHint: 'sudo apt install ffmpeg' });
+    const get = async s => (await s.items()).find(i => i.id === 'ffmpeg');
+    const win = await get(mk('win32', async () => ({ found: false })));
+    assert.strictEqual(win.state, 'todo');
+    assert.deepStrictEqual(win.action, { id: 'ffmpeg', label: 'Download' });
+    const lin = await get(mk('linux', async () => ({ found: false })));
+    assert.strictEqual(lin.state, 'info');
+    assert.strictEqual(lin.action, null);
+    assert.match(lin.detail, /apt install/);
+    const ok = await get(mk('linux', async () => ({ found: true, version: '6.1' })));
+    assert.strictEqual(ok.state, 'ok');
+    assert.match(ok.detail, /6\.1/);
+});
