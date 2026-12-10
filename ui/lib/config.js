@@ -115,6 +115,27 @@ function setTheme(theme) {
     if (THEMES.includes(theme)) save({ ...load(), theme });
 }
 
+// Movies: autoplay of the next episode, and the owner's own TMDB key (v3 key or v4 read token). The key is never sent to the
+// page (GET /api/settings only says whether one is saved) and never logged.
+function getMediaPrefs() {
+    const m = load().media || {};
+    return { autoplayNext: m.autoplayNext !== false };
+}
+function setMediaPrefs(prefs) {
+    const cur = load();
+    save({ ...cur, media: { ...(cur.media || {}), ...(typeof prefs.autoplayNext === 'boolean' ? { autoplayNext: prefs.autoplayNext } : {}) } });
+}
+function getTmdbKey() {
+    const k = (load().tmdb || {}).key;
+    return typeof k === 'string' ? k : '';
+}
+function setTmdbKey(key) {
+    const cur = load();
+    const tmdb = { ...(cur.tmdb || {}) };
+    if (key) tmdb.key = String(key).trim(); else delete tmdb.key;
+    save({ ...cur, tmdb });
+}
+
 // How long Back + Start is held in a game to open the pause menu: 0 to 2 seconds in half-second steps
 const PAUSE_HOLD_STEPS = [0, 0.5, 1, 1.5, 2];
 function getPauseHold() {
@@ -357,4 +378,4 @@ const mappingsDir = path.join(path.dirname(configFile), 'mappings');
 const artworkDir = path.join(path.dirname(configFile), 'artwork');
 const soundsDir = process.env.SOUNDS_DIR || path.join(path.dirname(configFile), 'sounds');
 
-module.exports = { getSetupDone, setSetupDone, getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };
+module.exports = { getMediaPrefs, setMediaPrefs, getTmdbKey, setTmdbKey, getSetupDone, setSetupDone, getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };

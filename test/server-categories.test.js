@@ -11,6 +11,7 @@ process.env.HOME = tmp('home');
 process.env.XDG_CONFIG_HOME = cfgHome;
 process.env.APPDATA = cfgHome;
 process.env.ROMS_DIR = roms;
+process.env.MEDIA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'media-'));
 for (const f of ['wii', 'switch']) fs.mkdirSync(path.join(roms, f), { recursive: true });
 fs.writeFileSync(path.join(roms, 'wii', 'Alpha.iso'), 'a');
 fs.writeFileSync(path.join(roms, 'switch', 'Beta.nsp'), 'b');

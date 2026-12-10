@@ -10,6 +10,7 @@ process.env.HOME = tmp('home');
 process.env.XDG_CONFIG_HOME = cfgHome;
 process.env.APPDATA = cfgHome;   // config.js reads APPDATA, not XDG_CONFIG_HOME, on win32
 process.env.ROMS_DIR = tmp('roms');
+process.env.MEDIA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'media-'));
 const server = require('../ui/server');
 
 async function api(port, method, url, body, headers = {}) {

@@ -22,6 +22,7 @@ process.env.HOME = home;
 process.env.XDG_CONFIG_HOME = configHome;
 process.env.APPDATA = configHome;
 process.env.ROMS_DIR = romsDir;
+process.env.MEDIA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'media-'));
 
 fs.mkdirSync(path.join(romsDir, 'wii'), { recursive: true });
 fs.mkdirSync(path.join(romsDir, 'switch'), { recursive: true });

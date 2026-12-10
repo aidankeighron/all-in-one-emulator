@@ -76,3 +76,25 @@ test('nav: memory defaults when storage throws or holds junk, and round-trips', 
     Nav.writeMemory(ls, mem);
     assert.deepEqual(Nav.readMemory(ls), mem);
 });
+
+test('movies and shows sort after games, before games from the other computer', () => {
+    const list = [
+        { title: 'Z game', kind: 'game', categoryId: 'wii' },
+        { title: 'A film', kind: 'movie', categoryId: 'movies' },
+        { title: 'Remote', kind: 'game', remote: true, categoryId: 'wii' },
+        { title: 'M show', kind: 'show', categoryId: 'series', favorite: true, status: 'star' },
+        { title: 'A game', kind: 'game', categoryId: 'wii' }
+    ];
+    assert.deepStrictEqual(Nav.sortTiered(list).map(g => g.title), ['A game', 'Z game', 'M show', 'A film', 'Remote']);
+});
+
+test('continue watching lists media with resume, newest first; recently played ignores media', () => {
+    const cats = [{ id: 'continue', type: 'virtual', rule: 'continue' }, { id: 'recent', type: 'virtual', rule: 'recent' }];
+    const list = [
+        { title: 'Old', kind: 'movie', resume: { updatedAt: 1 }, lastPlayed: 0 },
+        { title: 'New', kind: 'show', resume: { updatedAt: 9 }, lastPlayed: 0 },
+        { title: 'Plain', kind: 'movie', lastPlayed: 0 }
+    ];
+    assert.deepStrictEqual(Nav.itemsIn('continue', cats, list).map(g => g.title), ['New', 'Old']);
+    assert.deepStrictEqual(Nav.itemsIn('recent', cats, list), []);
+});

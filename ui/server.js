@@ -43,6 +43,8 @@ const { createStreamer } = require('./lib/video/stream');
 const { createSubs } = require('./lib/video/subs');
 const { createJobQueue } = require('./lib/video/jobs');
 const { createVideoRoutes } = require('./lib/video/routes');
+const { createMedia } = require('./lib/media/routes');
+const { createTmdb } = require('./lib/media/tmdb');
 const { serveFile } = require('./lib/serve');
 const { createJournal } = require('./lib/importer/journal');
 const { createSafeMover } = require('./lib/importer/safemove');
@@ -87,6 +89,7 @@ let pauseHook = () => {};   // told when the pause menu should come up or go awa
 let restartHook = null;     // the app: start again on the code on disk (after an update)
 let packagedUpdater = null; // an installed copy (installer, AppImage, portable): updates from GitHub Releases (lib/packagedupdater.js)
 let activityHook = () => {};    // the app: a controller was used (kiosk mode brings the menu to the front)
+let mediaPlayingHook = () => {}; // the app: a movie started or stopped playing (keeps the screen awake while one does)
 let lastError = null;   // last failed launch, shown once in the UI
 const jobs = new Map(); // emulator install/uninstall jobs
 let nextJob = 1;
@@ -104,7 +107,7 @@ let startupValidation = null;
 
 // Item model (see lib/items): stable ids, content keys, marks and last played
 const hashCache = createHashCache({ file: path.join(config.itemsDir, 'hashes.json') });
-const items = createItemStore({ dir: config.itemsDir, manifest, getRomsDir: () => config.getRomsDir(), hashCache, log: console.log });
+const items = createItemStore({ dir: config.itemsDir, manifest, getRomsDir: () => config.getRomsDir(), getMediaDir: () => config.getMediaDir(), hashCache, log: console.log });
 const itemState = createItemState({ file: path.join(config.itemsDir, 'state.json'), legacy: config, log: console.log });
 const fullHashes = createFullHashQueue({ cache: hashCache, isBusy: () => isGameRunning() });
 
@@ -128,6 +131,10 @@ const importer = createImporter({
     }
 });
 importer.recover().catch(err => console.error(`[IMPORT] recovery failed: ${err.message}`));
+
+// Movies and shows (see lib/media)
+const tmdb = createTmdb({ getKey: () => config.getTmdbKey(), cacheDir: path.join(path.dirname(config.configFile), 'media-meta'), isBusy: () => isGameRunning(), log: console.log });
+const media = createMedia({ items, itemState, tmdb, config, onPlaying: playing => mediaProgress(playing), sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a), log: console.log });
 
 // Video playback (see lib/video): ffmpeg lookup, probe, play plans, remux/transcode, subtitles, background jobs
 const videoCacheBase = path.join(path.dirname(config.configFile), 'media-cache');
@@ -1633,6 +1640,8 @@ function createServer(onGameState) {
                     const { romsDir, scanned, validations } = await validateLibrary();
                     const covers = artworkFor(romsDir);
                     const records = await items.refreshFrom(scanned, romsDir);
+                    await items.refreshMedia();
+                    videoRoutes.enqueueFor(items.list().filter(r => r.root === 'media').map(r => ({ contentKey: r.contentKey, abs: path.join(config.getMediaDir(), ...r.path.split('/')) })));
                     if (!itemState.isMigrated()) itemState.importLegacy([...records.values()]);
                     for (const g of scanned) { const rec = records.get(g.path); if (rec) g.id = rec.id; }   // a moved game keeps its id, and so its cover
                     covers.ensure(scanned);
@@ -1655,6 +1664,7 @@ function createServer(onGameState) {
                     const have = new Set(scanned.map(g => g.path));
                     const onServer = theirs ? theirs.games.filter(g => !have.has(g.path)).map(g => ({ ...g, kind: 'game', categoryId: g.console, remote: true, installed: installed.has(g.emulator), art: null })) : [];
                     games.push(...onServer);
+                    const mediaTiles = media.tiles();
                     // Games you have come first: starred, then backlog, then everything else; within each tier, most recently played first, then title.
                     for (const g of games) {
                         const rec = g.remote ? null : records.get(g.path);
@@ -1666,8 +1676,11 @@ function createServer(onGameState) {
                         g.status = isStar ? 'star' : isBacklog ? 'backlog' : 'none';
                         g.lastPlayed = rec ? itemState.getLastPlayed(rec) : 0;
                     }
+                    games.push(...mediaTiles);
                     const tierOf = g => (g.remote ? 3 : g.favorite ? 0 : g.backlog ? 1 : 2);
+                    const groupOf = g => (g.remote ? 2 : (g.kind === 'movie' || g.kind === 'show') ? 1 : 0);
                     games.sort((a, b) => {
+                        if (groupOf(a) !== groupOf(b)) return groupOf(a) - groupOf(b);
                         const tierDiff = tierOf(a) - tierOf(b);
                         if (tierDiff !== 0) {
                             return tierDiff;
@@ -1692,6 +1705,11 @@ function createServer(onGameState) {
                         nextStatus = body.favorite ? 'star' : 'none';
                     }
                     let rec = typeof body.itemId === 'string' && body.itemId ? items.get(body.itemId) : null;
+                    if (nextStatus && typeof body.itemId === 'string') {
+                        // movies and shows: marks live in state.json only
+                        const mrec = rec && rec.root === 'media' && rec.kind === 'movie' ? rec : (media.shows().some(s => s.id === body.itemId) ? { id: body.itemId, root: 'media' } : null);
+                        if (mrec) { itemState.setMark(mrec, nextStatus); return sendJson(res, 200, { itemId: body.itemId, status: nextStatus, favorite: nextStatus === 'star', backlog: nextStatus === 'backlog' }); }
+                    }
                     if (rec && rec.root !== 'games') rec = null;
                     const gamePath = rec ? rec.path : body.path;
                     if (typeof gamePath !== 'string' || !gamePath || !nextStatus) {
@@ -1812,7 +1830,7 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { setup: setupControllers(ids) });
                 }
                 if (route === 'GET /api/settings') {
-                    return sendJson(res, 200, { romsDir: config.getRomsDir(), mediaDir: config.getMediaDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), build: buildInfo.readBuildInfo(), ...await emulatorStates() });
+                    return sendJson(res, 200, { romsDir: config.getRomsDir(), mediaDir: config.getMediaDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), media: config.getMediaPrefs(), tmdb: { hasKey: !!config.getTmdbKey() }, build: buildInfo.readBuildInfo(), ...await emulatorStates() });
                 }
                 if (route === 'POST /api/settings') {
                     const body = await readJson(req);
@@ -1831,6 +1849,7 @@ function createServer(onGameState) {
                         fs.mkdirSync(body.mediaDir, { recursive: true });
                         config.setMediaDir(body.mediaDir);
                     }
+                    if (body.media && typeof body.media === 'object') config.setMediaPrefs(body.media);
                     if (typeof body.autoControllers === 'boolean') config.setAutoControllers(body.autoControllers);
                     if (typeof body.switchTuning === 'boolean') config.setSwitchTuning(body.switchTuning);
                     if (body.launchFullscreen !== undefined) {
@@ -1938,6 +1957,7 @@ function createServer(onGameState) {
                     }
                 }
                 if (url.pathname.startsWith('/api/media/') || url.pathname.startsWith('/api/video/')) {
+                    if (await media.handle(route, url, req, res)) return;
                     if (await videoRoutes.handle(route, url, req, res)) return;
                 }
                 if (route === 'POST /api/process-roms') {
@@ -1979,7 +1999,9 @@ function createServer(onGameState) {
 let activeHttpServer = null;
 
 // Starts the server on localhost only. port 0 picks a free port.
-function start({ port = 3000, onGameState, onPause, onRestart, onActivity, packagedUpdater: packaged } = {}) {
+function start({ port = 3000, onGameState, onPause, onRestart, onActivity, onMediaPlaying, mediaPlayingMs, packagedUpdater: packaged } = {}) {
+    if (onMediaPlaying) mediaPlayingHook = onMediaPlaying;
+    if (mediaPlayingMs > 0) mediaPlayingTimeout = mediaPlayingMs;
     if (packaged !== undefined) packagedUpdater = packaged || null;
     if (onPause) pauseHook = onPause;
     if (onRestart) restartHook = onRestart;
@@ -2025,7 +2047,7 @@ function start({ port = 3000, onGameState, onPause, onRestart, onActivity, packa
 // it works whatever window has the focus.
 const idle = idleLib.createIdle({
     getSettings: () => config.getIdle(),
-    gameRunning: () => isGameRunning(),
+    gameRunning: () => isGameRunning() || mediaPlaying(),
     sleep: async () => { const r = await system.power('sleep'); if (!r.ok) console.error(`[IDLE] could not sleep: ${r.message}`); },
     log: console.log
 });
@@ -2042,6 +2064,32 @@ function watchControllers() {
         before = now;
     });
     setInterval(() => idle.tick().catch(() => {}), 15000).unref();
+}
+
+// A movie is playing while the player's last progress report said playing and is under 30 s old (it reports every few
+// seconds; a closed tab or a crashed player stops reporting). The idle timer waits while one plays, and the app is told on
+// each change so it can keep the display awake. Background jobs still only wait for games.
+let mediaPlayingTimeout = Number(process.env.EMU_MEDIA_PLAYING_MS) > 0 ? Number(process.env.EMU_MEDIA_PLAYING_MS) : 30000;
+let lastPlayingAt = 0;
+let mediaPlayingNow = false;
+let mediaPlayingTimer = null;
+const mediaPlaying = () => lastPlayingAt > 0 && Date.now() - lastPlayingAt < mediaPlayingTimeout;
+function refreshMediaPlaying() {
+    const now = mediaPlaying();
+    if (now && !mediaPlayingTimer) {
+        mediaPlayingTimer = setInterval(refreshMediaPlaying, Math.min(10000, mediaPlayingTimeout));
+        mediaPlayingTimer.unref();
+    } else if (!now && mediaPlayingTimer) {
+        clearInterval(mediaPlayingTimer);
+        mediaPlayingTimer = null;
+    }
+    if (now === mediaPlayingNow) return;
+    mediaPlayingNow = now;
+    try { mediaPlayingHook(now); } catch (err) { console.error(`[MEDIA] playing hook failed: ${err.message}`); }
+}
+function mediaProgress(playing) {
+    lastPlayingAt = playing ? Date.now() : 0;
+    refreshMediaPlaying();
 }
 
 // Whether a game (or an emulator's own window) is up: the app keeps its window on screen only when not

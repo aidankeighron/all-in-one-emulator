@@ -12,6 +12,7 @@ process.env.HOME = home;
 process.env.XDG_CONFIG_HOME = cfgHome;
 process.env.APPDATA = cfgHome;
 process.env.ROMS_DIR = roms;
+process.env.MEDIA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'media-'));
 fs.mkdirSync(path.join(roms, 'wii'), { recursive: true });
 fs.mkdirSync(path.join(roms, 'gamecube'), { recursive: true });
 for (const n of ['Alpha', 'Bravo']) fs.writeFileSync(path.join(roms, 'wii', `${n}.iso`), `bytes of ${n}`);

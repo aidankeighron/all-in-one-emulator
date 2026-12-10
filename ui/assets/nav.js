@@ -5,8 +5,10 @@
     function tierRank(g) {
         return g.remote ? 3 : (g.favorite || g.status === 'star') ? 0 : (g.backlog || g.status === 'backlog') ? 1 : 2;
     }
+    // Games first, then movies and shows, then games from the other computer
+    function groupRank(g) { return g.remote ? 2 : (g.kind === 'movie' || g.kind === 'show') ? 1 : 0; }
     function sortTiered(list) {
-        return list.slice().sort((a, b) => (tierRank(a) - tierRank(b)) || ((b.lastPlayed || 0) - (a.lastPlayed || 0)) || a.title.localeCompare(b.title));
+        return list.slice().sort((a, b) => (groupRank(a) - groupRank(b)) || (tierRank(a) - tierRank(b)) || ((b.lastPlayed || 0) - (a.lastPlayed || 0)) || a.title.localeCompare(b.title));
     }
 
     function itemsIn(categoryId, categories, items) {
@@ -62,7 +64,7 @@
         try { storage.setItem(KEY, JSON.stringify(mem)); } catch { /* private mode: nothing remembered */ }
     }
 
-    const api = { itemsIn, visibleCategories, stepCategory, pagesFor, triggerEdges, readMemory, writeMemory, tierRank, sortTiered, MEMORY_KEY: KEY };
+    const api = { itemsIn, visibleCategories, stepCategory, pagesFor, triggerEdges, readMemory, writeMemory, tierRank, groupRank, sortTiered, MEMORY_KEY: KEY };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Nav = api;
 })(typeof window !== 'undefined' ? window : globalThis);

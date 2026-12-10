@@ -99,4 +99,4 @@ async function classify(file, { size = null, manifest } = {}) {
     return out('unknown', 'none', `Not a game, movie or archive type (.${ext || 'no extension'})`);
 }
 
-module.exports = { classify, VIDEO_EXT, SUB_EXT, ARCHIVE_EXT };
+module.exports = { classify, VIDEO_EXT, SUB_EXT, ARCHIVE_EXT, parseEpisode, parseMovie };

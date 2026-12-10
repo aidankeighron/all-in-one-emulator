@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, powerSaveBlocker, screen, shell } = require('electron');
 const path = require('path');
 const config = require('../ui/lib/config');
 const server = require('../ui/server');
@@ -45,6 +45,16 @@ function onActivity() {
     if (!kiosk || !win || server.isGameRunning()) return;
     if (win.isFocused() && win.isVisible() && !win.isMinimized()) return;
     bringBack();
+}
+
+// A movie is playing: keep the display awake (one blocker at most), let it sleep again when it stops or the app quits
+let displayBlocker = null;
+function onMediaPlaying(on) {
+    if (on && displayBlocker === null) displayBlocker = powerSaveBlocker.start('prevent-display-sleep');
+    else if (!on && displayBlocker !== null) {
+        if (powerSaveBlocker.isStarted(displayBlocker)) powerSaveBlocker.stop(displayBlocker);
+        displayBlocker = null;
+    }
 }
 
 // A fullscreen menu would cover the emulator window, so get out of the way while a game runs. When the game ends, in any
@@ -211,7 +221,7 @@ async function createWindow() {
     }
 
     const packagedUpdater = createPackagedUpdater();
-    const { port } = await server.start({ port: 0, onGameState, onPause, onRestart: restartApp, onActivity, packagedUpdater });
+    const { port } = await server.start({ port: 0, onGameState, onPause, onRestart: restartApp, onActivity, onMediaPlaying, packagedUpdater });
     serverPort = port;
     if (packagedUpdater) {
         // Checked a few seconds after every start (and when Settings -> System opens, by the page), then every hour for a
@@ -294,6 +304,7 @@ if (!app.requestSingleInstanceLock()) {
     app.whenReady().then(createWindow);
     let daemonStoppedForQuit = false;
     app.on('before-quit', (event) => {
+        onMediaPlaying(false);
         if (daemonStoppedForQuit || !daemonLifecycle.isRunning()) {
             return;
         }

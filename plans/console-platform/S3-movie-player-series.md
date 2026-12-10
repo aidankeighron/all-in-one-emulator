@@ -1,6 +1,6 @@
 # S3 Movie player and series (with TMDB metadata)
 
-Status: not started. Round 2 (after S4). Builder: [sonnet].
+Status: built 2026-12-10 (Round 2). Round 2 (after S4). Builder: [sonnet].
 Depends on: S0 (items, watch state by content key), S1 (Movies, Series, Continue watching categories), S2 (files
 arrive in `<mediaDir>/Movies` and `<mediaDir>/Series`), S4 (playback plan and fallback streams).
 
@@ -102,3 +102,18 @@ type MediaMatch = { schemaVersion: 1; matches: { [key: string]: { tmdbId: number
 ## Not in S3
 
 Conversion to 1080p (paused), profiles, skip intro / credits detection (later idea), streaming to other devices (S8).
+
+## As built (2026-12-10)
+
+Files: `ui/lib/media/{scan,series,watch,tmdb,routes}.js`, `ui/assets/{playerlogic,playerui}.js`; `items.js` has a `media` root
+(`refreshMedia`, `ensureContentKey`); tests `media-scan`, `items-media`, `series`, `watchstate`, `playerlogic`, `tmdb`,
+`server-media`, plus new `nav` cases. `npm test` 479 pass. Deviations and corrections:
+
+- **Y on a show tile** opens the episode list as designed; **X** still cycles the mark (X and Y both cycle it on games and movies).
+- Marks for movies and shows live only in `state.json`; `config.json` is not touched. `/api/favorites` accepts media ids.
+- Movies and shows appear in *Everything* after all games and never in *Recently played*; `nav.js` `groupRank` sorts games, then media, then remote games.
+- "Watched" at 92 %, or under 3 minutes left only for videos of 20+ minutes (a short clip is not watched at once).
+- The movie playing keeps the display awake (Electron `powerSaveBlocker`) and defers the idle action; background jobs still only look at `isGameRunning()`.
+- The on-screen keyboard cap is 512 characters for the TMDB key entry (128 elsewhere); Ctrl+V pastes.
+- The TMDB logo is not committed (the notice text and a themoviedb.org link are shown); add the official logo file before a public release (owner check).
+- Owner-only: real TMDB key, real controller, real HDR/4K files (see Round 2 owner checks).

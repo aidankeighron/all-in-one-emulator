@@ -212,6 +212,11 @@
             z-index: 3;
         }
 
+        .badge-movies { background: linear-gradient(to bottom, #b07cf0, #7b43c8); }
+        .badge-series { background: linear-gradient(to bottom, #f0b04a, #d1861c); }
+        .unwatched-badge { position: absolute; top: 8px; right: 8px; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 12px; background: #e0312c; color: #fff; font-weight: 800; font-size: 13px; z-index: 3; padding: 0 6px; }
+        .tile-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; z-index: 3; }
+        .tile-progress i { display: block; height: 100%; background: #fff; }
         .badge-wii { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
         .badge-gamecube { background: linear-gradient(to bottom, #8a63c9, #5b3a9c); }
         .badge-switch { background: linear-gradient(to bottom, #f0525c, #d0222e); }
@@ -1139,6 +1144,7 @@
                     <button class="tab" role="tab" data-tab="general" onclick="setTab('general')">Sound &amp; controls</button>
                     <button class="tab" role="tab" data-tab="mappings" onclick="setTab('mappings')">Mappings</button>
                     <button class="tab" role="tab" data-tab="library" onclick="setTab('library')">Game library</button>
+                    <button class="tab" role="tab" data-tab="movies" onclick="setTab('movies')">Movies</button>
                     <button class="tab" role="tab" data-tab="system" onclick="setTab('system')">System</button>
                 </div>
             </div>
@@ -1263,6 +1269,29 @@
                         <div class="mp-actions" id="maps-actions"></div>
                     </div>
                 </div>
+            </div>
+
+            <div class="tab-pane" data-pane="movies" hidden>
+                <section class="set-card wide">
+                    <div class="emu-row">
+                        <div class="info"><div class="name">TMDB key</div><div class="desc" id="tmdb-state">No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.</div></div>
+                        <button class="btn" id="tmdb-enter" onclick="tmdbEnterKey()">Enter key</button>
+                        <button class="btn" id="tmdb-remove" onclick="tmdbRemoveKey()" style="display:none">Remove key</button>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">Posters and episode names</div><div class="desc" id="tmdb-progress">Looks up each movie and show once and keeps the answer on this computer.</div></div>
+                        <button class="btn" onclick="tmdbFetch()">Fetch posters now</button>
+                        <button class="btn" onclick="PlayerUI.matches()">Fix matches</button>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">Autoplay next episode</div><div class="desc">After an episode ends, the next one starts after 10 seconds. B cancels.</div></div>
+                        <button class="btn" id="autoplay-toggle" onclick="toggleAutoplay()">On</button>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">About movie data</div><div class="desc">This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noopener">themoviedb.org</a></div></div>
+                    </div>
+                    <div id="video-checks"></div>
+                </section>
             </div>
 
             <div class="tab-pane" data-pane="system" hidden>
@@ -1518,6 +1547,8 @@
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
     <script src="/assets/importui.js"></script>
+    <script src="/assets/playerlogic.js"></script>
+    <script src="/assets/playerui.js"></script>
     <script src="/assets/setupui.js"></script>
     <script>
         // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 4 x 3)
@@ -1872,7 +1903,7 @@
                         selectedIndex = i;
                         renderFocus();
                         const live = allGames.find(g => g.path === game.path) || game;
-                        openSaveSheet(live);
+                        openGame(live);
                     });
                 }
                 else if (game) {
@@ -1885,6 +1916,8 @@
                         ${validationBadgeHtml(game)}
                         ${game.art ? `<img class="channel-art" src="${game.art}" alt="" draggable="false">` : ''}
                         <span class="channel-badge ${badgeClass}">${escapeHtml(game.console)}</span>
+                        ${game.unwatched ? `<span class="unwatched-badge" title="Unwatched episodes">${game.unwatched}</span>` : ''}
+                        ${game.progress ? `<div class="tile-progress"><i style="width:${Math.round(game.progress * 100)}%"></i></div>` : ''}
                         <div class="channel-title">${escapeHtml(game.title)}</div>
                     `;
                     const img = channel.querySelector('img');
@@ -1902,7 +1935,7 @@
                         selectedIndex = i;
                         renderFocus();
                         const live = allGames.find(g => g.path === game.path) || game;
-                        openSaveSheet(live);
+                        openGame(live);
                     });
                 } else {
                     channel.className = 'wii-channel channel-empty';
@@ -1970,6 +2003,7 @@
 
         function sortGamesList(list) {
             return list.sort((a, b) => {
+                if (Nav.groupRank(a) !== Nav.groupRank(b)) return Nav.groupRank(a) - Nav.groupRank(b);
                 const tierDiff = gameTierRank(a) - gameTierRank(b);
                 if (tierDiff !== 0) {
                     return tierDiff;
@@ -2248,7 +2282,7 @@
             [...'!@#$%&*-_.?'].map(ch => ({ ch })),
             [{ type: 'shift', label: 'Shift' }, { type: 'show', label: 'Show' }, { type: 'space', label: 'space' }, { type: 'delete', label: 'Delete' }, { type: 'cancel', label: 'Cancel' }, { type: 'ok', label: 'OK' }]
         ];
-        const pw = { open: false, text: '', shift: false, show: false, r: 1, c: 0, then: null, busy: false, submit: null };
+        const pw = { open: false, text: '', shift: false, show: false, r: 1, c: 0, then: null, busy: false, submit: null, max: 128 };
         // The administrator prompt also offers the system's own password box (needs a keyboard), in case the menu's check fails
         const pwRows = () => (pw.submit === adminSubmit ? [...PW_ROWS.slice(0, -1), [...PW_ROWS[PW_ROWS.length - 1], { type: 'system', label: 'System box' }]] : PW_ROWS);
         function pwRender() {
@@ -2262,8 +2296,8 @@
             document.querySelectorAll('#pw-keys .kb-key').forEach(el => el.addEventListener('click', () => { pw.r = Number(el.dataset.r); pw.c = Number(el.dataset.c); pwPress(); }));
         }
         // submit(value): resolves true when it was right, or a message to show (then it is asked again)
-        function askPassword(text, then, { title = 'Administrator password', eyebrow = 'Administrator', submit = adminSubmit } = {}) {
-            Object.assign(pw, { open: true, text: '', shift: false, show: false, r: 1, c: 0, then, busy: false, submit });
+        function askPassword(text, then, { title = 'Administrator password', eyebrow = 'Administrator', submit = adminSubmit, max = 128 } = {}) {
+            Object.assign(pw, { open: true, text: '', shift: false, show: false, r: 1, c: 0, then, busy: false, submit, max });
             document.getElementById('pw-title').textContent = title;
             document.querySelector('#pw-overlay .eyebrow').textContent = eyebrow;
             document.getElementById('pw-text').textContent = text;
@@ -2277,7 +2311,7 @@
             lastInputTime = Date.now() + 400;
             if (!quiet) Sfx.play('back');
         }
-        function pwType(ch) { if (pw.text.length < 128) pw.text += pw.shift ? ch.toUpperCase() : ch; }
+        function pwType(ch) { if (pw.text.length < pw.max) pw.text += pw.shift ? ch.toUpperCase() : ch; }
         async function adminSubmit(value) {
             const res = await fetch('/api/admin/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: value }) });
             return res.ok ? true : ((await res.json()).message || 'That did not work.');
@@ -2700,7 +2734,12 @@
             if (zone === 'category') return void ddOpen(document.getElementById('category-select'));
             if (onControllers()) return padAction('a');
             const game = currentGame();
-            if (game) openSaveSheet(game);
+            if (game) openGame(game);
+        }
+        // Movies and shows open the player; games open the save sheet
+        function openGame(game) {
+            if (game && (game.kind === 'movie' || game.kind === 'show')) return window.PlayerUI ? PlayerUI.play(game) : undefined;
+            return openSaveSheet(game);
         }
 
         let toastTimer = null;
@@ -3521,7 +3560,7 @@
         }
 
         // ---- Settings tabs: Games / Sound & controls / Mappings / Game library / System (LB and RB switch) ----
-        const TABS = ['games', 'general', 'mappings', 'library', 'system'];
+        const TABS = ['games', 'general', 'mappings', 'library', 'movies', 'system'];
         let settingsTab = 'games';
 
         function setTab(name, quiet) {
@@ -3531,6 +3570,7 @@
             settingsTab = name;
             document.querySelectorAll('#settings-overlay .tab-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
             document.querySelectorAll('#settings-overlay .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === name); t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
+            if (name === 'movies') moviesRefresh();
             if (name === 'system') {
                 sysRefresh().then(() => {
                     if (sys.data && sys.data.platform !== 'win32') {
@@ -3559,6 +3599,52 @@
                     setPadFocus(document.querySelector('#settings-overlay .tab.active'));
                 }
             }
+        }
+
+        // ---- Movies tab: TMDB key, posters, autoplay ----
+        async function moviesRefresh() {
+            try {
+                const d = await (await fetch('/api/settings')).json();
+                window.mediaPrefs = d.media || { autoplayNext: true };
+                const has = !!(d.tmdb && d.tmdb.hasKey);
+                document.getElementById('tmdb-state').textContent = has ? 'Key saved. Posters and episode names come from TMDB.' : 'No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.';
+                document.getElementById('tmdb-enter').textContent = has ? 'Change key' : 'Enter key';
+                document.getElementById('tmdb-remove').style.display = has ? '' : 'none';
+                document.getElementById('autoplay-toggle').textContent = window.mediaPrefs.autoplayNext ? 'On' : 'Off';
+            } catch { /* leave as is */ }
+        }
+        function tmdbEnterKey() {
+            askPassword('Your TMDB API key (the v3 key is recommended)', null, {
+                title: 'TMDB key', eyebrow: 'Movies', max: 512,
+                submit: async value => {
+                    const res = await fetch('/api/media/tmdb/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: value }) });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) return data.message || 'That key did not work.';
+                    moviesRefresh(); showToast('TMDB key saved');
+                    return true;
+                }
+            });
+        }
+        async function tmdbRemoveKey() {
+            await fetch('/api/media/tmdb/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: '' }) });
+            moviesRefresh(); showToast('TMDB key removed');
+        }
+        async function tmdbFetch() {
+            const res = await fetch('/api/media/tmdb/fetch', { method: 'POST' });
+            if (!res.ok) return showToast((await res.json().catch(() => ({}))).message || 'Could not start');
+            showToast('Fetching posters…');
+            const poll = setInterval(async () => {
+                const d = await (await fetch('/api/media/tmdb/status')).json().catch(() => null);
+                const p = d && d.progress;
+                const el = document.getElementById('tmdb-progress');
+                if (p && el) el.textContent = p.running ? `Fetching ${p.done} of ${p.total}…` : `Done: ${p.done} of ${p.total}${p.failed ? `, ${p.failed} failed` : ''}`;
+                if (!p || !p.running) { clearInterval(poll); loadGames(); }
+            }, 1200);
+        }
+        async function toggleAutoplay() {
+            const next = !(window.mediaPrefs || { autoplayNext: true }).autoplayNext;
+            await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { autoplayNext: next } }) });
+            moviesRefresh();
         }
 
         // ---- System tab: restart, shut down, close the menu, kiosk mode (Ubuntu) ----
@@ -5564,7 +5650,7 @@
         let trigStep = 0, trigNext = 0;       // a category step waiting for the home grid to take it (-1 or 1), and when a held trigger repeats
         function homeGridActive(st) {
             return !isPauseWindow && st.count > 0 && !gameRunning && !pw.open && !cf.open && !pm.open && !dd.open && !settingsOpen && !plr.open
-                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open;
+                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open);
         }
         function pollGamepad() {
             const st = readPads();
@@ -5593,7 +5679,7 @@
                 else if (held && now >= trigNext) { trigStep = held; trigNext = now + 250; }
                 else if (!held) trigNext = 0;
             } else { trigStep = 0; trigNext = 0; }
-            if (st.scroll && st.count > 0 && (!gameRunning || pause.open)) {
+            if (st.scroll && st.count > 0 && (!gameRunning || pause.open) && !(window.PlayerUI && PlayerUI.open)) {
                 padScroll(st.scroll);
             }
             const pairChord = pair.open && pair.screen !== 'helper' && !joycondOn();
@@ -5633,6 +5719,11 @@
                     else if (now - lastInputTime > 180) {
                         if (st.left || st.up) { confirmMove(-1); lastInputTime = now; }
                         else if (st.right || st.down) { confirmMove(1); lastInputTime = now; }
+                    }
+                } else if (window.PlayerUI && PlayerUI.open) {
+                    if (now - lastInputTime > 150) {
+                        const w = PlayerUI.pad(st);
+                        if (w) lastInputTime = now + w;
                     }
                 } else if (pm.open) {
                     if (now - lastInputTime > 150) {
@@ -5711,6 +5802,7 @@
                     else if (st.lb) { pagePress(-1); lastInputTime = now; }
                     else if (st.b && zone === 'category') { zone = 'grid'; Sfx.play('back'); ensureValidFocus(); renderFocus(); lastInputTime = now + 250; }
                     else if (onControllers() && (st.x || st.y || (st.b && zone === 'grid'))) { padAction(st.y ? 'y' : st.b ? 'b' : 'x'); lastInputTime = now + 400; }
+                    else if (st.y && zone === 'grid' && currentGame() && currentGame().kind === 'show') { PlayerUI.episodes(currentGame().itemId); lastInputTime = now + 400; }
                     else if ((st.x || st.y) && zone === 'grid') { toggleFavorite(currentGame()); lastInputTime = now + 400; }
                     else if (st.a) { activate(); lastInputTime = now + 500; }
                     else if (dir) { navigate(dir); lastInputTime = now; }
@@ -5745,7 +5837,8 @@
                 if (e.key === 'Escape') pwClose();
                 else if (e.key === 'Enter') pwSubmit();
                 else if (e.key === 'Backspace') { pw.text = pw.text.slice(0, -1); pwRender(); }
-                else if (e.key.length === 1) { pw.text += e.key; pwRender(); }
+                else if (e.key.length === 1 && !(e.ctrlKey || e.metaKey)) { if (pw.text.length < pw.max) pw.text += e.key; pwRender(); }
+                else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { pw.text = (pw.text + t.trim()).slice(0, pw.max); pwRender(); }).catch(() => {});
                 return e.preventDefault();
             }
             if (cf.open) {
@@ -5764,6 +5857,7 @@
             }
             if (window.SetupUI && SetupUI.open) { if (SetupUI.key(e)) e.preventDefault(); return; }
             if (window.ImportUI && ImportUI.open) { if (ImportUI.key(e)) e.preventDefault(); return; }
+            if (window.PlayerUI && PlayerUI.open) { if (PlayerUI.key(e)) e.preventDefault(); return; }
             if (dd.open) {
                 if (e.key === 'Escape') ddClose();
                 else if (e.key === 'Enter' || e.key === ' ') ddChoose();
@@ -5810,6 +5904,7 @@
             else if (e.key === '[' || (e.shiftKey && e.key === 'PageUp')) { categoryStep(-1); e.preventDefault(); }
             else if (e.key === 'PageDown') pagePress(1);
             else if (e.key === 'PageUp') pagePress(-1);
+            else if (e.key.toLowerCase() === 'e' && zone === 'grid' && !onControllers() && currentGame() && currentGame().kind === 'show') PlayerUI.episodes(currentGame().itemId);
             else if (['f', 'x', 'y'].includes(e.key.toLowerCase()) && zone === 'grid' && !onControllers()) toggleFavorite(currentGame());
             else if (['x', 'y'].includes(e.key.toLowerCase()) && onControllers()) padAction(e.key.toLowerCase());
             else if ((e.key === 'Delete' || e.key === 'Backspace') && onControllers()) padAction('b');
@@ -5845,6 +5940,7 @@
         } else {
             Sfx.load().then(() => { Sfx.play('boot'); Sfx.startMusic(); }).catch(() => {});
             reportVideoCaps();
+            fetch('/api/settings').then(r => r.json()).then(d => { window.mediaPrefs = d.media || { autoplayNext: true }; }).catch(() => {});
             // The menu's music is for the menu: it stops while another window is in front or the menu is minimised
             const menuAway = () => Sfx.setAway(document.hidden || !document.hasFocus());
             window.addEventListener('blur', menuAway);

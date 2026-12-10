@@ -13,6 +13,7 @@ process.env.HOME = home;
 process.env.XDG_CONFIG_HOME = cfgHome;
 process.env.APPDATA = cfgHome;
 process.env.ROMS_DIR = roms;
+process.env.MEDIA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'media-'));
 process.env.EMU_NO_DAEMON = '1';
 process.env.EMU_NO_HOTKEY = '1';
 

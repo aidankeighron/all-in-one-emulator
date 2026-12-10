@@ -80,27 +80,27 @@ down this list in order. Each piece's spec has the files, data shapes, steps and
 
 ## 3. S3 movie player and series ([P3-s3-player-series.md](P3-s3-player-series.md))
 
-- [ ] P3.1 [sonnet] classify exports, `media/scan.js`, media root in `items.js` (+ `ensureContentKey`), server refresh,
+- [x] P3.1 [sonnet] classify exports, `media/scan.js`, media root in `items.js` (+ `ensureContentKey`), server refresh,
       `MEDIA_DIR` lines in ten server tests; `test/media-scan.test.js`, `test/items-media.test.js`.
       Verify: those tests, `test/items.test.js` unmodified and green, `npm test` green.
-- [ ] P3.2 [sonnet] `media/series.js` + `test/series.test.js`.
-- [ ] P3.3 [sonnet] `itemstate.markWatched`, legacy-mirror skip, `media/watch.js`, `media/routes.js` (watch/progress/
+- [x] P3.2 [sonnet] `media/series.js` + `test/series.test.js`.
+- [x] P3.3 [sonnet] `itemstate.markWatched`, legacy-mirror skip, `media/watch.js`, `media/routes.js` (watch/progress/
       show/items/art), media tiles in `/api/games`, group order in `nav.js`, `/api/favorites` for media;
       `test/watchstate.test.js`, new `test/nav.test.js` cases.
       Verify: tests; `test/itemstate.test.js` unmodified and green; `curl /api/games` with a temp `MEDIA_DIR` lists a
       movie tile and one show tile.
-- [ ] P3.3b **[opus]** `mediaPlaying()`, idle uses it, `onMediaPlaying` hook, `powerSaveBlocker` in `electron/main.js`.
+- [x] P3.3b **[opus]** `mediaPlaying()`, idle uses it, `onMediaPlaying` hook, `powerSaveBlocker` in `electron/main.js`.
       Verify: the server-media hook test; read the main.js diff (one blocker at most, stopped on false and on quit).
-- [ ] P3.4 [sonnet] `ui/assets/playerlogic.js` (+ `test/playerlogic.test.js`), `ui/assets/playerui.js`, hooks in
+- [x] P3.4 [sonnet] `ui/assets/playerlogic.js` (+ `test/playerlogic.test.js`), `ui/assets/playerui.js`, hooks in
       `index.html` (`pollGamepad` after `cf.open`, `keydown`, `homeGridActive`, `padScroll`, `activate`, tile clicks).
       Verify: test; quick manual run in `npm run server` with a WebM in `MEDIA_DIR` (keyboard is enough here; P5 does the pad).
-- [ ] P3.5 [sonnet] tiles (art/title card, progress bar, badge), show-tile A/Y/X, episode sheet, autoplay countdown,
+- [x] P3.5 [sonnet] tiles (art/title card, progress bar, badge), show-tile A/Y/X, episode sheet, autoplay countdown,
       Continue watching, media prefs (`autoplayNext`).
       Verify: manual run as above; `npm test` green.
-- [ ] P3.6 [sonnet] `media/tmdb.js`, TMDB config + routes, Settings -> Movies tab, fix-match screen, art route;
+- [x] P3.6 [sonnet] `media/tmdb.js`, TMDB config + routes, Settings -> Movies tab, fix-match screen, art route;
       `test/tmdb.test.js`. (Check `research.md` R-TMDB first.)
       Verify: test (no key -> zero fetch calls; key never in captured logs); `GET /api/settings` has no key value.
-- [ ] P3.7 [sonnet] `test/server-media.test.js`, README "Movies and shows", S3 spec "As built" + corrections; commit
+- [x] P3.7 [sonnet] `test/server-media.test.js`, README "Movies and shows", S3 spec "As built" + corrections; commit
       `S3: movie player, resume, series, TMDB metadata`.
       Verify: `npm test` green; `git show --stat` has no media or binaries.
 

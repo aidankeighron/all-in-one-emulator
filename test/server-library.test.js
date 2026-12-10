@@ -11,6 +11,7 @@ process.env.HOME = home;
 process.env.XDG_CONFIG_HOME = cfgHome;
 process.env.APPDATA = cfgHome;   // config.js reads APPDATA, not XDG_CONFIG_HOME, on win32
 process.env.ROMS_DIR = roms;
+process.env.MEDIA_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'media-'));
 fs.mkdirSync(path.join(roms, 'wii'), { recursive: true });
 fs.writeFileSync(path.join(roms, 'wii', 'Wii Sports.iso'), 'mine');
 

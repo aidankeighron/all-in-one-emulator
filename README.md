@@ -386,6 +386,53 @@ A file named after an event replaces just that sound. Reopen Settings after addi
 off or change the effects and music volume in Settings -> Sound. No sound files are bundled: use
 recordings you have the right to use. Set `SOUNDS_DIR` to keep the pack somewhere else.
 
+## Movies and shows
+
+Movies and shows sit next to your games as tiles under the **Movies** and **Series** categories (LT / RT changes category).
+The menu never ships, hosts or links to any video: it plays files you already have.
+
+**Folders.** Put files in your media folder (Settings shows where) like this, or let the Import screen do it:
+
+```
+Movies/The Matrix (1999)/The.Matrix.1999.1080p.mkv
+Series/Some Show/Season 01/Some Show - S01E02.mkv
+Series/Some Show/Specials/Some Show - S00E01.mkv
+```
+
+**Player controls.**
+
+| Controller | Keyboard | Does |
+|---|---|---|
+| A | Space / Enter | Play / pause |
+| Left / Right | Left / Right | Back / forward 10 seconds |
+| LT / RT | PageUp / PageDown (or Shift + arrows) | Back / forward 60 seconds |
+| Up / Down | Up / Down | Show / hide the bar |
+| Y | `s` | Subtitles (the list ends with **Episodes...** for shows) |
+| X | `a` | Audio track |
+| Start | Home | Start over (asks once) |
+| B | Esc | Save the place and leave |
+
+**Resume.** The place is saved every 5 seconds and when you leave, by the file's content, so renaming or moving it keeps it.
+Reopening starts 5 seconds before where you stopped. A movie counts as watched at 92 %, or when under 3 minutes remain
+(videos of 20+ minutes). **Start over** restarts from 0 and keeps the watched mark.
+
+**Shows.** A show is one tile with a badge for unwatched episodes. **A** plays the next episode (the half-watched one, else
+the next unwatched); **Y** opens the episode list (**X** there marks a season watched). After an episode ends the next
+one starts after 10 seconds (**B** cancels). Turn this off in Settings, Movies. *Continue watching* lists what you are in
+the middle of.
+
+**Posters and episode names (optional).** Create a free account at themoviedb.org, copy your API key (the *v3 key* is the
+simplest) and enter it in **Settings, Movies, Enter key**. It is stored only in your own `config.json`, never sent to the
+page and never logged. Without a key tiles show the folder name on a plain card. **Fetch posters now** looks each title up
+once and keeps the answer on this computer; **Fix matches** lets you pick the right title. This product uses the TMDB API
+but is not endorsed or certified by TMDB.
+
+**Formats.** MP4 and WebM with H.264/AAC (and what your graphics card decodes) play directly at their original quality.
+MKV and AC-3 / DTS / TrueHD audio are repackaged on the fly, and video this window cannot decode is converted to H.264 at the
+same resolution. That needs **ffmpeg** (see the Windows download button in Settings, Movies, or install it with your package
+manager on Linux). Nothing is ever scaled down. Picture-based subtitles (PGS) can only be burned in, which is slower. While a
+game is running, background work (reading file details, extracting subtitles) pauses.
+
 ## Save slots and cloud saves
 
 Clicking a game opens a sheet from the bottom of the screen: **Which save do you want to play with?**

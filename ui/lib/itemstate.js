@@ -41,7 +41,7 @@ function createItemState({ file, legacy, now = Date.now, log = console.log } = {
             if (!MARKS.includes(mark)) return false;
             entry(item.id).mark = mark;
             save();
-            if (legacy) legacy.setGameStatus(item.path, mark);
+            if (legacy && (!item.root || item.root === 'games')) legacy.setGameStatus(item.path, mark);   // movies and shows are not in config.json
             return true;
         },
         recordPlayed(item, t = now()) {
@@ -54,6 +54,16 @@ function createItemState({ file, legacy, now = Date.now, log = console.log } = {
         setWatch(contentKey, { positionSec, durationSec, watched }) {
             if (!contentKey) return false;
             state.watch[contentKey] = { positionSec: positionSec || 0, durationSec: durationSec || 0, watched: !!watched, updatedAt: now() };
+            save();
+            return true;
+        },
+        // Season / "mark watched": keeps the position; unmarking also resets it to the start
+        markWatched(contentKeys, watched = true) {
+            for (const k of contentKeys || []) {
+                if (!k) continue;
+                const w = state.watch[k] || { positionSec: 0, durationSec: 0 };
+                state.watch[k] = { positionSec: watched ? w.positionSec : 0, durationSec: w.durationSec, watched: !!watched, updatedAt: now() };
+            }
             save();
             return true;
         },

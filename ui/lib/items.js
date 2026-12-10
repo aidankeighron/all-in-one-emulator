@@ -11,7 +11,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const KEEP_MISSING_MS = 30 * DAY;
 const sha1 = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
 
-function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now, log = console.log, keyConcurrency = 2 } = {}) {
+function createItemStore({ dir, manifest, getRomsDir, getMediaDir = null, scanMedia = require('./media/scan').scanMedia, hashCache, now = Date.now, log = console.log, keyConcurrency = 2 } = {}) {
     const file = path.join(dir, 'items.json');
     let items = {};
     let writable = true;
@@ -60,10 +60,12 @@ function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now,
     const abs = (romsDir, rel) => path.join(romsDir, ...rel.split('/'));
 
     // Matches scanned games to records. `scanned` is the output of roms.scanGames for `romsDir`.
-    async function refreshFrom(scanned, romsDir = getRomsDir()) {
+    // `root` is 'games' (scanned = roms.scanGames output) or 'media' (scanned = media/scan.js output, rootDir = media folder).
+    async function refreshFrom(scanned, romsDir = getRomsDir(), root = 'games') {
         const t = now();
+        const isMedia = root === 'media';
         const byPath = new Map();
-        for (const rec of Object.values(items)) if (rec.root === 'games') byPath.set(rec.path, rec);
+        for (const rec of Object.values(items)) if (rec.root === root) byPath.set(rec.path, rec);
         const seen = new Set();
         const result = new Map();   // path -> record
         const fresh = [];           // games with no record at their path
@@ -74,15 +76,15 @@ function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now,
             const rec = byPath.get(g.path);
             if (!rec) { fresh.push({ g, stat }); continue; }
             seen.add(rec.id);
-            touch(rec, g, stat, t);
+            touch(rec, g, stat, t, rootDir(root));
             result.set(g.path, rec);
         }
 
         // Moves: a new path whose bytes match a record that vanished (same size and content key)
-        const vanished = Object.values(items).filter(r => r.root === 'games' && !seen.has(r.id) && r.contentKey);
+        const vanished = Object.values(items).filter(r => r.root === root && !seen.has(r.id) && r.contentKey);
         for (const { g, stat } of fresh) {
             let rec = null;
-            const cached = hashCache && hashCache.get('games', g.path, stat);
+            const cached = hashCache && hashCache.get(root, g.path, stat);
             let key = cached && cached.contentKey;
             const candidates = vanished.filter(r => !seen.has(r.id) && r.size === stat.size);
             if (candidates.length) {
@@ -92,22 +94,26 @@ function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now,
             if (rec) {
                 log(`[ITEMS] ${rec.path} moved to ${g.path}`);
                 rec.path = g.path;
-                rec.categoryId = g.console;
                 rec.title = g.title;
-                rec.game = { emulator: g.emulator, console: g.console };
+                if (isMedia) { rec.kind = g.kind; rec.categoryId = g.categoryId; rec.media = g.media; }
+                else { rec.categoryId = g.console; rec.game = { emulator: g.emulator, console: g.console }; }
                 rec.missingSince = null;
-                if (hashCache && key) hashCache.put('games', g.path, stat, { contentKey: key });
+                if (hashCache && key) hashCache.put(root, g.path, stat, { contentKey: key });
                 seen.add(rec.id);
-                touch(rec, g, stat, t);
+                touch(rec, g, stat, t, rootDir(root));
                 dirty = true;
             } else {
-                let id = g.id;
+                let id = isMedia ? sha1(`${g.categoryId}:${g.path}`) : g.id;
                 const addedAt = t;
                 if (items[id]) {
+                    log(`[ITEMS] id ${id} is taken by ${items[id].path}; ${g.path} gets a new one`);
                     id = sha1(`${g.path}:${addedAt}`);
-                    log(`[ITEMS] id ${g.id} is taken by ${items[g.id].path}; ${g.path} gets ${id}`);
                 }
-                rec = {
+                rec = isMedia ? {
+                    id, kind: g.kind, categoryId: g.categoryId, root: 'media', path: g.path, title: g.title,
+                    size: stat.size, mtimeMs: stat.mtimeMs, contentKey: key || null, sha256: null,
+                    media: g.media, addedAt, lastSeenAt: t, missingSince: null
+                } : {
                     id, kind: 'game', categoryId: g.console, root: 'games', path: g.path, title: g.title,
                     size: stat.size, mtimeMs: stat.mtimeMs, contentKey: key || null, sha256: null,
                     game: { emulator: g.emulator, console: g.console }, addedAt, lastSeenAt: t, missingSince: null
@@ -115,14 +121,14 @@ function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now,
                 items[id] = rec;
                 seen.add(id);
                 dirty = true;
-                touch(rec, g, stat, t);
+                touch(rec, g, stat, t, rootDir(root));
             }
             result.set(g.path, rec);
         }
 
         // Anything not seen is missing; dropped after 30 days
         for (const rec of Object.values(items)) {
-            if (seen.has(rec.id) || rec.root !== 'games') continue;
+            if (seen.has(rec.id) || rec.root !== root) continue;
             if (rec.missingSince == null) { rec.missingSince = t; dirty = true; }
             else if (t - rec.missingSince > KEEP_MISSING_MS) { delete items[rec.id]; dirty = true; }
         }
@@ -132,23 +138,51 @@ function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now,
         return result;
     }
 
-    function touch(rec, g, stat, t) {
+    const rootDir = root => (root === 'media' ? getMediaDir() : getRomsDir());
+
+    function touch(rec, g, stat, t, dirOfRoot = getRomsDir()) {
         if (rec.size !== stat.size || rec.mtimeMs !== stat.mtimeMs) { rec.size = stat.size; rec.mtimeMs = stat.mtimeMs; rec.contentKey = null; rec.sha256 = null; dirty = true; }
         if (rec.missingSince != null) { rec.missingSince = null; dirty = true; }
         rec.lastSeenAt = t;
         if (rec.title !== g.title) { rec.title = g.title; dirty = true; }
-        const cached = hashCache && hashCache.get('games', rec.path, stat);
+        const cached = hashCache && hashCache.get(rec.root, rec.path, stat);
         if (cached) {
             if (cached.contentKey && rec.contentKey !== cached.contentKey) { rec.contentKey = cached.contentKey; dirty = true; }
             if (cached.sha256 && rec.sha256 !== cached.sha256) { rec.sha256 = cached.sha256; dirty = true; }
         }
-        if (!rec.contentKey) queueKey(rec, abs(getRomsDir(), rec.path), stat);
+        if (!rec.contentKey) queueKey(rec, abs(dirOfRoot, rec.path), stat);
+    }
+
+    async function refreshMedia() {
+        if (!getMediaDir) return;
+        const dir = getMediaDir();
+        await refreshFrom(scanMedia(dir), dir, 'media');
     }
 
     async function refresh() {
         const romsDir = getRomsDir();
         await refreshFrom(roms.scanGames(romsDir, manifest), romsDir);
+        await refreshMedia();
         return list();
+    }
+
+    // The content key of an item, computed now when the background queue has not reached it yet. null when the file is gone.
+    async function ensureContentKey(id) {
+        const rec = items[id];
+        if (!rec) return null;
+        if (rec.contentKey) return rec.contentKey;
+        const dir = rec.root === 'media' ? getMediaDir() : getRomsDir();
+        const file = abs(dir, rec.path);
+        let stat;
+        try { stat = fs.statSync(file); } catch { return null; }
+        let key;
+        try { key = await quickKey(file); } catch { return null; }
+        rec.contentKey = key;
+        rec.size = stat.size; rec.mtimeMs = stat.mtimeMs;
+        if (hashCache) hashCache.put(rec.root, rec.path, stat, { contentKey: key });
+        dirty = true;
+        flush();
+        return key;
     }
 
     const list = ({ includeMissing = false } = {}) => Object.values(items).filter(r => includeMissing || r.missingSince == null);
@@ -164,7 +198,7 @@ function createItemStore({ dir, manifest, getRomsDir, hashCache, now = Date.now,
     // Resolves when background content keys have all been computed
     const settle = () => (keyQueue.length || keyRunning) ? new Promise(r => idleWaiters.push(r)) : Promise.resolve();
 
-    return { refresh, refreshFrom, list, get, byPath, setPath, flush, settle };
+    return { refresh, refreshFrom, refreshMedia, ensureContentKey, list, get, byPath, setPath, flush, settle };
 }
 
 module.exports = { createItemStore, KEEP_MISSING_MS };
