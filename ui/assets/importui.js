@@ -19,7 +19,14 @@
     .imp-row .tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid currentColor;flex:none}
     .imp-foot{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px;font-size:13px;opacity:.85;flex-wrap:wrap}
     .imp-empty{padding:30px;text-align:center;opacity:.7}
-    .imp-row input{font:inherit;width:100%}`;
+    .imp-row input{font:inherit;width:100%}
+    .imp-kb{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(0,0,0,.55);z-index:3;border-radius:inherit}
+    .imp-kb-text{min-width:60%;max-width:90%;padding:10px 16px;border-radius:10px;background:#fff;color:#123;font-size:22px;font-weight:700;min-height:34px;word-break:break-all}
+    .imp-kb-row{display:flex;gap:6px}
+    .imp-kb-key{min-width:46px;padding:9px 8px;text-align:center;border-radius:8px;background:#eef2f6;color:#123;font-weight:800;border:2px solid transparent;cursor:pointer}
+    .imp-kb-key.sel{border-color:#2a7de1;background:#fff}
+    .imp-kb-hint{color:#fff;font-size:13px;opacity:.9}
+    .imp-panel{position:relative}`;
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
     const el = document.createElement('div');
@@ -29,7 +36,7 @@
     document.body.appendChild(el);
     el.addEventListener('click', e => { if (e.target === el) api.close(); });
 
-    const S = { open: false, tab: 'review', i: 0, data: null, watched: null, recent: null, browse: null, rows: [], busy: false, poll: null, editing: null };
+    const S = { open: false, tab: 'review', i: 0, data: null, watched: null, recent: null, browse: null, rows: [], busy: false, poll: null, kb: null, rt: false };
     const TABS = [['review', 'Review'], ['folders', 'Watched folders'], ['recent', 'Recent imports']];
     const j = async (url, method = 'GET', body) => {
         const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -111,7 +118,7 @@
         });
         const cnt = S.data ? S.data.counts.ready : 0;
         document.getElementById('imp-hint').textContent = S.browse ? 'D-pad: move · A: open · B: up · X: use this folder' :
-            S.tab === 'review' ? 'A: include / skip · Y: change category · X: send to trash · LB/RB: tabs · Start: move ' + cnt + ' file(s) · B: close' :
+            S.tab === 'review' ? 'A: include / skip · Y: change category · RT: edit title · X: send to trash · LB/RB: tabs · Start: move ' + cnt + ' file(s) · B: close' :
             S.tab === 'folders' ? 'A: choose · X: stop watching · LB/RB: tabs · Y: scan now · B: close' : 'A: undo · LB/RB: tabs · B: close';
         const p = S.data && S.data.progress;
         document.getElementById('imp-status').textContent = S.busy ? 'Working…' : p && p.current ? `Moving ${p.done + 1}/${p.total}: ${p.current}` : '';
@@ -137,6 +144,73 @@
         try { const r = await j('/api/import/scan', 'POST'); toast(r.added ? `${r.added} new file(s) found` : 'Nothing new'); }
         catch (err) { toast(err.message); }
         S.busy = false; S.tab = 'review'; await load();
+    }
+
+    // ----- title editing: a small on-screen keyboard (X stays "send to trash"; RT or E opens this) -----
+    const KB_ROWS = [
+        '1234567890'.split('').map(c => ({ t: 'char', ch: c })),
+        'qwertyuiop'.split('').map(c => ({ t: 'char', ch: c })),
+        'asdfghjkl'.split('').map(c => ({ t: 'char', ch: c })),
+        [...'zxcvbnm.-\':'.split('').map(c => ({ t: 'char', ch: c })), { t: 'del', label: '⌫' }],
+        [{ t: 'shift', label: 'Shift' }, { t: 'space', label: 'Space' }, { t: 'clear', label: 'Clear' }, { t: 'cancel', label: 'Cancel' }, { t: 'ok', label: 'OK' }]
+    ];
+    const KB_MAX = 80;
+    const editField = c => c.guess.kind === 'episode' ? 'show' : (c.guess.kind === 'archive' ? null : 'title');
+    function openKb() {
+        const r = S.rows[S.i];
+        if (!r || !r.c) return;
+        const field = editField(r.c);
+        if (!field) return toast('Archives are named when they are unpacked');
+        S.kb = { id: r.c.id, field, text: r.c.guess[field] || '', shift: true, r: 1, c: 0 };
+        renderKb();
+    }
+    function renderKb() {
+        let k = document.getElementById('imp-kb');
+        if (!S.kb) { if (k) k.remove(); return; }
+        if (!k) { k = tx('div', 'imp-kb'); k.id = 'imp-kb'; el.querySelector('.imp-panel').appendChild(k); }
+        k.textContent = '';
+        k.appendChild(tx('div', 'imp-kb-text', S.kb.text + '▏'));
+        KB_ROWS.forEach((row, ri) => {
+            const rowEl = tx('div', 'imp-kb-row');
+            row.forEach((key, ci) => {
+                const label = key.t === 'char' ? (S.kb.shift ? key.ch.toUpperCase() : key.ch) : key.label;
+                const keyEl = tx('div', 'imp-kb-key' + (ri === S.kb.r && ci === S.kb.c ? ' sel' : ''), label);
+                keyEl.onclick = () => { S.kb.r = ri; S.kb.c = ci; kbPress(); };
+                rowEl.appendChild(keyEl);
+            });
+            k.appendChild(rowEl);
+        });
+        k.appendChild(tx('div', 'imp-kb-hint', 'D-pad: move · A: type · X: delete · Y: shift · Start: save · B: cancel'));
+    }
+    async function kbSave() {
+        const kb = S.kb, text = kb.text.trim();
+        if (!text) return toast('Type a name first');
+        S.kb = null; renderKb();
+        try { await j('/api/import/review/decide', 'POST', { id: kb.id, patch: { [kb.field]: text } }); } catch (err) { toast(err.message); }
+        await load();
+    }
+    function kbPress() {
+        const kb = S.kb, key = KB_ROWS[kb.r][kb.c];
+        if (key.t === 'char') { if (kb.text.length < KB_MAX) kb.text += kb.shift ? key.ch.toUpperCase() : key.ch; kb.shift = false; }
+        else if (key.t === 'space') { if (kb.text.length < KB_MAX) kb.text += ' '; }
+        else if (key.t === 'del') kb.text = kb.text.slice(0, -1);
+        else if (key.t === 'clear') kb.text = '';
+        else if (key.t === 'shift') kb.shift = !kb.shift;
+        else if (key.t === 'cancel') { S.kb = null; return renderKb(); }
+        else if (key.t === 'ok') return kbSave();
+        renderKb();
+    }
+    function kbAct(btn) {
+        const kb = S.kb;
+        if (btn === 'a') return kbPress();
+        if (btn === 'b') { S.kb = null; return renderKb(); }
+        if (btn === 'x') { kb.text = kb.text.slice(0, -1); return renderKb(); }
+        if (btn === 'y') { kb.shift = !kb.shift; return renderKb(); }
+        if (btn === 'start') return kbSave();
+        const dr = btn === 'down' ? 1 : btn === 'up' ? -1 : 0, dc = btn === 'right' ? 1 : btn === 'left' ? -1 : 0;
+        if (dr) { kb.r = (kb.r + dr + KB_ROWS.length) % KB_ROWS.length; kb.c = Math.min(kb.c, KB_ROWS[kb.r].length - 1); }
+        if (dc) kb.c = (kb.c + dc + KB_ROWS[kb.r].length) % KB_ROWS[kb.r].length;
+        renderKb();
     }
 
     const CAT_CYCLE = CATS.map(c => c[0]);
@@ -210,15 +284,31 @@
             fetch('/api/process-roms', { method: 'POST' }).catch(() => {});      // archives already in the ROMs folder, as before
             scanNow();
         },
-        close() { S.open = false; clearInterval(S.poll); el.classList.remove('open'); if (typeof loadGames === 'function') loadGames(); },
+        close() { S.open = false; S.kb = null; renderKb(); clearInterval(S.poll); el.classList.remove('open'); if (typeof loadGames === 'function') loadGames(); },
         // gamepad frame; returns ms to wait before the next input, or 0
         pad(p) {
+            if (S.kb) {
+                for (const [k, wait] of [['a', 250], ['b', 350], ['x', 200], ['y', 250], ['start', 400]]) if (p[k]) { kbAct(k); return wait; }
+                for (const k of ['up', 'down', 'left', 'right']) if (p[k]) { kbAct(k); return 0; }
+                return 0;
+            }
+            const rt = (p.rtv || 0) > 0.6;                       // right trigger edge: edit the title
+            const rtEdge = rt && !S.rt; S.rt = rt;
+            if (rtEdge && S.tab === 'review' && !S.browse) { openKb(); return 300; }
             const map = [['a', 250], ['b', 350], ['x', 250], ['y', 250], ['lb', 200], ['rb', 200], ['start', 400]];
             for (const [k, wait] of map) if (p[k]) { act(k); return wait; }
             if (p.down || p.up) { move(p.down ? 1 : -1); return 0; }
             return 0;
         },
         key(e) {
+            if (S.kb) {
+                const km = { Escape: 'b', Enter: 'start', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+                if (km[e.key]) { kbAct(km[e.key]); return true; }
+                if (e.key === 'Backspace') { S.kb.text = S.kb.text.slice(0, -1); renderKb(); return true; }
+                if (e.key.length === 1 && S.kb.text.length < KB_MAX) { S.kb.text += e.key; renderKb(); return true; }
+                return true;
+            }
+            if ((e.key === 'e' || e.key === 'E') && S.tab === 'review' && !S.browse) { openKb(); return true; }
             const m = { Escape: 'b', Enter: 'a', ' ': 'a', ArrowDown: 'd', ArrowUp: 'u', '[': 'lb', ']': 'rb' };
             const k = m[e.key]; if (!k) return false;
             if (k === 'd') move(1); else if (k === 'u') move(-1); else act(k);

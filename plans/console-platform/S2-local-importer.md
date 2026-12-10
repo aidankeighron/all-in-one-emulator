@@ -39,7 +39,9 @@ duplicates are detected by hash. Everything works with a controller only.
    demand); new finds wait in a review queue with a badge "5 new files". Nothing moves without the owner pressing
    Move on the review screen. The existing in-ROMs-folder archive import keeps working as today (it is already inside
    the library).
-5. **Safe move**: try `fs.rename` (same volume, atomic). On `EXDEV` (other volume): copy to a staging file on the
+5. **Safe move** (as built: a same-volume move is a plain rename with **no** trash copy; the original path is recorded in
+   the journal and Undo renames it back. The trash is used only for items the owner sends there, and for the source after a
+   cross-volume copy): try `fs.rename` (same volume, atomic). On `EXDEV` (other volume): copy to a staging file on the
    destination volume, `fsync`, full sha256 of source and copy must match, rename staging into place, then move the
    source to the app trash on the source volume. **Never `unlink` a source** in S2: it goes to trash.
 6. **Trash**: `<watched folder root>/.emumenu-trash/<date>/...` (same volume as the source, so the move is a rename).
@@ -51,6 +53,9 @@ duplicates are detected by hash. Everything works with a controller only.
    "maybe duplicate" until the full hash is known.
 9. Archives found in watched folders are extracted into staging on the destination volume and their contents reviewed
    like loose files; the archive goes to trash only after all contents are committed.
+   **As built (deviation):** archives are one row in the review ("<name> (unpack)"). Their contents are **not** reviewed row
+   by row: pressing Start unpacks the archive and moves the game files it holds into the managed layout, then the archive
+   goes to trash.
 
 ## Managed folder layout
 
@@ -175,3 +180,22 @@ Recovery rule at start-up (for each job without `done`, `failed` or `undone`):
 ## Not in S2
 
 Movie metadata lookup (S3), playback compatibility (S4), compression or archiving (dropped).
+
+## As built
+
+Built 2026-12-09, finished 2026-12-10.
+
+- Deviations from the spec:
+  1. **Archive contents are not reviewed row by row** (decision 9): one row per archive, unpacked when Start is pressed.
+  2. **A same-volume move is a rename with no trash copy** (decision 5); only a cross-volume move leaves a copy of the source in trash.
+- **Title editing on the review screen (S2.6)**: X still sends a row to trash. **RT** (right trigger) or the **E** key opens a
+  small on-screen keyboard (`ui/assets/importui.js`): D-pad moves, A types, X deletes, Y shift, Start saves, B cancels.
+  It edits `title` for games and movies and `show` for episodes (archives are not editable) through
+  `POST /api/import/review/decide`, so the destination folder is recomputed.
+- **Browser drive (2026-12-10)**: headless Chromium (Playwright) against `npm run server` (temp HOME/ROMS_DIR/MEDIA_DIR,
+  a fake standard gamepad injected through `navigator.getGamepads`). Fixtures: a fake Wii ISO, a movie, an episode.
+  Passed: open by mouse; tabs; watched-folders tab; folder browser opened and left with A/B; scan with Y listed all 3 files;
+  RT opened the keyboard, edits showed in the row after Start; X marked trash; Start moved the files (movie into
+  `Movies/The Matrix (1999)/`, the others to trash because the script trashed them); no page errors. Nothing broke, so no
+  other fixes were needed. Observed: after a row is trashed the list regroups and the cursor index stays put, so it lands on the
+  next row (fine, not changed). **Not tested:** a real controller, real USB volumes.

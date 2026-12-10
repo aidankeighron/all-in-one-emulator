@@ -82,7 +82,7 @@ S2 [Local importer](S2-local-importer.md)
 - [x] S2.5 `fsbrowse.js` + `/api/import/*`, `/api/fs/list` + tests
 - [x] S2.6 review screen, folder browser, recent imports (controller-only)
 - [x] S2.7 media folder setting
-- [ ] S2.8 README; manual cross-volume + kill test
+- [ ] S2.8 README; manual cross-volume + kill test (owner)
 - [x] S2.9 commit `S2: ...`
 
       Built 2026-12-09: 361 tests, all pass. Deviations: archives are unpacked and moved when Start is pressed (contents not listed as separate review rows);

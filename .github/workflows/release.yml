@@ -1,0 +1,153 @@
+# Release: builds the Windows installer + portable program and the Linux AppImage (each with the Rust controller
+# daemon in resources/bin) and publishes them as one GitHub Release. No tests run here: the owner runs them by hand
+# before tagging (see plans/console-platform/S13-release-install-update.md, owner decisions).
+#
+#   Real release:  raise package.json "version", commit, then  git tag v1.4.0 && git push origin v1.4.0
+#   Dry run:       Actions -> Release -> Run workflow (dry_run ticked): builds with --publish never and attaches
+#                  the files to the run as artifacts. Nothing is published.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build only, publish nothing (files are attached to the run as artifacts)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Publish on a tag push, or on a manual run with dry_run off (that run must be started on a tag; the tag check fails otherwise).
+  PUBLISH: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-22.04
+    outputs:
+      publish: ${{ env.PUBLISH }}
+    steps:
+      - name: Dry run
+        if: env.PUBLISH != 'true'
+        run: echo "Dry run on ${GITHUB_REF_NAME}; no version check, no release."
+
+      - uses: actions/checkout@v4
+        if: env.PUBLISH == 'true'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: env.PUBLISH == 'true'
+        with:
+          node-version: 22
+
+      - name: Check tag and version
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [ -n "$latest" ]; then
+            echo "Latest published release: $latest"
+            node scripts/release-check.js --tag "$GITHUB_REF_NAME" --latest "${latest#v}"
+          else
+            echo "No published release yet."
+            node scripts/release-check.js --tag "$GITHUB_REF_NAME"
+          fi
+
+      - name: Create draft release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$draft" = "true" ]; then
+            echo "Draft release $GITHUB_REF_NAME already exists (re-run); building into it."
+          elif [ "$draft" = "false" ]; then
+            echo "Release $GITHUB_REF_NAME is already published. Raise the version and tag again." >&2
+            exit 1
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          fi
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux
+            platform: linux
+          - os: windows-2022
+            target: win
+            platform: win32
+    runs-on: ${{ matrix.os }}
+    name: build-${{ matrix.target }}
+    env:
+      PUBLISH_MODE: ${{ needs.prepare.outputs.publish == 'true' && 'always' || 'never' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev pkg-config cmake
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: daemon
+
+      - name: Install npm packages
+        run: npm ci
+
+      - name: Build the controller daemon
+        run: npm run build:daemon
+
+      - name: Check the daemon is there
+        run: node scripts/release-check.js --platform ${{ matrix.platform }}
+
+      - name: Build (publish ${{ env.PUBLISH_MODE }})
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/build.js ${{ matrix.target }} --publish ${{ env.PUBLISH_MODE }}
+
+      - name: Attach files to the run (dry run)
+        if: needs.prepare.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.blockmap
+            dist/latest*.yml
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
