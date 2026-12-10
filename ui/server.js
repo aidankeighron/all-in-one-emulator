@@ -13,6 +13,7 @@ const wiimoteLib = require('./lib/wiimote');
 const wiimoteAccessLib = require('./lib/wiimoteaccess');
 const dolphinLog = require('./lib/dolphinlog');
 const updaterLib = require('./lib/updater');
+const packagedUpdaterLib = require('./lib/packagedupdater');
 const admin = require('./lib/admin');
 const audioLib = require('./lib/audio');
 const cecLib = require('./lib/cec');
@@ -77,6 +78,7 @@ let current = null;     // running game {emulator, path, slotId, paused, frozenP
 let restarting = false; // the game is being stopped so it can start again (new controllers)
 let pauseHook = () => {};   // told when the pause menu should come up or go away (the app window raises itself)
 let restartHook = null;     // the app: start again on the code on disk (after an update)
+let packagedUpdater = null; // an installed copy (installer, AppImage, portable): updates from GitHub Releases (lib/packagedupdater.js)
 let activityHook = () => {};    // the app: a controller was used (kiosk mode brings the menu to the front)
 let lastError = null;   // last failed launch, shown once in the UI
 const jobs = new Map(); // emulator install/uninstall jobs
@@ -589,6 +591,7 @@ function virtualLaunchEnvironment() {
 async function launchGame(relPath, slotId, onGameState) {
     if (current || launching) return { status: 409, body: { error: 'busy', message: 'A game is already running' } };
     launching = true;   // held for the whole launch, so a second click can't start another one
+    if (packagedUpdater) packagedUpdater.pause();   // no update download while a game runs (taken up again after)
     try {
         return await startGame(relPath, slotId, onGameState);
     } finally {
@@ -899,6 +902,16 @@ const tv = cecLib.createCec({ platform: runner.platform });
 const wifi = wifiLib.createWifi({ platform: runner.platform });
 let wifiJob = null;
 
+// While a game runs or launches, nothing is downloaded or installed
+const updateBusy = () => isGameRunning() || !!(packagedUpdater && packagedUpdater.busy());
+
+// GET /api/system/update (and the check): the updater's own answer, plus the build and what the app can do afterwards
+async function updateView(check) {
+    const extra = { build: buildInfo.readBuildInfo(), canRestart: !!restartHook || !!packagedUpdater };
+    if (packagedUpdater) return { ...(check ? await packagedUpdater.check() : packagedUpdater.status()), ...extra };
+    return { ...(check ? await updater.check() : await updater.status()), kind: packagedUpdaterLib.detectKind({ isPackaged: false }), ...extra };
+}
+
 function systemView() {
     return { platform: runner.platform, kiosk: system.status(), job: systemJob && { kind: systemJob.kind, phase: systemJob.phase, message: systemJob.message, lines: systemJob.lines.slice(-4) } };
 }
@@ -955,12 +968,39 @@ async function handleSystem(route, req, res) {
             await tv.install({ onLine: line => console.log(`[TV] ${line}`) });
             return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
         }
-        if (route === 'GET /api/system/update') return sendJson(res, 200, { ...(await updater.status()), build: buildInfo.readBuildInfo(), canRestart: !!restartHook }), true;
-        if (route === 'POST /api/system/update/check') return sendJson(res, 200, { ...(await updater.check()), build: buildInfo.readBuildInfo(), canRestart: !!restartHook }), true;
-        if (route === 'POST /api/system/update') {
-            // Pulls the new version from GitHub, then the app starts again on it (kiosk mode included)
-            if (current || launching) return sendJson(res, 409, { error: 'busy', message: 'Quit the game first' }), true;
+        // Software update. A git checkout pulls (lib/updater.js); an installed copy uses GitHub Releases (lib/packagedupdater.js).
+        // GET answers the shape written in plans/console-platform/S13-release-install-update.md ("As built", step 5).
+        if (route === 'GET /api/system/update') return sendJson(res, 200, await updateView(false)), true;
+        if (route === 'POST /api/system/update/check') return sendJson(res, 200, await updateView(true)), true;
+        if (route === 'POST /api/system/update/download') {
+            // Installed copies download by themselves when no game runs; this starts it now (Settings), same refusals as Update
+            if (!packagedUpdater) return sendJson(res, 409, { error: 'unsupported', message: 'This copy updates with git: press Update' }), true;
+            if (updateBusy()) return sendJson(res, 409, { error: 'busy', message: 'Quit the game first' }), true;
             if (systemJob && systemJob.phase === 'running') return sendJson(res, 409, { error: 'busy', message: 'Something is already in progress' }), true;
+            const st = packagedUpdater.status();
+            if (!st.supported || packagedUpdater.kind() === 'portable') return sendJson(res, 409, { error: 'unsupported', message: st.reason || 'The portable program does not update itself: download the new version from the Release page.', releaseUrl: st.releaseUrl }), true;
+            if (!st.available) return sendJson(res, 409, { error: 'nothing', message: 'There is no new version to download' }), true;
+            packagedUpdater.download().catch(err => { if (err.code !== 'PAUSED') console.error(`[UPDATE] download: ${err.message}`); });
+            return sendJson(res, 200, await updateView(false)), true;
+        }
+        if (route === 'POST /api/system/update') {
+            // Pulls (git) or installs (installed copy) the new version, then the app starts again on it (kiosk mode included)
+            if (updateBusy()) return sendJson(res, 409, { error: 'busy', message: 'Quit the game first' }), true;
+            if (systemJob && systemJob.phase === 'running') return sendJson(res, 409, { error: 'busy', message: 'Something is already in progress' }), true;
+            if (packagedUpdater) {
+                const st = packagedUpdater.status();
+                if (!st.supported || packagedUpdater.kind() === 'portable') return sendJson(res, 409, { error: 'unsupported', message: st.reason || 'The portable program does not update itself: download the new version from the Release page.', releaseUrl: st.releaseUrl }), true;
+                if (!st.available) return sendJson(res, 409, { error: 'nothing', message: 'Already up to date' }), true;
+                const job = systemJob = { kind: 'update', phase: 'running', message: st.downloaded ? 'Installing…' : 'Downloading the update…', lines: [] };
+                const onLine = line => { job.message = line; job.lines.push(line); console.log(`[UPDATE] ${line}`); };
+                (async () => {
+                    if (!packagedUpdater.status().downloaded) { onLine(`Downloading version ${st.latest}…`); await packagedUpdater.download(); }
+                    onLine(`Installing version ${st.latest}. Starting again…`);
+                    await packagedUpdater.install();       // the app quits here (electron/main.js stops the daemon first)
+                    job.phase = 'done';
+                })().catch(err => { job.phase = 'failed'; job.message = err.message; console.error(`[UPDATE] ${err.message}`); });
+                return sendJson(res, 200, systemView()), true;
+            }
             const job = systemJob = { kind: 'update', phase: 'running', message: 'Checking GitHub…', lines: [] };
             const onLine = line => { job.message = line; job.lines.push(line); console.log(`[UPDATE] ${line}`); };
             updater.update({ onLine }).then(r => {
@@ -1894,7 +1934,8 @@ function createServer(onGameState) {
 let activeHttpServer = null;
 
 // Starts the server on localhost only. port 0 picks a free port.
-function start({ port = 3000, onGameState, onPause, onRestart, onActivity } = {}) {
+function start({ port = 3000, onGameState, onPause, onRestart, onActivity, packagedUpdater: packaged } = {}) {
+    if (packaged !== undefined) packagedUpdater = packaged || null;
     if (onPause) pauseHook = onPause;
     if (onRestart) restartHook = onRestart;
     if (onActivity) activityHook = onActivity;
@@ -1961,7 +2002,10 @@ function watchControllers() {
 // Whether a game (or an emulator's own window) is up: the app keeps its window on screen only when not
 const isGameRunning = () => !!current || launching || restarting;
 
-module.exports = { start, isGameRunning, daemonBridge };
+// The AppImage got a new file name in an update: kiosk mode's launcher follows it
+const followAppImage = file => system.followAppImage(file);
+
+module.exports = { start, isGameRunning, daemonBridge, followAppImage };
 
 if (require.main === module) {
     start({ port: Number(process.env.PORT) || 3000 }).catch(err => {

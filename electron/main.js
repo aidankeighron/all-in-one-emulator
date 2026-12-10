@@ -3,6 +3,7 @@ const path = require('path');
 const config = require('../ui/lib/config');
 const server = require('../ui/server');
 const daemonLifecycle = require('../ui/lib/daemon-lifecycle');
+const packagedUpdaterLib = require('../ui/lib/packagedupdater');
 
 // Note: Ubuntu 24.04 blocks Chromium's sandbox for apps like this. That is checked before any JS
 // runs, so --no-sandbox is passed by `npm start` and by the AppImage launcher (scripts/after-pack.js).
@@ -151,6 +152,55 @@ function restartApp() {
     void daemonLifecycle.stop().finally(finishRestart);
 }
 
+// An installed copy (the Windows installer, the AppImage, the portable program) updates from GitHub Releases; a git checkout
+// keeps the git-pull updater (ui/lib/updater.js), so nothing is made here for it. See S13 step 5.
+const UPDATE_REPO = { owner: 'aidankeighron', repo: 'all-in-one-emulator' };
+function createPackagedUpdater() {
+    if (!app.isPackaged) return null;
+    const kind = packagedUpdaterLib.detectKind({ isPackaged: true });
+    if (!['nsis', 'appimage', 'portable'].includes(kind)) return null;
+    let autoUpdater;
+    let CancellationToken;
+    try {
+        ({ autoUpdater, CancellationToken } = require('electron-updater'));
+    } catch (err) {
+        console.warn(`[UPDATE] electron-updater is missing (${err.message}); this copy cannot update itself`);
+        return null;
+    }
+    const tag = msg => `[UPDATE] ${msg}`;
+    autoUpdater.logger = { info: m => console.log(tag(m)), warn: m => console.warn(tag(m)), error: m => console.error(tag(m)), debug: () => {} };
+    // The portable program has no app-update.yml of its own: the feed is given here (it is only read, never installed from)
+    if (kind === 'portable') autoUpdater.setFeedURL({ provider: 'github', ...UPDATE_REPO });
+    return packagedUpdaterLib.createPackagedUpdater({
+        autoUpdater, CancellationToken, kind, currentVersion: app.getVersion(), ...UPDATE_REPO,
+        isBusy: () => server.isGameRunning(),
+        log: msg => console.log(tag(msg)),
+        // electron-updater moved the AppImage to a new (versioned) name: kiosk mode's launcher starts that one from now on
+        onAppImageMoved: file => {
+            if (server.followAppImage(file)) console.log(tag(`kiosk mode now starts ${file}`));
+            if (!kioskLauncher) app.relaunch({ execPath: file, args: process.argv.slice(1) });
+        },
+        quitAndInstall: () => installUpdate(autoUpdater, kind)
+    });
+}
+
+const kioskLauncher = process.env.EMULATOR_MENU_KIOSK === '1';
+
+// Installs the downloaded update and starts the new version. The daemon is stopped first (a running virtualpad-daemon.exe
+// would stop the Windows installer replacing it). Windows: the installer runs silently ("--updated /S --force-run") and
+// starts the app when done. AppImage: electron-updater replaces the file, then the app starts again here through
+// app.relaunch (which runs once this copy has quit, so the single-instance lock is free); under kiosk mode's launcher
+// nothing is started here, the launcher starts the (replaced) file itself.
+async function installUpdate(autoUpdater, kind) {
+    await daemonLifecycle.stop().catch(() => {});
+    if (kind === 'appimage') {
+        if (!kioskLauncher) app.relaunch({ execPath: process.env.APPIMAGE, args: process.argv.slice(1) });
+        autoUpdater.quitAndInstall(true, false);
+    } else {
+        autoUpdater.quitAndInstall(true, !kioskLauncher);
+    }
+}
+
 async function createWindow() {
     const daemonResult = await daemonLifecycle.start({
         wsPort: Number(process.env.VIRTUALPAD_PORT) || 26780,
@@ -160,8 +210,20 @@ async function createWindow() {
         console.warn(`[MAIN] Virtualpad daemon not started (${daemonResult.reason || 'unavailable'}); using fallback controller mode`);
     }
 
-    const { port } = await server.start({ port: 0, onGameState, onPause, onRestart: restartApp, onActivity });
+    const packagedUpdater = createPackagedUpdater();
+    const { port } = await server.start({ port: 0, onGameState, onPause, onRestart: restartApp, onActivity, packagedUpdater });
     serverPort = port;
+    if (packagedUpdater) {
+        // Checked a few seconds after every start (and when Settings -> System opens, by the page), then every hour for a
+        // menu left running; the download starts by itself when no game runs, the install waits for the Update button
+        const check = () => packagedUpdater.check().then(st => {
+            if (st.error) console.warn(`[UPDATE] check: ${st.error}`);
+            else console.log(`[UPDATE] ${st.available ? `version ${st.latest} is out` : 'up to date'} (this is ${st.current}, ${packagedUpdater.kind()})`);
+        });
+        setTimeout(check, 5000).unref();
+        setInterval(check, 60 * 60 * 1000).unref();
+        packagedUpdater.watch();
+    }
 
     win = new BrowserWindow({
         width: 1280,

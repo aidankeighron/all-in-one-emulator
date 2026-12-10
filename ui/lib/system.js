@@ -355,6 +355,13 @@ function createSystem({
         } catch { return false; }
     }
 
+    // The AppImage was replaced by an update under a new file name (electron-updater does that when the old name had a
+    // version in it): kiosk mode's launcher starts the new file from now on. Synchronous: it runs just before the app quits.
+    function followAppImage(file) {
+        if (!linux || !file || !path.isAbsolute(file) || !exists(autostartFile)) return false;
+        try { writeAutostart(`${quoteDesktop(file)} --fullscreen`); return true; } catch { return false; }
+    }
+
     // Kiosk mode's desktop settings again, when it is on: a setting added since it was turned on (no lock when waking from
     // sleep) gets set too. The values from before kiosk mode are kept as they were saved the first time.
     async function refreshKioskSettings() {
@@ -363,7 +370,7 @@ function createSystem({
         return true;
     }
 
-    return { refreshKioskSettings, power, status, enable, disable, autostartFile, launcherFile, displayManager, nextStart, fixWifi, loginDiagnosis, repairLogin, markClosed, refreshKiosk };
+    return { refreshKioskSettings, power, status, enable, disable, autostartFile, launcherFile, displayManager, nextStart, fixWifi, loginDiagnosis, repairLogin, markClosed, refreshKiosk, followAppImage };
 }
 
 module.exports = { launcherScript, sddmConfig, createSystem, gdmConfig, lightdmConfig, desktopEntry, appCommand, GNOME_SETTINGS, MARK_BEGIN, MARK_END };

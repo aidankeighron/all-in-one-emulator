@@ -174,8 +174,9 @@ function createPackagedUpdater({
         token = new CancellationToken();
         const mine = token;
         log(`Downloading version ${state.latest}`);
-        downloading = Promise.resolve()
-            .then(() => autoUpdater.downloadUpdate(mine))
+        let started;
+        try { started = Promise.resolve(autoUpdater.downloadUpdate(mine)); } catch (err) { started = Promise.reject(err); }
+        downloading = started
             .then(() => { state.phase = 'downloaded'; state.downloadedVersion = state.latest; state.progress = { ...(state.progress || {}), percent: 100 }; return status(); })
             .catch(err => {
                 if (mine.cancelled) { state.phase = 'available'; throw Object.assign(new Error('The download was stopped for a game; it goes on later'), { code: 'PAUSED' }); }
@@ -236,7 +237,7 @@ function createPackagedUpdater({
         return { installing: true, version: state.latest, previous };
     }
 
-    return { kind: () => kind, status, check, download, install, pause, tick, watch, stop, releaseUrl, supported };
+    return { kind: () => kind, busy: () => !!isBusy(), status, check, download, install, pause, tick, watch, stop, releaseUrl, supported };
 }
 
 module.exports = { createPackagedUpdater, detectKind, plainNotes, KINDS };

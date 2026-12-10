@@ -211,3 +211,17 @@ test('kiosk: Close menu leaves the note, and an older kiosk mode is switched to 
     sys.markClosed();
     assert.ok(fs.existsSync(path.join(cfg, 'menu-closed')));
 });
+
+test('an AppImage moved by an update: kiosk mode\'s launcher starts the new file; nothing happens with kiosk mode off', () => {
+    const home = tmp();
+    const sys = systemLib.createSystem({ platform: 'linux', home, configDir: path.join(home, 'cfg'), command: () => '"/old/Emulator-Menu-1.3.1.AppImage" --fullscreen' });
+    assert.strictEqual(sys.followAppImage('/apps/Emulator-Menu-1.4.0.AppImage'), false, 'kiosk mode is off');
+    assert.ok(!fs.existsSync(sys.launcherFile));
+    fs.mkdirSync(path.dirname(sys.autostartFile), { recursive: true });
+    fs.writeFileSync(sys.autostartFile, 'old entry');
+    assert.strictEqual(sys.followAppImage('relative.AppImage'), false);
+    assert.strictEqual(sys.followAppImage('/apps/Emulator-Menu-1.4.0.AppImage'), true);
+    assert.match(fs.readFileSync(sys.launcherFile, 'utf8'), /"\/apps\/Emulator-Menu-1\.4\.0\.AppImage" --fullscreen/);
+    assert.match(fs.readFileSync(sys.autostartFile, 'utf8'), /kiosk-start\.sh/);
+    assert.strictEqual(systemLib.createSystem({ platform: 'win32', home }).followAppImage('/x/a.AppImage'), false);
+});
