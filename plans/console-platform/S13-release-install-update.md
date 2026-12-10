@@ -190,3 +190,21 @@ By the owner (cannot be done in this cloud container: no push of tags, no Window
 ## As built
 
 (fill in per step)
+
+- **Step 2**: nothing needed; `npm test` already passes 366/0 on Linux (the two Step 0 daemon-bridge failures no longer
+  occur). Tests are not run in GitHub Actions (owner decision).
+- **Step 3**: dropped (owner decision: no `ci.yml`).
+- **Step 4** (2026-12-10): `.github/workflows/release.yml`. Jobs: `prepare` (ubuntu-22.04; on a publishing run only:
+  `release-check.js --tag $GITHUB_REF_NAME [--latest <latest published>]`, then `gh release create --draft --verify-tag
+  --generate-notes`, re-using an existing draft on a re-run and failing if the release is already published);
+  `build` matrix -> `build-linux` (ubuntu-22.04, apt `libudev-dev pkg-config cmake`) and `build-win` (windows-2022):
+  node 22 + npm cache, Rust stable, `Swatinem/rust-cache` (`daemon`), `npm ci`, `npm run build:daemon`,
+  `release-check.js --platform <linux|win32>`, `node scripts/build.js <linux|win> --publish always|never`;
+  `publish` (needs both): `gh release edit --draft=false --latest`. Publishing = tag push, or a manual run with
+  `dry_run` off (must be started on a tag, else the tag check fails). Manual run with `dry_run` (default on): no checks,
+  no release, `--publish never`, files uploaded as artifacts `release-linux` / `release-win`. `package.json` publish /
+  `appImage.artifactName` were already in place. Checks: actionlint 1.7.12 clean; locally (after `apt-get install
+  libudev-dev`) `npm run build:daemon` + `node scripts/build.js linux --publish never` gave
+  `dist/Emulator-Menu-1.3.1.AppImage`, `dist/latest-linux.yml` `version: 1.3.1`, and the extracted AppImage holds
+  `resources/bin/virtualpad-daemon`. The AppImage gets an embedded block map (no separate `.blockmap` file on Linux).
+  Not testable here: the Windows job, real GitHub runs (draft/publish, `GITHUB_TOKEN` upload) - owner checks 1-2.
