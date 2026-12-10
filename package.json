@@ -18,12 +18,14 @@
     "build": "node scripts/build.js",
     "build:daemon": "node scripts/build-daemon.js",
     "build:win": "node scripts/build.js win",
-    "build:linux": "node scripts/build.js linux"
+    "build:linux": "node scripts/build.js linux",
+    "release:check": "node scripts/release-check.js"
   },
   "dependencies": {
     "node-unrar-js": "^2.0.2",
     "yauzl": "^3.3.0",
-    "yazl": "^3.3.1"
+    "yazl": "^3.3.1",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "electron": "^44.9.0",
@@ -76,6 +78,17 @@
     },
     "directories": {
       "output": "dist"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "aidankeighron",
+        "repo": "all-in-one-emulator",
+        "releaseType": "draft"
+      }
+    ],
+    "appImage": {
+      "artifactName": "Emulator-Menu-${version}.${ext}"
     }
   }
 }
