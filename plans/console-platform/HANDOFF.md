@@ -111,8 +111,8 @@ S13 [Release, install and update](S13-release-install-update.md). Ask the owner 
 
 ## Round 2: S4, S3 (+ S11 slice 2)
 
-- [ ] Research R-FFMPEG, R-HDR, R-TMDB -> `research.md`
-- [ ] S4 [Video compatibility](S4-video-compat-pipeline.md) steps 1-5 (step 3 **[opus]**); commit
+- [x] Research R-FFMPEG, R-HDR, R-TMDB -> `research.md`
+- [x] S4 [Video compatibility](S4-video-compat-pipeline.md) steps 1-5 (step 3 **[opus]**); commit
 - [ ] S3 [Player and series](S3-movie-player-series.md) steps 1-7; commit
 - [ ] S11 slice 2: ffmpeg detection/download, Fix-it video checks; commit
 

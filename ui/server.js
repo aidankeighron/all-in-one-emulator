@@ -37,6 +37,13 @@ const validate = require('./lib/validate');
 const { ValidationCache } = require('./lib/validation-cache');
 const fsbrowse = require('./lib/fsbrowse');
 const { createImporter } = require('./lib/importer');
+const { createFfmpeg } = require('./lib/video/ffmpeg');
+const { createProber } = require('./lib/video/probe');
+const { createStreamer } = require('./lib/video/stream');
+const { createSubs } = require('./lib/video/subs');
+const { createJobQueue } = require('./lib/video/jobs');
+const { createVideoRoutes } = require('./lib/video/routes');
+const { serveFile } = require('./lib/serve');
 const { createJournal } = require('./lib/importer/journal');
 const { createSafeMover } = require('./lib/importer/safemove');
 const { createDaemonBridge } = require('./lib/daemon-bridge');
@@ -121,6 +128,24 @@ const importer = createImporter({
     }
 });
 importer.recover().catch(err => console.error(`[IMPORT] recovery failed: ${err.message}`));
+
+// Video playback (see lib/video): ffmpeg lookup, probe, play plans, remux/transcode, subtitles, background jobs
+const videoCacheBase = path.join(path.dirname(config.configFile), 'media-cache');
+const ffmpegTool = createFfmpeg({ toolsDir: path.join(path.dirname(config.configFile), 'tools', 'ffmpeg') });
+const videoProber = createProber({ ffmpeg: ffmpegTool, cacheBase: videoCacheBase });
+const videoJobs = createJobQueue({ isBusy: () => isGameRunning(), log: console.log });
+const videoRoutes = createVideoRoutes({
+    // media items arrive with S3; until then no id resolves
+    resolve: async id => {
+        const r = items.get(id);
+        if (!r || r.root !== 'media') return null;
+        const key = items.ensureContentKey ? await items.ensureContentKey(id) : r.contentKey;
+        return key ? { abs: path.join(config.getMediaDir(), ...r.path.split('/')), contentKey: key, title: r.title } : null;
+    },
+    ffmpeg: ffmpegTool, prober: videoProber, streamer: createStreamer({ ffmpeg: ffmpegTool, log: console.log }),
+    subs: createSubs({ ffmpeg: ffmpegTool, cacheBase: videoCacheBase }), jobs: videoJobs, cacheBase: videoCacheBase,
+    serveFile: (...a) => serveFile(...a), sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a), log: console.log
+});
 
 /**
  * Runs static ROM validation for the current library and optionally clears prior cached entries first.
@@ -1911,6 +1936,9 @@ function createServer(onGameState) {
                         const status = { invalid: 400, forbidden: 403, missing: 404, unreadable: 404 }[err.code] || 500;
                         return sendJson(res, status, { error: err.code || 'failed', message: err.message });
                     }
+                }
+                if (url.pathname.startsWith('/api/media/') || url.pathname.startsWith('/api/video/')) {
+                    if (await videoRoutes.handle(route, url, req, res)) return;
                 }
                 if (route === 'POST /api/process-roms') {
                     return sendJson(res, 200, await processRoms());

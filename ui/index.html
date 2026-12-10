@@ -5818,6 +5818,20 @@
         // Browsers block sound until the first input; the Electron window allows it from the start
         ['keydown', 'pointerdown'].forEach(ev => window.addEventListener(ev, () => Sfx.unlock(), { capture: true }));
 
+        // Tell the server which video and audio formats this window can play (decides direct / remux / transcode)
+        function reportVideoCaps() {
+            try {
+                const v = document.createElement('video');
+                const ok = t => { const r = v.canPlayType(t); return r === 'probably' || r === 'maybe'; };
+                const caps = {
+                    video: { h264: ok('video/mp4; codecs="avc1.640028"'), hevc: ok('video/mp4; codecs="hvc1.1.6.L120.90"'), vp9: ok('video/webm; codecs="vp9"'), av1: ok('video/mp4; codecs="av01.0.08M.08"') },
+                    audio: { aac: ok('audio/mp4; codecs="mp4a.40.2"'), opus: ok('audio/webm; codecs="opus"'), mp3: ok('audio/mpeg'), flac: ok('audio/flac'), vorbis: ok('audio/webm; codecs="vorbis"'), ac3: false, eac3: false, dts: false, truehd: false },
+                    containers: { mp4: true, webm: ok('video/webm'), mkv: ok('video/x-matroska') }
+                };
+                fetch('/api/video/caps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caps }) }).catch(() => {});
+            } catch { /* no video support to report */ }
+        }
+
         // Start Loop & Load
         if (isPauseWindow) {
             // Only the pause screen lives here: no music, no save sync, just watch whether the game is paused
@@ -5830,6 +5844,7 @@
             window.pauseWindowShown = checkPaused;
         } else {
             Sfx.load().then(() => { Sfx.play('boot'); Sfx.startMusic(); }).catch(() => {});
+            reportVideoCaps();
             // The menu's music is for the menu: it stops while another window is in front or the menu is minimised
             const menuAway = () => Sfx.setAway(document.hidden || !document.hasFocus());
             window.addEventListener('blur', menuAway);

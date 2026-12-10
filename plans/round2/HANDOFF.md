@@ -49,32 +49,32 @@ down this list in order. Each piece's spec has the files, data shapes, steps and
 
 ## Step 0
 
-- [ ] `npm ci && npm test`; record pass/fail counts here (expected about 395 pass, 0 fail). `git status` clean apart
+- [x] `npm ci && npm test` (395 pass, 0 fail); record pass/fail counts here (expected about 395 pass, 0 fail). `git status` clean apart
       from `plans/`.
-- [ ] Commit this plan if not yet committed: `Plan: Round 2 (S4, S3, S11 slice 2)`.
-- [ ] Ask the owner README's 3 open questions in **one** message, recommended answer first. Do not wait: P2 needs none
+- [x] Commit this plan if not yet committed: `Plan: Round 2 (S4, S3, S11 slice 2)`.
+- [x] Ask the owner README's 3 open questions in **one** message, recommended answer first. Do not wait: P2 needs none
       of them; use the recommended answers if there is no reply by the step that needs them, and note it here.
 
 ## 1. Research ([R1-research.md](R1-research.md))
 
-- [ ] **[opus]** R-FFMPEG, R-HDR, R-TMDB -> `plans/console-platform/research.md`, commit `Plan: research ...`.
+- [x] **[opus]** R-FFMPEG, R-HDR, R-TMDB -> `plans/console-platform/research.md`, commit `Plan: research ...`.
       The owner runs this separately: if `research.md` already has the three sections, tick and go on. If not, continue
       with the fallbacks in R1 and write here which ones were used.
       Verify: the file exists, each item has sources with dates and a "what the code must do" line.
 
 ## 2. S4 video compatibility ([P2-s4-video.md](P2-s4-video.md))
 
-- [ ] P2.1 [sonnet] `video/ffmpeg.js`, `video/probe.js`, `video/cache.js`, `test/video-fixtures.js`,
+- [x] P2.1 [sonnet] `video/ffmpeg.js`, `video/probe.js`, `video/cache.js`, `test/video-fixtures.js`,
       `test/video-ffmpeg.test.js`, `test/video-probe.test.js`.
       Verify: `node --test test/video-ffmpeg.test.js test/video-probe.test.js` (real ffmpeg parts run in the container).
-- [ ] P2.2 [sonnet] `video/plan.js` + `test/video-plan.test.js` (pure, all table rows).
+- [x] P2.2 [sonnet] `video/plan.js` + `test/video-plan.test.js` (pure, all table rows).
       Verify: `node --test test/video-plan.test.js`.
-- [ ] P2.3 **[opus]** `video/stream.js` + `test/video-stream.test.js`.
+- [x] P2.3 **[opus]** `video/stream.js` + `test/video-stream.test.js`.
       Verify: the test passes; run it twice and `pgrep -fa ffmpeg` is empty afterwards; read the diff for Windows
       `taskkill /T /F` and per-key single stream.
-- [ ] P2.4 [sonnet] `video/subs.js`, `video/jobs.js` + `test/video-subs.test.js`, `test/video-jobs.test.js`.
+- [x] P2.4 [sonnet] `video/subs.js`, `video/jobs.js` + `test/video-subs.test.js`, `test/video-jobs.test.js`.
       Verify: both tests; jobs test shows freeze(true) then freeze(false) and never two running.
-- [ ] P2.5 [sonnet] `video/routes.js`, server wiring, caps report in `index.html`, `test/video-routes.test.js`;
+- [x] P2.5 [sonnet] `video/routes.js`, server wiring, caps report in `index.html`, `test/video-routes.test.js`;
       S4 spec "As built" + corrections; commit `S4: probe, play plans, remux/transcode fallback, subtitles`.
       Verify: `npm test` green; `npm run server` starts; `curl -s localhost:3000/api/video/status` shows ffmpeg found.
 
@@ -141,4 +141,4 @@ down this list in order. Each piece's spec has the files, data shapes, steps and
 
 ## Notes from sessions
 
-(append dated lines here)
+2026-12-10: owner answered Q1 yes (GPL build), Q2 yes, Q3 yes. S4 built, 450 tests pass.

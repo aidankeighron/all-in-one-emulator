@@ -1,6 +1,6 @@
 # S4 Video compatibility pipeline (minimal)
 
-Status: not started. Round 2 (before S3). Builder: [sonnet]; ffmpeg seek/stream edge cases [opus] review.
+Status: built 2026-12-10 (Round 2). Round 2 (before S3). Builder: [sonnet]; ffmpeg seek/stream edge cases [opus] review.
 Depends on: S0. Needed by: S3, S8, S9 (phone-ready copies), S12.
 
 ## Purpose
@@ -112,3 +112,18 @@ type VideoJob = { id: string; kind: 'probe' | 'subs' | 'phone-copy'; contentKey:
 ## Not in S4
 
 1080p conversion (paused), compression (dropped), streaming to other devices (S8 reuses `stream.js`).
+
+## As built (2026-12-10)
+
+Files: `ui/lib/video/{cache,ffmpeg,probe,plan,stream,subs,jobs,routes}.js`; tests `test/video-*.test.js` (real-ffmpeg parts
+skip with a message when ffmpeg is missing); routes wired in `ui/server.js`; renderer reports caps with `canPlayType`
+(`reportVideoCaps` in `index.html`). `npm test`: 450 pass. Deviations and corrections:
+
+- Caps use `canPlayType`, not `MediaSource.isTypeSupported`; AC-3/E-AC-3/DTS/TrueHD are always "not playable" (Electron never plays them).
+- Cache folders replace `:` in content keys (Windows). `plan.json` holds the remembered downgrade.
+- Remux seeks land 0.135 s past the asked start (ffmpeg B-frame lead-in); `stream-start` returns the real start and the player adds it. Subtitles are shifted with `?shift=`.
+- `/play` returns `url` for direct, or `/api/media/<id>/stream?start=` plus `streamTail` and `startUrl` for remux/transcode.
+- `POST /api/media/:id/playback-error` steps the mode down and remembers it.
+- Jobs freeze the ffmpeg process tree with `procs.freeze` while `isGameRunning()`.
+- Tone-mapping: libplacebo, else zscale+tonemap, else a "may look washed out" warning (see research.md R-HDR).
+- Media items arrive with S3; until then no id resolves.
