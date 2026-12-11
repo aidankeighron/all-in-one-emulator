@@ -262,8 +262,8 @@ Nothing else to install: the AppImage already contains the menu and its runtime.
 4. Click a game (or press **A**) to play. To set a game's priority, press **X** or **Y** on it (or **F**, or click the top-right badge on its tile; only local games can be marked):
    pressing cycles **Starred** (gold star) → **Backlog** (green square) → **Cleared**. On the home menu, local games are grouped by tier (**Starred** first, then **Backlog**, then everything else), and sorted by **last played** (most recently played first, falling back to title order) within each tier; games only on another computer follow on their own page. Priority and last-played timestamps are saved between runs. Closing the emulator brings you back to the menu.
 
-   **Categories:** the home screen shows one category at a time: **Everything** (the default), **Favorites** (starred games),
-   **Recently played**, then one per system (Wii, GameCube, Switch). Empty categories are hidden. **LT / RT** on a controller (or **[** and **]** on
+   **Categories:** the home screen shows one page at a time: **Games** (the default; every system together), **Movies** and **Series**.
+   Movies and Series are hidden while empty. **LT / RT** on a controller (or **[** and **]** on
    the keyboard) go to the previous or next category and wrap around; hold to keep stepping. **LB / RB** (or Page Up / Page Down) still turn pages
    inside the category. Press **Up** from the top row of tiles to reach the category name at the top, **A** to open the list and pick one (a mouse click
    on the name does the same; this is also how a Wii Remote, which has no triggers, changes category). The menu remembers the page and game in each category,
@@ -424,8 +424,7 @@ Reopening starts 5 seconds before where you stopped. A movie counts as watched a
 
 **Shows.** A show is one tile with a badge for unwatched episodes. **A** plays the next episode (the half-watched one, else
 the next unwatched); **Y** opens the episode list (**X** there marks a season watched). After an episode ends the next
-one starts after 10 seconds (**B** cancels). Turn this off in Settings, Movies. *Continue watching* lists what you are in
-the middle of.
+one starts after 10 seconds (**B** cancels). Turn this off in Settings, Movies.
 
 **Posters and episode names (optional).** Create a free account at themoviedb.org, copy your API key (the *v3 key* is the
 simplest) and enter it in **Settings, Movies, Enter key**. It is stored only in your own `config.json`, never sent to the

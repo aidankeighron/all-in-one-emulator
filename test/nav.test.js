@@ -18,30 +18,19 @@ test('nav: everything is star, square, rest, then remote; last played then title
         ['Star Switch', 'Star Wii', 'Square', 'Played Later', 'Played', 'Alpha', 'Zeta', 'Remote Wii']);
 });
 
-test('nav: favorites, recent and emulator categories', () => {
-    assert.deepEqual(Nav.itemsIn('favorites', cats, items).map(x => x.title), ['Star Switch', 'Star Wii']);
-    assert.deepEqual(Nav.itemsIn('recent', cats, items).map(x => x.title), ['Played Later', 'Played', 'Star Switch']);
-    assert.ok(Nav.itemsIn('recent', cats, [...items, g('R', 'wii', { remote: true, lastPlayed: 9999 })]).every(x => !x.remote));
-    const wii = Nav.itemsIn('wii', cats, items).map(x => x.title);
-    assert.ok(wii.every(t => items.find(i => i.title === t).categoryId === 'wii'));
-    assert.equal(wii[wii.length - 1], 'Remote Wii');
-    assert.deepEqual(Nav.itemsIn('movies', cats, items), []);
-});
-
-test('nav: visibleCategories hides empty ones but keeps Everything', () => {
-    assert.deepEqual(Nav.visibleCategories(cats, items).map(c => c.id), ['everything', 'favorites', 'recent', 'wii', 'gamecube', 'switch']);
-    assert.deepEqual(Nav.visibleCategories(cats, []).map(c => c.id), ['everything']);
-});
-
-test('nav: stepCategory wraps both ways, unknown current goes to the first', () => {
-    const v = Nav.visibleCategories(cats, items);
-    assert.equal(Nav.stepCategory(v, 'everything', 1), 'favorites');
-    assert.equal(Nav.stepCategory(v, 'switch', 1), 'everything');
-    assert.equal(Nav.stepCategory(v, 'everything', -1), 'switch');
-    assert.equal(Nav.stepCategory(v, 'movies', 1), 'everything');
-    const seen = []; let id = 'everything';
-    for (let i = 0; i < v.length; i++) { id = Nav.stepCategory(v, id, 1); seen.push(id); }
-    assert.equal(new Set(seen).size, v.length);
+test('nav: Games shows every game (local first, then remote) and no media; Movies and Series only theirs', () => {
+    const list = [...items, { title: 'A film', kind: 'movie', categoryId: 'movies' }, { title: 'A show', kind: 'show', categoryId: 'series' }];
+    const gc = [{ id: 'games', type: 'virtual', rule: 'games', alwaysShow: true }, { id: 'movies', type: 'movies' }, { id: 'series', type: 'series' }];
+    const games = Nav.itemsIn('games', gc, list).map(x => x.title);
+    assert.ok(!games.includes('A film') && !games.includes('A show'));
+    assert.equal(games.length, items.length);
+    assert.equal(games[games.length - 1], 'Remote Wii');
+    assert.deepEqual(Nav.itemsIn('movies', gc, list).map(x => x.title), ['A film']);
+    assert.deepEqual(Nav.itemsIn('series', gc, list).map(x => x.title), ['A show']);
+    assert.deepEqual(Nav.visibleCategories(gc, items).map(c => c.id), ['games']);
+    assert.deepEqual(Nav.visibleCategories(gc, list).map(c => c.id), ['games', 'movies', 'series']);
+    assert.equal(Nav.stepCategory(Nav.visibleCategories(gc, list), 'series', 1), 'games');
+    assert.equal(Nav.stepCategory(Nav.visibleCategories(gc, list), 'games', -1), 'series');
 });
 
 test('nav: pagesFor puts remote games on their own pages', () => {
@@ -66,12 +55,12 @@ test('nav: triggerEdges uses 0.6 / 0.3 hysteresis', () => {
 
 test('nav: memory defaults when storage throws or holds junk, and round-trips', () => {
     const boom = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
-    assert.deepEqual(Nav.readMemory(boom), { v: 1, category: 'everything', pages: {} });
+    assert.deepEqual(Nav.readMemory(boom), { v: 1, category: 'games', pages: {} });
     Nav.writeMemory(boom, {});     // must not throw
     const store = {}; const ls = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
-    assert.equal(Nav.readMemory(ls).category, 'everything');
+    assert.equal(Nav.readMemory(ls).category, 'games');
     ls.setItem(Nav.MEMORY_KEY, 'not json');
-    assert.equal(Nav.readMemory(ls).category, 'everything');
+    assert.equal(Nav.readMemory(ls).category, 'games');
     const mem = { v: 1, category: 'wii', pages: { switch: { page: 2, path: 'switch/A.nsp' } } };
     Nav.writeMemory(ls, mem);
     assert.deepEqual(Nav.readMemory(ls), mem);

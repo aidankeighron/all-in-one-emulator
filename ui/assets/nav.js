@@ -18,6 +18,7 @@
             if (cat.rule === 'starred') return sortTiered(items.filter(g => !g.remote && (g.favorite || g.status === 'star')));
             if (cat.rule === 'recent') return items.filter(g => !g.remote && g.lastPlayed > 0).sort((a, b) => (b.lastPlayed - a.lastPlayed) || a.title.localeCompare(b.title));
             if (cat.rule === 'continue') return items.filter(g => !g.remote && g.resume).sort((a, b) => (b.resume.updatedAt || 0) - (a.resume.updatedAt || 0));   // S3 fills `resume`
+            if (cat.rule === 'games') return sortTiered(items.filter(g => g.categoryId !== 'movies' && g.categoryId !== 'series'));
             return sortTiered(items);
         }
         return sortTiered(items.filter(g => g.categoryId === cat.id));
@@ -52,7 +53,7 @@
     }
 
     const KEY = 'emumenu.nav.v1';
-    const defaults = () => ({ v: 1, category: 'everything', pages: {} });
+    const defaults = () => ({ v: 1, category: 'games', pages: {} });
     function readMemory(storage) {
         try {
             const m = JSON.parse(storage.getItem(KEY));

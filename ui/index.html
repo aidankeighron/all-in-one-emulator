@@ -1567,7 +1567,7 @@
 
         let allGames = [];
         let categories = [];                  // from /api/games: [{id, name, type, ...}]
-        let categoryId = 'everything';        // the category the grid shows (the Controllers page is page -1 of every category)
+        let categoryId = 'games';        // the category the grid shows (the Controllers page is page -1 of every category)
         const navStorage = (() => { try { return window.localStorage; } catch { return null; } })();
         let navMemory = Nav.readMemory(navStorage);   // last category, and page + selected game per category
         let navReady = false;                 // the remembered category is applied after the first load; nothing is written before that
@@ -1656,7 +1656,7 @@
                 serverName = data.server ? data.server.name : '';
                 if (!navReady) applyRemembered();
                 const visible = Nav.visibleCategories(categories, allGames);
-                if (categories.length && !visible.some(c => c.id === categoryId)) { categoryId = 'everything'; page = Math.min(page, 0); selectedIndex = 0; }
+                if (categories.length && !visible.some(c => c.id === categoryId)) { categoryId = 'games'; page = Math.min(page, 0); selectedIndex = 0; }
                 if (!restoreSelectedGamePath(selectedPath) && page >= pageCount()) {
                     page = 0;
                 }
@@ -2046,8 +2046,8 @@
                     selectedIndex = Math.min(selectedIndex, Math.max(0, (pages[page] || []).length - 1));
                 }
                 zone = 'grid';
-                if (categories.length && !Nav.visibleCategories(categories, allGames).some(c => c.id === categoryId)) switchCategory('everything');   // the category is now empty
-                if (categoryId === 'everything' && at < 0) restoreSelectedGamePath(game.path);
+                if (categories.length && !Nav.visibleCategories(categories, allGames).some(c => c.id === categoryId)) switchCategory('games');   // the category is now empty
+                if (categoryId === 'games' && at < 0) restoreSelectedGamePath(game.path);
             }
             renderPage();
             const toastText = nextStatus === 'star'
