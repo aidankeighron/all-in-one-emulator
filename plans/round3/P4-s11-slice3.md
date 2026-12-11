@@ -56,8 +56,7 @@ All messages are plain text; no paths outside `~` shortening, no keys, no device
    - Old remote tiles are hidden when the same `sha256`/path is offered by a paired device (P2 step 7 already does this).
    - `ui/lib/library.js` code stays (removal is Round 5); `test/server-library.test.js` unmodified and green.
    - Note it in console-platform HANDOFF "Do not touch" (library.js now "retired, remove in Round 5").
-4. [sonnet] **Remove the S0 `config.json` mirror** - **only if the owner said yes to round3 README Q3 (config mirror)**; otherwise skip and
-   write "kept by owner choice" in HANDOFF.
+4. [sonnet] **Remove the S0 `config.json` mirror** - **the owner said yes (2026-12-11)**, so do it.
    - `itemstate.setMark`/`recordPlayed` stop writing `legacy`; `getMark`/`getLastPlayed`/`importLegacy` keep reading it.
    - `test/itemstate.test.js`: change only the two mirror tests (lines ~25-46: "marks are mirrored into legacy config
      keys", "last played ... max of both wins") so they assert legacy is **not** written but still read; all other

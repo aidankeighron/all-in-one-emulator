@@ -148,21 +148,20 @@ The owner's own devices trust each other and nobody else, with no account or ser
    `rust-cache` in `release.yml` must cover the root workspace too.
 9. **Input regressions** in `pollGamepad()` from new overlays (devices, downloads, keys). Same pattern as `importui.js`.
 
-## Open questions for the owner (recommended answer first)
+## Owner answers (2026-12-11)
 
-1. **Relays for away-from-home downloads? (console README Q3)** Recommended: **start on n0's free public relays** (no
-   setup; fine for pairing, sync and small files), with a Settings field for your own `iroh-relay` URL, and **self-host
-   one relay on a small VPS (about $4-6/month) before relying on multi-GB downloads away from home**. n0 says its
-   public relays are for "development and hobby use", rate-limited, and only support the newest iroh. Alternatives:
-   self-host from day one; or relays off (LAN + Tailscale addresses only).
-2. **Send keys automatically to a newly paired device? (console README Q5)** Recommended: **yes, with a notification on
-   both devices** (you approved the device when pairing), plus the "Ask me before sending keys" switch (default off).
-   Alternative: ask every time.
-3. **Remove the S0 `config.json` mirror of marks and last played now?** Recommended: **yes: stop writing it in this
-   round, keep reading the old values once** (so nothing is lost), and change `test/itemstate.test.js` for that. Cost:
-   if you later roll back to a build from before Round 1 (no `items/state.json`), marks made after this change are missing there. Alternative: keep
-   the mirror until Round 5.
-4. **Which Ryujinx do you run?** Recommended answer we assume: **Ryubing stable from Flathub (1.4.x) on Linux and the
-   Ryubing 1.4.x zip on Windows**. Research used Ryubing 1.4.0 / Canary 1.4.6 source. Say so if you use something else.
+All four open questions are answered. None are open.
 
-None blocks P1 steps 1-5. Q1 is needed by P2 step 5 (settings default), Q2 by P3 step 3, Q3 by P4 step 4.
+1. **Relays (console README Q3): Tailscale first, n0 public relays later.** Default `NetSettings.relays` is `'off'`: LAN
+   plus manual addresses, and netd also lists the device's own Tailscale addresses (the `100.64.0.0/10` range and
+   `tailscale0`) in its `AddrInfo` so a paired device can dial them directly. No relay setup for the proof of concept.
+   Switching to n0's relays later is the one setting (`'default'`), with no re-pairing. Multi-GB downloads go direct over
+   Tailscale at full speed; streaming stays LAN-only (README Q4 still says no) unless the owner says otherwise.
+   Owner check: whether Tailscale takes a direct path or Tailscale's own relay (slower) on the real devices.
+2. **Auto-send keys (Q5): yes, with a notification on both devices**, plus the "Ask me before sending keys" switch
+   (default off).
+3. **S0 `config.json` mirror: remove it** (owner OK given). P4 step 4 runs: stop writing, keep reading once, change the
+   two mirror tests in `test/itemstate.test.js` only.
+4. **Ryujinx version: it does not matter.** Do not tie anything to Ryubing 1.4.x. The only check is that the
+   firmware version and the keys match each other (`prod.keys` must decrypt the installed firmware); show a mismatch in
+   Fix-it. Paths and layouts still follow what R-RYUFW found for whatever Ryujinx build is installed.

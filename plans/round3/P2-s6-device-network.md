@@ -106,7 +106,7 @@ sha256 the job is `done`, else the job fails with "a different file already has 
    in the source after hashing -> chunk check fails, no other source -> job failed and nothing placed; source killed
    midway with a second source present -> completes from the second), `test/netd-pause.test.js`.
 5. [sonnet] **Queue + UI**: `downloads.js`, `netsync.js`, `itemstate` hook, routes, Downloads screen, tile badges,
-   device list details, Settings (relays default per owner Q1, `pauseWhilePlaying` default on, manual addresses).
+   device list details, Settings (relays default `off` per owner Q1: Tailscale/manual addresses first, n0 relays one setting later; netd also advertises its Tailscale addresses, `pauseWhilePlaying` default on, manual addresses).
    Tests: `downloads.test.js` (persistence, priority, max 2 active, dest rules, never overwrite, disk space),
    `netsync.test.js` (only hashed items served; full-hash queue asked for the rest; `state.apply` does not echo back).
 6. [opus] **Away-from-home check (owner-assisted)**: cannot be done in the container. Write the exact steps into the

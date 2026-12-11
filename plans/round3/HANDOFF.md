@@ -70,7 +70,7 @@ needs nothing else.
       to `plans/console-platform/research.md`).
 - [ ] Ask the owner README's 4 open questions in **one** message, recommended answer first. Do not wait: P1 needs none.
       Use the recommended answers if there is no reply by the step that needs them (Q1 by P2.5, Q2 by P3.3, Q4 never
-      blocks); **Q3 (config mirror) has no default: skip P4 step 4 without an explicit yes.** Note the answers here.
+      blocks); **owner answer 3, yes has no default: skip P4 step 4 without an explicit yes.** Note the answers here.
 
 ## 0. Research ([R0-research.md](R0-research.md))
 
