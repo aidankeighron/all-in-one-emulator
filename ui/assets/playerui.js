@@ -48,6 +48,14 @@
     sheetEl.innerHTML = `<div class="ep-panel"><div class="wiihead"><h2 id="ep-title" style="margin:0 0 8px">Episodes</h2></div><div class="ep-list" id="ep-list"></div>
         <div class="ep-foot">A play · X mark season watched · LB/RB season · B close</div></div>`;
     document.body.appendChild(sheetEl);
+    // The choice shown when a movie or show is opened from the grid: the same bottom sheet and big square cards as a
+    // game's save picker (index.html's .sheet / .slot-card styles), so movies, shows and games look and move alike.
+    const startEl = document.createElement('div');
+    startEl.className = 'sheet media-start-sheet';
+    startEl.id = 'media-start-sheet';
+    startEl.setAttribute('aria-hidden', 'true');
+    startEl.innerHTML = '<div class="sheet-handle"></div><div id="media-start-body"></div>';
+    document.body.appendChild(startEl);
 
     const video = el.querySelector('video');
     const $ = id => document.getElementById(id);
@@ -321,6 +329,7 @@
         renderSheet();
     }
     function renderSheet() {
+        if (S.sheet && S.sheet.mode === 'start') return renderStart();
         const L = $('ep-list');
         L.innerHTML = S.sheet.rows.map((r, n) => r.plain
             ? `<div class="ep-row ${n === S.sheet.i ? 'sel' : ''}" data-i="${n}"><span class="t">${esc(r.label)}</span>${r.detail ? `<span style="opacity:.7;font-weight:600">${esc(r.detail)}</span>` : ''}</div>`
@@ -345,22 +354,59 @@
                 if (!cur) return toast('Nothing to play yet');
                 const lbl = `S${String(cur.season).padStart(2, '0')}E${cur.episode == null ? '??' : String(cur.episode).padStart(2, '0')}${cur.name ? ` · ${cur.name}` : ''}`;
                 const started = cur.progress > 0 || flat.some(e => e.watched);
-                rows.push({ plain: true, label: 'Continue where you left off', detail: lbl, run: () => play({ ...tile, resume: null }) });
-                rows.push({ plain: true, label: 'Restart the episode', detail: lbl, run: () => play({ ...tile, resume: null }, { startOver: true }) });
-                rows.push({ plain: true, label: 'Restart the series', detail: 'From the first episode', run: () => restartSeries(v, flat, tile) });
-                rows.push({ plain: true, label: 'Pick an episode', detail: v.seasons.length > 1 ? `${v.seasons.length} seasons` : `${flat.length} episode${flat.length === 1 ? '' : 's'}`, run: () => openEpisodes(v.show.id) });
+                rows.push({ plain: true, icon: 'play', label: started ? 'Continue' : 'Play', detail: lbl, run: () => play({ ...tile, resume: null }) });
+                rows.push({ plain: true, icon: 'restart', label: 'Restart the episode', detail: lbl, run: () => play({ ...tile, resume: null }, { startOver: true }) });
+                rows.push({ plain: true, icon: 'series', label: 'Restart the series', detail: 'From the first episode', run: () => restartSeries(v, flat, tile) });
+                rows.push({ plain: true, icon: 'list', label: 'Pick an episode', detail: v.seasons.length > 1 ? `${v.seasons.length} seasons` : `${flat.length} episode${flat.length === 1 ? '' : 's'}`, run: () => openEpisodes(v.show.id) });
                 if (!started) rows[0].detail = `Starts at ${lbl}`;
+                else if (cur.progress > 0) rows[0].detail = `${lbl}, ${Math.round(cur.progress * 100)}% in`;
             } else {
                 const w = await j(`/api/media/${id}/watch`);
-                rows.push({ plain: true, label: 'Continue where you left off', detail: w.resumeSec > 0 ? `at ${clock(w.resumeSec)}` : 'Not started yet', run: () => play({ ...tile, resume: null }) });
-                rows.push({ plain: true, label: 'Restart from the beginning', run: () => play({ ...tile, resume: null }, { startOver: true }) });
+                const started = w.resumeSec > 0;
+                rows.push({ plain: true, icon: 'play', label: started ? 'Continue' : 'Play', detail: started ? `From ${clock(w.resumeSec)}` : 'Not started yet', run: () => play({ ...tile, resume: null }) });
+                rows.push({ plain: true, icon: 'restart', label: 'Start from the beginning', detail: 'From 0:00', run: () => play({ ...tile, resume: null }, { startOver: true }) });
             }
         } catch (e) { return toast(e.message || 'Could not open this'); }
-        S.sheet = { mode: 'start', rows, i: 0 };
-        $('ep-title').textContent = title;
-        sheetEl.querySelector('.ep-foot').textContent = 'A choose · B close';
-        sheetEl.classList.add('open');
+        const fresh = !(S.sheet && S.sheet.mode === 'start');
+        S.sheet = { mode: 'start', rows, i: 0, title, kind: tile.kind, console: tile.console || (tile.kind === 'show' ? 'series' : 'movies') };
+        if (fresh && window.Sfx) Sfx.play('select');
+        document.body.classList.add('sheet-open');
+        startEl.classList.add('open');
+        startEl.setAttribute('aria-hidden', 'false');
         renderSheet();
+        if (typeof setSheetHeight === 'function') setSheetHeight();
+    }
+    function hideStart() {
+        startEl.classList.remove('open');
+        startEl.setAttribute('aria-hidden', 'true');
+        if (!document.getElementById('sheet') || !document.getElementById('sheet').classList.contains('open')) document.body.classList.remove('sheet-open');
+        if (typeof setSheetHeight === 'function') setSheetHeight();
+    }
+    const START_ICONS = {
+        play: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+        restart: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 10 9 10"/></svg>',
+        series: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="5" x2="5" y2="19"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg>',
+        list: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg>'
+    };
+    // Same avatar colours as the save cards
+    const START_COLORS = { play: ['#4fb0e8', '#1a78b8'], restart: ['#f2a03d', '#c0701a'], series: ['#8a63c9', '#5b3a9c'], list: ['#3fb8a5', '#1b7a6c'] };
+    function renderStart() {
+        const sh = S.sheet;
+        const cards = sh.rows.map((r, n) => {
+            const [a, b] = START_COLORS[r.icon] || START_COLORS.play;
+            return `<div class="slot-card ${n === sh.i ? 'focus' : ''}" data-i="${n}">
+                <div class="slot-avatar" style="background:linear-gradient(to bottom,${a},${b})">${START_ICONS[r.icon] || START_ICONS.play}</div>
+                <div class="slot-name">${esc(r.label)}</div>${r.detail ? `<div class="slot-meta">${esc(r.detail)}</div>` : ''}</div>`;
+        }).join('');
+        const question = sh.kind === 'show' ? 'What do you want to watch?' : 'How do you want to watch it?';
+        $('media-start-body').innerHTML = `<div class="sheet-head"><div class="who"><h1>${question}</h1><span class="channel-badge badge-${esc(sh.console)}">${esc(sh.console)}</span><span class="game">${esc(sh.title)}</span></div></div>
+            <div class="slot-row">${cards}</div>
+            <div class="sheet-hints"><span>A &nbsp;Choose</span><span>B &nbsp;Close</span></div>`;
+        startEl.querySelectorAll('.slot-card[data-i]').forEach(c => {
+            c.addEventListener('mouseenter', () => { const n = Number(c.dataset.i); if (S.sheet && S.sheet.mode === 'start' && S.sheet.i !== n) { S.sheet.i = n; renderStart(); } });
+            c.addEventListener('click', () => { if (!S.sheet || S.sheet.mode !== 'start') return; S.sheet.i = Number(c.dataset.i); sheetAct('a'); });
+        });
+        const sel = startEl.querySelector('.slot-card.focus'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     async function restartSeries(v, flat, tile) {
         const go = async () => {
@@ -416,14 +462,14 @@
         }
     }
     function closeSheet() {
-        if (S.sheet && S.sheet.mode === 'start') { S.sheet = null; sheetEl.classList.remove('open'); sheetEl.querySelector('.ep-foot').textContent = 'A play · X mark season watched · LB/RB season · B close'; return; }
+        if (S.sheet && S.sheet.mode === 'start') { S.sheet = null; hideStart(); if (window.Sfx) Sfx.play('back'); return; }
         if (S.sheet && S.sheet.mode === 'match') { S.sheet = null; sheetEl.classList.remove('open'); sheetEl.querySelector('.ep-foot').textContent = 'A play · X mark season watched · LB/RB season · B close'; return; }
         const back = S.sheet && S.sheet.back;
         S.sheet = null; sheetEl.classList.remove('open');
         if (back && S.open) { video.play().catch(() => {}); showBar(); }
         else if (typeof loadGames === 'function') loadGames();
     }
-    function sheetMove(d) { let n = S.sheet.i + d; if (n >= 0 && n < S.sheet.rows.length) { S.sheet.i = n; renderSheet(); } }
+    function sheetMove(d) { let n = S.sheet.i + d; if (n >= 0 && n < S.sheet.rows.length) { S.sheet.i = n; if (S.sheet.mode === 'start' && window.Sfx) Sfx.play('move'); renderSheet(); } }
     function sheetSeason(d) {
         const heads = S.sheet.rows.map((r, n) => (r.head ? n : -1)).filter(n => n >= 0);
         const cur = Math.max(...heads.filter(n => n <= S.sheet.i), heads[0]);
@@ -444,7 +490,8 @@
             if (k === 'b') return closeSheet();
             if (k !== 'a') return;
             const r = S.sheet.rows[S.sheet.i];
-            sheetEl.classList.remove('open'); S.sheet = null;
+            S.sheet = null; hideStart();
+            if (window.Sfx) Sfx.play('select');
             return r && r.run();
         }
         if (S.sheet.mode === 'match') return matchAct(k);
@@ -477,6 +524,11 @@
         pad(p) {
             if (S.sheet) {
                 for (const k of ['a', 'b', 'x', 'y', 'lb', 'rb']) if (p[k]) { sheetAct(k); return 300; }
+                if (S.sheet.mode === 'start') {
+                    if (p.right) { sheetMove(1); return 180; }
+                    if (p.left) { sheetMove(-1); return 180; }
+                    return 0;
+                }
                 if (p.down) { sheetMove(1); return 140; }
                 if (p.up) { sheetMove(-1); return 140; }
                 return 0;
@@ -502,6 +554,12 @@
         key(e) {
             if (S.sheet) {
                 const m = { Escape: 'b', Enter: 'a', ' ': 'a', '[': 'lb', ']': 'rb', x: 'x', y: 'y' };
+                if (S.sheet.mode === 'start') {
+                    if (e.key === 'ArrowRight') sheetMove(1); else if (e.key === 'ArrowLeft') sheetMove(-1);
+                    else if (e.key === 'Escape') sheetAct('b'); else if (e.key === 'Enter' || e.key === ' ') sheetAct('a');
+                    else if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return false;
+                    return true;
+                }
                 if (e.key === 'ArrowDown') sheetMove(1); else if (e.key === 'ArrowUp') sheetMove(-1); else if (m[e.key]) sheetAct(m[e.key]); else return false;
                 return true;
             }
