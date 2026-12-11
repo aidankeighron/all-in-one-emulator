@@ -238,6 +238,10 @@ written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists 
    (grep netd stderr and server stdout from the test run for the code, the SAS and any 43+ char base64url), key file
    modes, test-mode guard in release builds, non-member refusal per ALPN. Write "S5 security review (2026-12-..)" into
    `research.md` with findings and fixes. Fix what it finds.
+   Done 2026-12-11: `research.md` "S5 security review (2026-12-11)". Fixed L1-L6 (spoofing names, mDNS adverts,
+   key file modes on load, Node log guard, code route, added-toast name; new `test/s5-security.test.js` + Rust tests).
+   Open for the owner: M1 (loopback API is the only gate, before S7), M2 (`password-store=basic`: keep, see decision),
+   L7 (pair/1 per-IP limit, S6), L9 (`wrap.bin` missing -> `error: 'missing'` in main.js).
 8. [sonnet] S5 spec "As built" (files, deviations, test counts), tick HANDOFFs, commit
    `S5: device identity, group log, QR and code pairing`.
 
@@ -255,4 +259,10 @@ written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists 
 
 ## As built
 
-(fill in: date, files, deviations, test counts, what the security review found)
+Built 2026-12-11. Test counts: `npm test` 528 pass (488 before Round 3), `cargo test --workspace` 68 pass, clippy clean.
+
+- **Rust:** `crates/emu-core` (identity, group log, pairing, wire) and `crates/emu-netd` (control socket, iroh `pair/1`, mDNS, test LAN). Notes in [P1-build-notes-steps2-5.md](P1-build-notes-steps2-5.md).
+- **Node:** `ui/lib/netd/{client,supervisor}.js`, `ui/lib/devices.js`, `ui/lib/devices-routes.js`, server wiring (lazy start; also at start-up when `identity/device.json` exists), `scripts/build-netd.js` (`npm run build:netd`), `electron/main.js` `secretWrap`. Notes in [P1-6a-notes.md](P1-6a-notes.md).
+- **UI deviations:** "My devices" is its own overlay (`ui/assets/devicesui.js`, opened from a card in Settings -> System), not a Settings tab, like `importui.js`. "Lost or stolen" removes the device and, one by one, the devices it added since the chosen time (no `cutoffHlc` from the page). The setup-wizard item (`ui/lib/setup.js`) is not done: moved to P4 with the other setup items. `GET /api/devices/status?peek=1` never starts netd on a device with no identity.
+- **Security review:** see research.md "S5 security review (2026-12-11)": no critical/high; M1 (local API is the only gate; add a page secret or button press before S7) and M2 (`password-store=basic` stays, so on Linux the wrap key is unused and `device.json` is a plain 0600 file) are open for the owner; L1-L6 fixed; L7 (per-IP pairing limit) goes to S6; L9 (`wrap.bin` missing -> error) open.
+- **Not tested here:** QR scanning by a phone (S9), real mDNS between two machines (done once between two local netds), real keyring.

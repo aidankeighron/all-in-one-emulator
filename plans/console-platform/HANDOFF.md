@@ -123,7 +123,7 @@ Execution plan: [`plans/round3/`](../round3/HANDOFF.md) (planned 2026-12-11).
 - [x] Research R-IROH, R-PAKE, R-QRLIB, R-SAFESTORAGE, R-RYUFW, R-RYULOG -> `research.md` **[opus]**
       Done by the round 3 planner; API-name re-checks are listed in `plans/round3/R0-research.md`.
 - [ ] Ask the owner README Q3 (relays) and Q5 (auto-send keys) if not answered yet
-- [ ] S5 [Identity and pairing](S5-device-identity-pairing.md) steps 1-8 (**[opus]** except UI); commit
+- [x] S5 [Identity and pairing](S5-device-identity-pairing.md) steps 1-8 (**[opus]** except UI); commit
 - [ ] S6 [Device network](S6-device-network.md) steps 1-8 (**[opus]** core, sonnet UI); commit
 - [ ] S7 [Keys and firmware vault](S7-keys-firmware-vault.md) steps 1-5; commit
 - [ ] S11 slice 3: package netd, network/keys Fix-it checks, retire legacy share, remove S0 config mirror (owner OK); commit

@@ -260,6 +260,7 @@ pub fn save(dir: &Path, id: &Identity, wrap_key: Option<&[u8; 32]>) -> Result<()
 /// Load the identity, or create one only when no file exists. A plain file is re-written wrapped when a wrap key is
 /// given. Returns the loaded state and whether it was just created.
 pub fn load_or_create(dir: &Path, wrap_key: Option<&[u8; 32]>) -> Result<(Loaded, bool)> {
+    tighten_permissions(dir);
     match load(dir, wrap_key)? {
         Some(Loaded::Ready(id)) => {
             if wrap_key.is_some() && !file_info(dir).map(|i| i.wrapped).unwrap_or(false) {
@@ -274,6 +275,27 @@ pub fn load_or_create(dir: &Path, wrap_key: Option<&[u8; 32]>) -> Result<(Loaded
             Ok((Loaded::Ready(id), true))
         }
     }
+}
+
+/// An existing identity dir/secrets file that is readable by group or others (copied by hand, restored from a backup,
+/// a permissive umask on an old build) is put back to 0700/0600 before it is read. Best effort; the file content is
+/// never changed. No-op on Windows and when nothing exists yet.
+fn tighten_permissions(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let fix = |p: &Path, want: u32| {
+            if let Ok(m) = fs::symlink_metadata(p) {
+                if !m.file_type().is_symlink() && m.permissions().mode() & 0o077 != 0 {
+                    let _ = fs::set_permissions(p, fs::Permissions::from_mode(want));
+                }
+            }
+        };
+        fix(dir, 0o700);
+        fix(&secrets_path(dir), 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }
 
 /// Whether the file is wrapped and its permission bits (no secrets read).
@@ -356,10 +378,17 @@ pub struct Profile {
     pub kind: String,
 }
 
-/// 1..40 characters, no control characters, not only whitespace.
+/// Invisible characters that can make a name read differently from what it is (bidi overrides/isolates/marks and
+/// zero-width spaces), e.g. "Aidan's phone" spoofed in the pairing prompt. ZWJ/ZWNJ (emoji sequences, some scripts)
+/// stay allowed.
+fn is_spoofing_char(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
+/// 1..40 characters, no control characters, no bidi/zero-width spoofing characters, not only whitespace.
 pub fn valid_name(name: &str) -> bool {
     let n = name.chars().count();
-    (1..=40).contains(&n) && !name.chars().any(|c| c.is_control()) && !name.trim().is_empty()
+    (1..=40).contains(&n) && !name.chars().any(|c| c.is_control() || is_spoofing_char(c)) && !name.trim().is_empty()
 }
 
 impl Profile {
@@ -517,5 +546,34 @@ mod tests {
         assert!(Profile { name: "x".repeat(41), ..p.clone() }.validate().is_err());
         assert!(Profile { name: "a\nb".into(), ..p.clone() }.validate().is_err());
         assert!(Profile { platform: "beos".into(), ..p.clone() }.validate().is_err());
+    }
+
+    #[test]
+    fn names_with_bidi_or_zero_width_spoofing_are_refused() {
+        for bad in ["Aidan\u{202E}enohp", "\u{2067}phone", "a\u{200F}b", "a\u{200B}b", "\u{FEFF}PC", "x\u{061C}y", "\u{2060}"] {
+            assert!(!valid_name(bad), "{bad:?} should be refused");
+        }
+        // Ordinary Unicode, emoji with ZWJ and non-Latin scripts stay allowed.
+        for good in ["Living room PC", "Aidan's phone", "Café", "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} TV", "居間のPC", "غرفة المعيشة"] {
+            assert!(valid_name(good), "{good:?} should be allowed");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn loose_permissions_are_tightened_on_load() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("identity");
+        let (Loaded::Ready(id), _) = load_or_create(&dir, None).unwrap() else { panic!() };
+        let before = fs::read(secrets_path(&dir)).unwrap();
+        fs::set_permissions(secrets_path(&dir), fs::Permissions::from_mode(0o644)).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        let (Loaded::Ready(again), created) = load_or_create(&dir, None).unwrap() else { panic!() };
+        assert!(!created);
+        assert_eq!(again.device_id(), id.device_id());
+        assert_eq!(file_mode(&secrets_path(&dir)).as_deref(), Some("0600"));
+        assert_eq!(file_mode(&dir).as_deref(), Some("0700"));
+        assert_eq!(fs::read(secrets_path(&dir)).unwrap(), before, "content untouched");
     }
 }

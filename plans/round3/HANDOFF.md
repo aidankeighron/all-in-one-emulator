@@ -100,12 +100,12 @@ needs nothing else.
       Built by Opus 2026-12-11 with `test/devices-pair.test.js` (P1.6b [opus] part); `npm test` 516 pass (488 + 12 + 15
       + 1). main.js's existing `password-store=basic` switch forces `basic_text` on Linux, so no wrap key there yet
       (owner/P1.7 decision). Notes: [P1-6a-notes.md](P1-6a-notes.md).
-- [ ] P1.6b [sonnet] `scripts/build-netd.js`, `build:netd`, `devices.js`, `devices-routes.js`, server wiring (lazy start),
+- [x] P1.6b [sonnet] `scripts/build-netd.js`, `build:netd`, `devices.js`, `devices-routes.js`, server wiring (lazy start),
       `devicesui.js`, Devices tab, setup item, toast; tests; **[opus]** `test/devices-pair.test.js`.
       Verify: `npm test` green; `node --test test/devices-pair.test.js` passes with the binary built; manual
       `npm run server` with a temp config: Start My devices + QR visible.
-- [ ] P1.7 **[opus]** security review -> `research.md` "S5 security review"; fixes applied.
-- [ ] P1.8 [sonnet] S5 spec "As built"; commit `S5: device identity, group log, QR and code pairing`.
+- [x] P1.7 **[opus]** security review -> `research.md` "S5 security review"; fixes applied.
+- [x] P1.8 [sonnet] S5 spec "As built"; commit `S5: device identity, group log, QR and code pairing`.
       Verify: `git show --stat HEAD` has no secrets/config/target files.
 
 ## 2. S6 device network ([P2-s6-device-network.md](P2-s6-device-network.md))

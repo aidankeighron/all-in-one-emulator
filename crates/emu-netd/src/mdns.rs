@@ -62,12 +62,15 @@ impl Mdns {
                             ServiceEvent::ServiceResolved(info) => {
                                 let get = |k: &str| info.get_property_val_str(k).unwrap_or("").to_string();
                                 let session = Session { session_id: get("sessionId"), device_id: get("deviceId"), name: get("name"), platform: get("platform"), kind: get("kind") };
-                                if !emu_core::identity::is_device_id(&session.device_id) || session.session_id.is_empty() {
+                                if !session.is_valid() {
                                     continue;
                                 }
                                 let port = info.get_port();
                                 let addrs = info.get_addresses().iter().map(|ip| std::net::SocketAddr::new(ip.to_ip_addr(), port).to_string()).collect();
-                                found.lock().unwrap_or_else(|p| p.into_inner()).insert(info.get_fullname().to_string(), LanEntry { session, addrs });
+                                let mut f = found.lock().unwrap_or_else(|p| p.into_inner());
+                                if f.len() < crate::testlan::MAX_LAN_SESSIONS || f.contains_key(info.get_fullname()) {
+                                    f.insert(info.get_fullname().to_string(), LanEntry { session, addrs });
+                                }
                             }
                             ServiceEvent::ServiceRemoved(_, full) => {
                                 found.lock().unwrap_or_else(|p| p.into_inner()).remove(&full);
@@ -81,6 +84,7 @@ impl Mdns {
         }
         let mut v: Vec<LanEntry> = self.found.lock().unwrap_or_else(|p| p.into_inner()).values().cloned().collect();
         v.sort_by(|a, b| a.session.name.cmp(&b.session.name));
+        v.truncate(crate::testlan::MAX_LAN_SESSIONS);
         v
     }
 

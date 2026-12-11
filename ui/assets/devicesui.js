@@ -70,7 +70,12 @@
                 for (const ev of r.events) {
                     if (ev.event === 'group.added' && ev.data && ev.data.device) {
                         const d = ev.data;
-                        toast(`${d.device.name || 'A device'} was added by ${d.by && d.by.name ? d.by.name : 'a device'} at ${hhmm(d.at || Date.now())}. Not you? Open My devices to remove it`);
+                        // netd sends `by` as a device id: show the adder's name from the member list when known
+                        const members = (S.st && S.st.group && S.st.group.members) || [];
+                        const byId = typeof d.by === 'string' ? d.by : (d.by && d.by.deviceId);
+                        const me = S.st && S.st.identity && S.st.identity.deviceId;
+                        const byName = byId && byId === me ? 'this device' : ((members.find(m => m.deviceId === byId) || {}).name || (d.by && d.by.name) || 'a device');
+                        toast(`${d.device.name || 'A device'} was added by ${byName} at ${hhmm(d.at || Date.now())}. Not you? Open My devices to remove it`);
                     }
                     if (ev.event === 'group.removed' && ev.data && ev.data.me) toast('This device was removed from My devices');
                     if (/^(pair\.state|group\.|netd\.state)/.test(ev.event)) refresh = true;

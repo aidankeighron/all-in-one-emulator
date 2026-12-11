@@ -287,3 +287,82 @@ behaviour in the Flatpak sandbox; whether the `.nca` naming check differs in old
 `[a-z0-9_]+`) to the S7 plain messages. "Firmware older than the game needs" has no clean log line: show the generic
 firmware message when the log has `Using Firmware Version:` and the game fails with a firmware/NCA error; mark it
 "best effort". The LibHac exception texts behind these were **not** read (GitHub blocked).
+
+## S5 security review (2026-12-11)
+
+Reviewer: Opus (P1 step 7). Scope: S5 as built (`crates/emu-core`, `crates/emu-netd`, `ui/lib/netd/*`,
+`ui/lib/devices*.js`, `ui/assets/devicesui.js`, `electron/main.js` `createSecretWrap`) against the S5 threat table plus
+token handling, stdin handshake, logs, key file modes, test-mode guard, ALPN gating, QR rendering, route validation.
+
+### How it was checked
+
+- Read all of the above; `cargo test --workspace` (emu-core 57, emu-netd 5 unit + 6 e2e), `cargo clippy --workspace
+  --all-targets` clean, `npm test` 528/528 (525 before + 3 new in `test/s5-security.test.js`).
+- **Log grep, end to end through the real servers**: three `node ui/server.js` with temp `HOME`/`XDG_CONFIG_HOME`,
+  `EMU_NETD_BIN` = debug netd, one test LAN dir; QR pairing, code pairing with one wrong code, all via `/api/devices/*`.
+  The QR secret `s`, both codes and both SASes (with and without the space) were collected from the HTTP responses and
+  grepped in every server's stdout+stderr (netd stderr is forwarded there as `[NETD]`): **0 hits**; runs of 43+
+  base64url chars that are not a 52-char device id: **0**. `npm test` output: also 0 such runs. The existing
+  devices-pair test and netd e2e test assert the same for the three handshake tokens. Script kept out of the repo.
+- Release guard: `cargo build --release -p emu-netd`; with `EMU_NETD_TEST_LAN_DIR` set it prints "not allowed in this
+  build" and exits 2 before creating any file. `scripts/build-netd.js` builds without `--features test-lan`; Node
+  passes the variable only to a binary named by `EMU_NETD_BIN`; `qrText` is only in PairView in test mode.
+- Files on disk after a real run: `identity/` 0700; `device.json`, `group.json`, `profile.json` 0600 (`wrap.bin` is
+  written 0600 by main.js). Host check (`Host: evil.example` -> 403) and Origin check on POST (-> 403) still apply.
+
+### Threat table (S5) as built
+
+| Threat | Result |
+|---|---|
+| QR photographed, attacker pairs first | OK. First valid hello binds the session; later connects get close 1 "busy"; owner sees attacker's name + SAS on N and must press accept on N. 5 min session, monotonic expiry. |
+| Attacker screen pretends to be "Living room PC" | OK by design (owner faces the screen; SAS; `group.added` toast). Fixed L1 (spoofed names) and L6 (toast named "a device" instead of the adder). |
+| Guessing a short code | OK. SPAKE2 with both ids bound, A confirms first, N answers only after checking -> one online guess per attempt, nothing to test offline; wrong `confirm-A` counted, 3 per code, 10 in 10 min -> 10 min lockout (global limiter, `pair.start` refused while locked). Aborting before `confirm-A` is not counted but also yields nothing testable. |
+| Stolen member device | OK for S5 scope (remove + cutoff, remove wins; ALPN gating refuses removed ids, e2e tested). Spreading the remove is S6. |
+| Replay of an old pairing | OK. Fresh `s` per session, fresh nonces in proof/SAS/decision MACs, QUIC-encrypted transport authenticated by device keys, hash-linked deduped ops. |
+| Clock tricks | OK. Expiry on the monotonic clock; HLC skew limit 24 h on received ops. |
+| Non-member on each ALPN | OK. `sync/1`, `blob/1`, `vault/1`: close 403 "not a member" before reading anything (member check needs both peer and self to be members); unknown ALPNs fail TLS ALPN negotiation (endpoint only lists the four); `pair/1` refused (close 1) unless this device has an open session. e2e test covers sync/vault/pair and the post-removal refusal. |
+
+### Findings
+
+| Sev | Finding | Fix / status |
+|---|---|---|
+| Medium | **M1 Loopback API is the only gate.** Any local process (another OS user on a shared machine, or malware running as the user) can send `/api/devices/*` with a forged `Host`/`Origin` (they only stop browsers) and drive both sides of a pairing: e.g. enter a code and `decide accept` on the member, adding a device it controls. Pre-existing property of the menu API (it already launches programs), but group membership will later unlock catalogs and the keys vault (S7). | **Open, owner decision before S7.** Recommended: a per-run page secret (Electron/the server put a random value into the page; `/api/devices/*` POSTs must carry it), or require `pair.decide accept` to come from a gamepad/keyboard press in the menu window. Single-user console boxes are not affected in practice. |
+| Medium | **M2 Wrap key never used on Linux.** `electron/main.js` line 18 sets `password-store=basic` for every run, so `getSelectedStorageBackend()` is `basic_text` and `device.json` stays a plain 0600 file (Windows DPAPI unaffected). | **Not changed (decision below).** Fix-it must keep saying "keys stored in a 0600 file" on Linux. |
+| Low | **L1 Spoofable names.** `valid_name` refused control chars only, so bidi overrides/isolates and zero-width spaces were accepted in device and group names (e.g. RLO in the name shown on the SAS screen). | **Fixed**: `emu-core::identity::valid_name` also refuses U+061C, U+200B, U+200E/F, U+202A-202E, U+2060, U+2066-2069, U+FEFF (ZWJ/ZWNJ stay for emoji and scripts). Test `names_with_bidi_or_zero_width_spoofing_are_refused`. Applies to profile, group ops and pairing records. |
+| Low | **L2 mDNS adverts unchecked and unbounded.** `pair.lanSessions` took name/platform/kind/sessionId from any LAN host unvalidated (only the device id was checked) and the found map grew without limit. | **Fixed**: `testlan::Session::is_valid` (device id, 16-char base32 session id, `valid_name`, known platform/kind) used for mDNS and the test LAN dir; at most 32 sessions kept/listed. Test `lan_adverts_are_validated_and_capped`. |
+| Low | **L3 Loose key file modes kept.** A `device.json`/`identity/` copied or restored with 0644/0755 was read as is (only new writes were 0600). | **Fixed**: `load_or_create` puts an existing dir/file back to 0700/0600 (not symlinks; content untouched) before reading. Test `loose_permissions_are_tightened_on_load`. |
+| Low | **L4 Node log guard was hex-only.** `supervisor.js` `redact` masked 40+ hex runs but not base64url (seeds, sigs, wrapped blobs), unlike netd's own guard. | **Fixed**: masks any 40+ `[A-Za-z0-9_-]` run except a 52-char base32 device id (same rule as netd). Test in `test/s5-security.test.js`. |
+| Low | **L5 Code route coerced anything to text.** `POST /api/devices/pair/code` turned `{}`/arrays into "[object Object]" before passing them on. | **Fixed**: string/number of digits and spaces only, max 32. Test added. Other routes: lengths capped, `mode`/`accept` typed, ids regex-limited; netd re-validates everything (ids, names, HLC). |
+| Low | **L6 "Added" toast lost the adder.** netd sends `by` as a device id; `devicesui.js` read `by.name`, so every toast said "added by a device". | **Fixed**: name looked up in the member list ("this device" for itself). |
+| Low | **L7 Pairing DoS from the LAN.** Any LAN peer can connect on `pair/1` while a session is open and hold it for the 15 s pre-binding window, then reconnect, so the real member keeps getting "busy". No per-address limit (S5 text says "rate limits per remote address"); device ids are free, so only an IP-based limit helps. No bypass, only denial. | **Open (S6)**: per-IP limit on `pair/1` pre-binding failures/timeouts (e.g. 5/min), and a shorter wait for the QR-mode hello (~5 s). |
+| Low | **L8 Control-socket block is global.** 3 wrong tokens in 10 s blocks all new control connections for 10 s, so a local process can keep the menu from reconnecting to netd. Local DoS only. | Accepted (local, same as M1's boundary). |
+| Low | **L9 `wrap.bin` missing while `device.json` is wrapped**: `createSecretWrap` makes a new key; netd correctly stays locked (never a new identity), but the new key can never open the file and Fix-it shows "wrapped" not "key lost". | **Open, described only** (main.js not edited): before creating a key, if `identity/device.json` parses with `wrapped: true`, return `{ key: null, backend, error: 'missing' }`. |
+| Info | `/api/devices/pair/scan` takes QR text over HTTP, while S5 says the QR is accepted from a camera only. No desktop UI uses it; N still needs SAS + accept on its own screen. | Keep for tests; gate it to test mode (or remove) when S9's phone app scans with the Rust core directly. |
+| Info | Secrets in memory: `spake2` 0.4 does not zeroize its stored password; Node strings holding the token/wrap key cannot be zeroed. `spake2` is unaudited (R-PAKE). | Accepted; netd zeroizes its own copies (`Zeroizing` for token, wrap key, `s`, `k`, codes, seed). |
+
+Checked and fine: token = 32 random bytes per spawn, stdin only (never argv/env/status/logs), hex, constant-time
+compare, 5 s auth timeout, connection closed silently on a wrong token; handshake line < 4096 bytes within 10 s,
+`deny_unknown_fields`, bad -> exit 2, stdin EOF -> exit < 2 s; control socket bound to 127.0.0.1 only (e2e
+`control_port_is_loopback_only`); 1 MiB line/frame caps; secrets types have redacting `Debug`; `qrSvg` (generated by
+the `qrcode` crate from the pairing text, no user markup) is shown only as `<img src="data:image/svg+xml,...">`, where
+SVG script never runs, and every name/message in `devicesui.js` goes through `textContent`/`innerText` (the only
+`innerHTML` is a static template; asserted in `test/s5-security.test.js`); no CORS headers, so other sites cannot read
+`/api/devices/pair` (code, QR) cross-origin.
+
+### Decision on `password-store=basic` (M2)
+
+Recommendation: **keep the switch as it is for now; do not make it kiosk-only.** Reasons:
+1. Kiosk mode is the main way the TV box runs, and there the keyring is locked after auto-login; the switch exists to
+   stop the "unlock your login keyring" box (commit c4f2dc6). Kiosk-only would protect only the non-kiosk desktop case.
+2. Mixing modes breaks the device: a non-kiosk run with a keyring would write `wrap.bin` and wrap `device.json`; the
+   next kiosk run (basic_text) gets no key and netd starts **locked** - the device cannot pair or sync until started
+   non-kiosk again. Users switch between kiosk and windowed runs on the same install.
+3. A plain 0600 file in a 0700 dir is the documented fallback (S5, R-SAFESTORAGE) and equals the headless node (S12).
+   The keyring adds protection only against other OS users / offline disk reads, not against malware running as the user.
+
+If the owner still wants keyring protection on Linux desktops, the minimal safe change is: in `main.js`, compute the
+kiosk flag before line 18 and call `appendSwitch('password-store','basic')` only when `process.platform === 'linux' &&
+kiosk`, **and** in `createSecretWrap` return `{ key: null, backend }` (no wrapping) on Linux unless a setting
+"protect device keys with the desktop keyring" is on and kiosk mode is off for good; with the setting turned off again
+the file must be unwrapped once on a non-kiosk run. That is a product decision plus a migration, so it is not done
+here. Owner check 4 in the P1 HANDOFF ("keyring -> keys protected") cannot pass on Linux until then; Windows passes.

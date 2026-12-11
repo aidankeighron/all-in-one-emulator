@@ -48,7 +48,9 @@ function createDeviceRoutes({ devices, sendJson, readJson }) {
                     sendJson(res, 200, await devices.startPairing(body.mode)); return true;
                 case '/api/devices/pair/cancel': sendJson(res, 200, await devices.cancelPairing()); return true;
                 case '/api/devices/pair/code': {
-                    const id = str(body.sessionId, MAX_ID), code = str(String(body.code ?? ''), 32);
+                    const id = str(body.sessionId, MAX_ID);
+                    // digits (spaces allowed, netd strips them); never an object or array turned into text
+                    const code = (typeof body.code === 'string' || typeof body.code === 'number') && /^[0-9 ]{1,32}$/.test(String(body.code)) ? String(body.code) : null;
                     if (!id || !code) return sendJson(res, 400, { error: 'sessionId_and_code_required' }), true;
                     sendJson(res, 200, await devices.enterCode(id, code)); return true;
                 }

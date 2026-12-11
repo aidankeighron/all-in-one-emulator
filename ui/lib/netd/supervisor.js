@@ -38,9 +38,12 @@ const MAX_STDOUT_LINE = 64 * 1024;
 
 const binaryName = (platform = process.platform) => (platform === 'win32' ? 'emu-netd.exe' : 'emu-netd');
 
-/** Mask anything that looks like a token or key (64+ hex) before it reaches a log. */
+/**
+ * Mask anything that looks like a token or key before it reaches a log: any run of 40+ hex/base64url characters, except
+ * a 52-char lower-case base32 device id (public, and useful in logs). Same rule as netd's own log::redact.
+ */
 function redact(text) {
-    return String(text).replace(/[0-9a-fA-F]{40,}/g, '[redacted]');
+    return String(text).replace(/[A-Za-z0-9_-]{40,}/g, run => (/^[a-z2-7]{52}$/.test(run) ? run : '[redacted]'));
 }
 
 /**
