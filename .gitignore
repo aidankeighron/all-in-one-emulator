@@ -7,3 +7,6 @@ cloud-token.txt
 /ui/bin
 /ui/build-info.json
 /media
+/target
+*.keys
+/test-netd-*

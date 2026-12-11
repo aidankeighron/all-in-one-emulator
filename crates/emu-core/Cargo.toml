@@ -1,0 +1,26 @@
+[package]
+name = "emu-core"
+description = "Device identity, group log and pairing for Emulator Menu (no networking, no tokio)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ed25519-dalek = { version = "3", features = ["zeroize"] }
+x25519-dalek = { version = "3", features = ["static_secrets", "zeroize"] }
+chacha20poly1305 = "0.11"
+sha2 = "0.11"
+hmac = "0.13"
+hkdf = "0.13"
+spake2 = "0.4"
+getrandom = "0.4"
+subtle = "2.6"
+zeroize = { version = "1.8", features = ["derive"] }
+data-encoding = "2.6"
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"

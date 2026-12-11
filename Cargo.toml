@@ -1,0 +1,25 @@
+[workspace]
+# daemon/ is a separate crate (virtualpad-daemon) with its own Cargo.lock and target dir; keep it out of this workspace
+# or cargo inside daemon/ finds this manifest and fails.
+members = ["crates/emu-core", "crates/emu-netd"]
+exclude = ["daemon"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+rust-version = "1.91"
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "s"
+
+# Crypto is very slow unoptimised; keep debug builds and tests usable.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3

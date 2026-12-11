@@ -81,14 +81,19 @@ needs nothing else.
 
 ## 1. S5 identity and pairing ([P1-s5-identity-pairing.md](P1-s5-identity-pairing.md))
 
-- [ ] P1.2 **[opus]** root `Cargo.toml` (exclude `daemon`), `.gitignore`, `emu-core` identity/canon/b32/hlc/wire + tests.
+- [x] P1.2 **[opus]** root `Cargo.toml` (exclude `daemon`), `.gitignore`, `emu-core` identity/canon/b32/hlc/wire + tests.
       Verify: `cargo test -p emu-core`; daemon check command above; `git status` shows no `target/`.
-- [ ] P1.3 **[opus]** `emu-core::group` + proptests. Verify: `cargo test -p emu-core group`.
-- [ ] P1.4 **[opus]** `emu-core::pair` (QR, state machine, SAS, label, spake2 + confirmation, limits). Re-check the
+      Built by Opus 2026-12-11 (steps 2-5 together, not committed); notes: [P1-build-notes-steps2-5.md](P1-build-notes-steps2-5.md).
+- [x] P1.3 **[opus]** `emu-core::group` + proptests. Verify: `cargo test -p emu-core group`.
+      Deviation: structural insert check; greedy self-consistent cutoff voids (spec P1 step 3 updated).
+- [x] P1.4 **[opus]** `emu-core::pair` (QR, state machine, SAS, label, spake2 + confirmation, limits). Re-check the
       `spake2` 0.4 API. Verify: `cargo test -p emu-core pair`.
-- [ ] P1.5 **[opus]** `emu-netd` skeleton: handshake, control socket + token, iroh endpoint, `pair/1`, mDNS advert
+      spake2 0.4.0 API as expected (`start_a/start_b`, `finish`); code-mode k = HKDF(SPAKE2 key, transcript).
+- [x] P1.5 **[opus]** `emu-netd` skeleton: handshake, control socket + token, iroh endpoint, `pair/1`, mDNS advert
       (`mdns-sd`), test LAN mode. Verify: `cargo test -p emu-netd`; manual handshake + wrong-token check; `ss` shows the
       control port on 127.0.0.1 only.
+      `ss` missing in the container: use `/proc/net/tcp` (e2e test does). mdns-sd 0.22.1. New `authed` event after auth,
+      `lockReason`, connect-time pair refusals = QUIC close code 1 (P1 spec updated). e2e: `cargo test -p emu-netd --test netd`.
 - [ ] P1.6a **[opus]** `ui/lib/netd/client.js`, `ui/lib/netd/supervisor.js` + tests; `electron/main.js` `secretWrap`.
       Verify: `node --test test/netd-client.test.js test/netd-supervisor.test.js`; read the main.js diff (async
       safeStorage only, `basic_text`/`unknown` -> null, nothing logged).

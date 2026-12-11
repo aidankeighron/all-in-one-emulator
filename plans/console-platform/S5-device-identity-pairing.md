@@ -198,6 +198,18 @@ the phone app (S9) run the same code:
   Round 3. Desktop-to-desktop pairing in Round 3 uses B.
 - Electron `safeStorage` on Linux may silently use `basic_text`; detect and report.
 
+## Round 3 build notes (2026-12-11, P1 steps 2-5)
+
+Details and check results: [`plans/round3/P1-build-notes-steps2-5.md`](../round3/P1-build-notes-steps2-5.md).
+- Canonical JSON is emu-core's `canon` (RFC 8785 for objects/arrays/strings/booleans/null/integers within 2^53; floats
+  rejected), not a general JCS library.
+- Membership rule as built: ops are accepted when the signer has a `create`/`add` in the op's causal past (structural,
+  so all devices accept the same ops); a member = effective non-voided add, no effective remove. Cutoff removes apply
+  greedily in (hlc, hash) order only while every applied remove stays effective (a remove signed by a device that
+  exists only through voided adds voids nothing). Limits: 32 members, 64 devices ever, 1 MB log, 4 KB op, 64 prev.
+- Code flow key: `k = HKDF(SPAKE2 key, "emumenu-pake-k" || transcript hash)`; A confirms first; 15 s to get through
+  PAKE/hello. QR is rendered by netd as SVG (no vendored JS library).
+
 ## Not in S5
 
 Accounts, invites for other people, quotas, admin roles (all dropped). Networking itself (S6).

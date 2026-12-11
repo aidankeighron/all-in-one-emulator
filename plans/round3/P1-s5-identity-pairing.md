@@ -12,7 +12,7 @@ codes, `s`, SAS, keys or token; `ui/server.js` keeps `127.0.0.1` and `allowed(re
 
 | Path | New/changed | What | Builder |
 |---|---|---|---|
-| `Cargo.toml` (root) | new | workspace: `members = ["crates/emu-core", "crates/emu-netd"]`, `exclude = ["daemon"]`, `resolver = "2"`, `[workspace.package] edition = "2021"`, `[profile.release]` like `daemon/` (strip, lto, opt-level "s") | [opus] |
+| `Cargo.toml` (root) | new | workspace: `members = ["crates/emu-core", "crates/emu-netd"]`, `exclude = ["daemon"]`, `resolver = "2"`, `[workspace.package]` (edition 2021, version, license, rust-version 1.91), `[profile.release]` like `daemon/` (strip, lto, opt-level "s"), `[profile.dev.package.*]` opt-level 3 for curve25519-dalek/ed25519-dalek/sha2 (test speed) | [opus] |
 | `Cargo.lock` | new | committed | [opus] |
 | `.gitignore` | changed | add `/target`, `*.keys`, `/test-netd-*` (temp dirs if any land in the repo by mistake) | [opus] |
 | `crates/emu-core/` | new | lib crate, no tokio, no sockets: `b32.rs`, `canon.rs`, `identity.rs`, `hlc.rs`, `group.rs`, `pair.rs`, `wordlist.rs`, `wire.rs`, `error.rs` | [opus] |
@@ -54,14 +54,15 @@ type Handshake = { token: string /* 64 hex */; wrapKey: string | null /* 64 hex 
 type Ready = { event: 'ready'; port: number; deviceId: string; locked: boolean; version: string };
 
 // Control socket (127.0.0.1:<port>), NDJSON, max line 1 MiB. First client line: { auth: token } (constant-time compare,
-// wrong -> close, 3 wrong in 10 s -> refuse new connections for 10 s).
+// wrong -> close, 3 wrong in 10 s -> refuse new connections for 10 s). Good token -> netd sends
+// { event: 'authed', data: { version } } first; events and responses then interleave in any order.
 type Req = { id: number; method: string; params?: object };
 type Res = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: { code: string; message: string } };
 type Evt = { event: string; data: unknown };
 
 // Pairing state shown in the UI (event 'pair.state' and method 'pair.status')
 type PairView = {
-  role: 'new' | 'member'; mode: 'qr' | 'code';
+  role: 'new' | 'member'; mode: 'qr' | 'code'; sessionId?: string;
   phase: 'idle' | 'waiting' | 'busy' | 'sas' | 'confirmed-here' | 'done' | 'failed' | 'cancelled' | 'expired' | 'locked-out';
   label?: string;              // 2-word session label (new device)
   qrSvg?: string; qrText?: string;  // qrText only in test mode (the UI never shows or copies it)
@@ -81,9 +82,14 @@ type PairDecision  = { t: 'decision'; accept: boolean; mac: string };   // mac =
 type PairAdmit     = { t: 'admit'; ops: GroupOp[] };
 type PairDone      = { t: 'done'; ok: boolean; reason?: string };
 type PairRefuse    = { t: 'refuse'; reason: 'busy' | 'expired' | 'bad-proof' | 'no-session' | 'locked-out' };
+// Refused at connect time (no session, busy, expired, locked-out): QUIC close code 1 with the reason as close text
+// instead of a refuse frame. Cancel before the SAS step: { t:'done', ok:false, reason:'cancelled' }.
+// Other ALPNs: close 403 "not a member" for non-members, 501 "not yet" for members until S6.
 ```
 
-`k` = `s` (QR) or the SPAKE2 key `K` (code). SAS = first 20 bits of `HKDF-SHA256(k, info="sas"||aId||nId||nonceA||nonceN)`
+`k` = `s` (QR) or, in code mode, `HKDF-SHA256(SPAKE2 key, "emumenu-pake-k" || th)` with
+`th = sha256(len-prefixed msgA, msgB, aId, nId, sessionId)`; `pake-confirm` MACs use this `k` (A confirms first; N
+answers only after checking it). PAKE/hello must finish within 15 s of connecting. SAS = first 20 bits of `HKDF-SHA256(k, info="sas"||aId||nId||nonceA||nonceN)`
 mod 10^6, zero-padded, shown `ddd ddd`. Session label = 2 words from a fixed 256-word list in `wordlist.rs`, indices from
 `HKDF(s, "label")`.
 
@@ -94,18 +100,18 @@ HLC string `"<ms 13 digits>.<counter 4 digits>.<deviceId>"` compares correctly a
 
 | Method | Params -> result |
 |---|---|
-| `identity.get` | -> `{ deviceId, boxPub, profile, locked, wrapped, keyFileMode }` |
+| `identity.get` | -> `{ deviceId, boxPub, profile, locked, lockReason: null \| 'wrapped' \| 'corrupt' \| 'unreadable', wrapped, keyFileMode }` (a corrupt secrets file starts netd locked, file untouched) |
 | `identity.setProfile` | `{ name?, kind? }` -> Profile (also signs a `rename` op when in a group) |
 | `group.state` | -> `{ inGroup, groupId?, groupName?, members: DeviceRecord[], removed: string[], me }` (no ops by default; `{ ops: true }` for tests) |
 | `group.create` | `{ groupName }` -> group.state (refused if already in a group) |
 | `group.remove` | `{ deviceId, cutoffHlc? }` -> group.state |
 | `group.addedBy` | `{ deviceId }` -> `[{ deviceId, name, at }]` (devices it approved, for the cutoff list) |
 | `group.leave` | -> `{ ok }` (signs own remove, wipes group state; S7 later wipes vault copies) |
-| `pair.start` | `{ mode: 'qr' | 'code' }` -> PairView (new device; at most one session; refreshes every 5 min while open) |
+| `pair.start` | `{ mode: 'qr' | 'code' }` -> PairView (new device; at most one session; refreshes every 5 min while open, at most 6 times; `already_in_group` / `locked_out` errors) |
 | `pair.cancel` | -> PairView |
 | `pair.status` | -> PairView |
 | `pair.scan` | `{ qrText }` -> PairView (member; connects to N) |
-| `pair.lanSessions` | -> `[{ sessionId, name, platform, kind }]` (member; from mDNS or the test LAN dir) |
+| `pair.lanSessions` | -> `[{ sessionId, deviceId, name, platform, kind }]` (member; from mDNS or the test LAN dir) |
 | `pair.enterCode` | `{ sessionId, code }` -> PairView (member) |
 | `pair.decide` | `{ accept: boolean }` -> PairView (either side) |
 
@@ -156,6 +162,7 @@ written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists 
    Tests: sign/verify round trip; tampered byte fails; key file mode 0600; corrupt file -> error and the file is untouched;
    wrapped file without key -> `Locked`; canon vectors (key order, unicode escapes, nested); HLC monotonic, merge, skew limit.
    Verify: `cargo test -p emu-core`; `cd daemon && cargo metadata --no-deps >/dev/null` still works (exclude is right).
+   Built 2026-12-11 with steps 3-5; check results, API re-check and deviations: [P1-build-notes-steps2-5.md](P1-build-notes-steps2-5.md).
 3. [opus] **`emu-core::group`.** Validation (sig, chain, signer membership in causal past, limits 32 devices / 1 MB / op
    4 KB, one `create`), merge (dedupe by op hash, pending ops with unknown `prev` kept up to 256), membership as a
    fixpoint (remove wins and is permanent; `cutoffHlc` voids adds by the removed device at/after the cutoff, and
@@ -164,6 +171,9 @@ written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists 
    concurrent add; cutoff voids later adds and their children; forged sig, wrong groupId, unknown signer, oversize all
    rejected; a removed device cannot re-add itself.
    Verify: `cargo test -p emu-core group`.
+   As built: the insert check is structural (signer has a create/add in the causal past) so every device accepts the
+   same ops; cutoff removes apply greedily in (hlc, hash) order only while all applied removes stay effective (a
+   self-defeating cutoff remove voids nothing); limits also MAX_PREV 64, 64 devices ever, no self-add.
 4. [opus] **`emu-core::pair`.** QR text encode/decode (`emumenu:pair?v=1&g=..&id=..&s=..&n=..&addr=..&exp=..`; reject
    unknown `v`, bad lengths, expired), session state machine for both roles and both modes (pure: inputs = frames and
    user decisions, outputs = frames and PairView), proof check, SAS, label, SPAKE2 wrapper with key confirmation,
@@ -182,7 +192,8 @@ written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists 
    Events as listed. Logs to stderr, redacted.
    Verify: `cargo test -p emu-netd`; `cargo build -p emu-netd`; run it by hand with a temp `--config-dir`, type a
    handshake line, see the ready line; connect with `nc 127.0.0.1 <port>`, wrong token closes; `ss -ltnp | grep emu-netd`
-   shows the control port on `127.0.0.1` only.
+   shows the control port on `127.0.0.1` only (`ss` is not installed in the cloud container: read `/proc/net/tcp`, as
+   the e2e test `control_port_is_loopback_only` does). Error codes: see the build notes.
 6. [sonnet] **Node side + UI.** `scripts/build-netd.js` + `build:netd` script; `netd/client.js` and `netd/supervisor.js`
    are **[opus]** (sockets, token, key handoff) and come first; then `devices.js`, `devices-routes.js`, server wiring
    (lazy start, `EMU_NO_NETD`, `EMU_NETD_BIN`, pass `EMU_NETD_TEST_LAN_DIR` through to the child), `electron/main.js`
