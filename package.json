@@ -17,6 +17,7 @@
     "dist:win": "node scripts/build-info.js && electron-builder --win portable",
     "build": "node scripts/build.js",
     "build:daemon": "node scripts/build-daemon.js",
+    "build:netd": "node scripts/build-netd.js",
     "build:win": "node scripts/build.js win",
     "build:linux": "node scripts/build.js linux",
     "release:check": "node scripts/release-check.js"

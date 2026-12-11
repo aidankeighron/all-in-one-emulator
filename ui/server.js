@@ -46,6 +46,9 @@ const { createVideoRoutes } = require('./lib/video/routes');
 const { installFfmpeg } = require('./lib/video/ffmpeginstall');
 const fixitLib = require('./lib/fixit');
 const { createMedia } = require('./lib/media/routes');
+const { createSupervisor: createNetdSupervisor } = require('./lib/netd/supervisor');
+const { createDevices } = require('./lib/devices');
+const { createDeviceRoutes } = require('./lib/devices-routes');
 const { createTmdb } = require('./lib/media/tmdb');
 const { serveFile } = require('./lib/serve');
 const { createJournal } = require('./lib/importer/journal');
@@ -163,6 +166,16 @@ const videoRoutes = createVideoRoutes({
     subs: createSubs({ ffmpeg: ffmpegTool, cacheBase: videoCacheBase }), jobs: videoJobs, cacheBase: videoCacheBase,
     serveFile: (...a) => serveFile(...a), sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a), log: console.log
 });
+
+// My devices (S5): the netd sidecar starts lazily, on the first /api/devices call (or when this device already has an identity)
+let netdSecretWrap = null;
+const netdSupervisor = createNetdSupervisor({
+    configDir: path.dirname(config.configFile), name: os.hostname(), platform: process.platform, kind: 'desktop',
+    projectRoot: path.resolve(__dirname, '..'), resourcesPath: process.resourcesPath,
+    secretWrap: { get: async () => (netdSecretWrap ? netdSecretWrap.get() : { key: null, backend: null }) }
+});
+const devices = createDevices({ supervisor: netdSupervisor });
+const deviceRoutes = createDeviceRoutes({ devices, sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a) });
 
 /**
  * Runs static ROM validation for the current library and optionally clears prior cached entries first.
@@ -1992,6 +2005,9 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { ok: true, version: found.version });
                 }
                 if (route === 'GET /api/fixit') return sendJson(res, 200, { checks: await fixit.list() });
+                if (url.pathname.startsWith('/api/devices/')) {
+                    if (await deviceRoutes.handle(route, url, req, res)) return;
+                }
                 if (url.pathname.startsWith('/api/media/') || url.pathname.startsWith('/api/video/')) {
                     if (await media.handle(route, url, req, res)) return;
                     if (await videoRoutes.handle(route, url, req, res)) return;
@@ -2035,7 +2051,8 @@ function createServer(onGameState) {
 let activeHttpServer = null;
 
 // Starts the server on localhost only. port 0 picks a free port.
-function start({ port = 3000, onGameState, onPause, onRestart, onActivity, onMediaPlaying, mediaPlayingMs, packagedUpdater: packaged } = {}) {
+function start({ port = 3000, onGameState, onPause, onRestart, onActivity, onMediaPlaying, mediaPlayingMs, packagedUpdater: packaged, secretWrap } = {}) {
+    if (secretWrap) netdSecretWrap = secretWrap;
     if (onMediaPlaying) mediaPlayingHook = onMediaPlaying;
     if (mediaPlayingMs > 0) mediaPlayingTimeout = mediaPlayingMs;
     if (packaged !== undefined) packagedUpdater = packaged || null;
@@ -2049,6 +2066,7 @@ function start({ port = 3000, onGameState, onPause, onRestart, onActivity, onMed
         server.on('close', () => {
             if (activeHttpServer === server) {
                 daemonBridge.disconnect();
+                devices.stop().catch(() => {});
             }
         });
         server.listen(port, '127.0.0.1', () => {
@@ -2071,6 +2089,7 @@ function start({ port = 3000, onGameState, onPause, onRestart, onActivity, onMed
             if (system.refreshKiosk()) console.log('[SYSTEM] kiosk mode now starts the menu again if it closes by accident');
             system.refreshKioskSettings().catch(() => {});
             watchControllers();
+            if (netdSupervisor.hasIdentity()) netdSupervisor.ensure().catch(() => {});
             applyShareSettings().then(err => err && console.error(`[LIBRARY] ${err}`));
             saves.startAutoSync(); // retries any save queued while offline, without needing a restart or manual refresh
             resolve({ server, port: actual });

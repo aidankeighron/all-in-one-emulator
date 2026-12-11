@@ -1301,6 +1301,13 @@
 
             <div class="tab-pane" data-pane="system" hidden>
                 <section class="set-card wide">
+                <h3>My devices</h3>
+                <div class="row">
+                    <span style="flex:1">Link your own computers and phone so they can share what you own. Nothing leaves your devices.</span>
+                    <button class="btn primary" id="btn-my-devices" onclick="closeSettings(); DevicesUI.show()">Open My devices</button>
+                </div>
+                </section>
+                <section class="set-card wide">
                 <h3>Software &amp; Build</h3>
                 <div class="software-bar">
                     <div class="build-grid">
@@ -1552,6 +1559,8 @@
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
     <script src="/assets/importui.js"></script>
+    <script src="/assets/devicesui.js"></script>
+    <script>window.addEventListener('load', () => setTimeout(() => { if (window.DevicesUI) DevicesUI.watch(); }, 2000));</script>
     <script src="/assets/playerlogic.js"></script>
     <script src="/assets/playerui.js"></script>
     <script src="/assets/setupui.js"></script>
@@ -5684,7 +5693,7 @@
         let trigStep = 0, trigNext = 0;       // a category step waiting for the home grid to take it (-1 or 1), and when a held trigger repeats
         function homeGridActive(st) {
             return !isPauseWindow && st.count > 0 && !gameRunning && !pw.open && !cf.open && !pm.open && !dd.open && !settingsOpen && !plr.open
-                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open);
+                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open) && !(window.DevicesUI && DevicesUI.open);
         }
         function pollGamepad() {
             const st = readPads();
@@ -5740,6 +5749,11 @@
                 } else if (window.SetupUI && SetupUI.open) {
                     if (now - lastInputTime > 150) {
                         const w = SetupUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
+                    }
+                } else if (window.DevicesUI && DevicesUI.open) {
+                    if (now - lastInputTime > 150) {
+                        const w = DevicesUI.pad(st);
                         if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
                     }
                 } else if (window.ImportUI && ImportUI.open) {
@@ -5890,6 +5904,7 @@
                 return e.preventDefault();
             }
             if (window.SetupUI && SetupUI.open) { if (SetupUI.key(e)) e.preventDefault(); return; }
+            if (window.DevicesUI && DevicesUI.open) { if (DevicesUI.key(e)) e.preventDefault(); return; }
             if (window.ImportUI && ImportUI.open) { if (ImportUI.key(e)) e.preventDefault(); return; }
             if (window.PlayerUI && PlayerUI.open) { if (PlayerUI.key(e)) e.preventDefault(); return; }
             if (dd.open) {
