@@ -53,7 +53,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          # on 404 (no release yet) gh prints the error body to stdout, so discard the output on failure
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null)" || latest=""
           if [ -n "$latest" ]; then
             echo "Latest published release: $latest"
             node scripts/release-check.js --tag "$GITHUB_REF_NAME" --latest "${latest#v}"
