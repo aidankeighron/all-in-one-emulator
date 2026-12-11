@@ -1,0 +1,83 @@
+# New release: the one-button way to release. Actions -> New release -> Run workflow, choose the bump.
+#   patch / minor / major: raises package.json (and the lock file) on master, commits "Release x.y.z"
+#   none: releases the version already in package.json (it must be higher than the latest published Release)
+# Then it tags v<version>, pushes, and starts the Release workflow on that tag, which builds and publishes.
+# No tests run here: run `npm test` yourself before pressing the button.
+name: New release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump (patch = fixes, minor = features, major = how the menu works as a whole; none = use package.json as is)'
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: new-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Raise the version
+        if: inputs.bump != 'none'
+        run: npm version "${{ inputs.bump }}" --no-git-tag-version
+
+      - name: Check the version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v${version}"
+          if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            echo "Tag ${tag} already exists. Choose a bump, or raise package.json yourself." >&2
+            exit 1
+          fi
+          # on 404 (no release yet) gh prints the error body to stdout, so discard the output on failure
+          latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null)" || latest=""
+          if [ -n "$latest" ]; then
+            node scripts/release-check.js --tag "$tag" --latest "${latest#v}"
+          else
+            node scripts/release-check.js --tag "$tag"
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "Releasing ${tag} (latest published: ${latest:-none})"
+
+      - name: Commit, tag and push
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "Release ${TAG#v}"
+            git push origin HEAD:master
+          fi
+          git tag "$TAG"
+          git push origin "$TAG"
+
+      # A tag pushed with GITHUB_TOKEN does not start other workflows, so start Release on the tag directly.
+      - name: Start the Release build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh workflow run release.yml --ref "$TAG" -f dry_run=false
+          echo "Release started for ${TAG}: see Actions -> Release."
