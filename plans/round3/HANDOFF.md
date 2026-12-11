@@ -64,17 +64,18 @@ needs nothing else.
 
 ## Step 0
 
-- [ ] `git log --oneline -3` and `git status` (clean apart from `plans/`); `npm ci && npm test` -> record counts
+- [x] `git log --oneline -3` and `git status` (clean apart from `plans/`); `npm ci && npm test` -> record counts
       (expected 488 pass, 0 fail); `cargo --version` (expected 1.97 in the container; iroh needs >= 1.91).
-- [ ] Commit this plan if not yet committed: `Plan: Round 3 (S5, S6, S7, S11 slice 3)` (includes the research appended
+- [x] Commit this plan if not yet committed: `Plan: Round 3 (S5, S6, S7, S11 slice 3)` (includes the research appended
       to `plans/console-platform/research.md`).
-- [ ] Ask the owner README's 4 open questions in **one** message, recommended answer first. Do not wait: P1 needs none.
+- [x] Ask the owner README's 4 open questions in **one** message, recommended answer first. Do not wait: P1 needs none.
       Use the recommended answers if there is no reply by the step that needs them (Q1 by P2.5, Q2 by P3.3, Q4 never
       blocks); **owner answer 3, yes has no default: skip P4 step 4 without an explicit yes.** Note the answers here.
+      Answered 2026-12-11: see README "Owner answers" (Q1 Tailscale first/relays off, Q2 yes, Q3 yes, Q4 version irrelevant).
 
 ## 0. Research ([R0-research.md](R0-research.md))
 
-- [ ] R-IROH, R-PAKE, R-QRLIB, R-SAFESTORAGE, R-RYUFW, R-RYULOG are in `plans/console-platform/research.md` (done by the
+- [x] R-IROH, R-PAKE, R-QRLIB, R-SAFESTORAGE, R-RYUFW, R-RYULOG are in `plans/console-platform/research.md` (done by the
       planner 2026-12-11). Verify: six sections under "Round 3 research", each with sources and a recommendation.
       Re-checks listed in R0 are done by the steps that need them (P1.4, P1.5, P2.1, P4.1).
 
