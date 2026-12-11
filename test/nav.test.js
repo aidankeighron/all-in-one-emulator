@@ -40,17 +40,20 @@ test('nav: pagesFor puts remote games on their own pages', () => {
     assert.deepEqual(Nav.pagesFor([], 12), []);
 });
 
-test('nav: triggerEdges uses 0.6 / 0.3 hysteresis', () => {
+test('nav: triggerEdges presses at half a pull and lets go below a quarter (0.5 / 0.25 hysteresis)', () => {
+    assert.deepEqual([Nav.TRIGGER_PRESS, Nav.TRIGGER_RELEASE], [0.5, 0.25]);
     let s = { lt: false, rt: false };
-    let e = Nav.triggerEdges(s, { lt: 0, rt: 0.7 });
+    let e = Nav.triggerEdges(s, { lt: 0, rt: 0.5 });          // exactly half way is a press
     assert.deepEqual([e.rt, e.rtPress, e.lt, e.ltPress], [true, true, false, false]);
-    e = Nav.triggerEdges(e, { lt: 0, rt: 0.5 });
-    assert.deepEqual([e.rt, e.rtPress], [true, false]);
+    e = Nav.triggerEdges(e, { lt: 0, rt: 1 });
+    assert.deepEqual([e.rt, e.rtPress], [true, false]);       // held: no second press
+    e = Nav.triggerEdges(e, { lt: 0, rt: 0.3 });
+    assert.deepEqual([e.rt, e.rtPress], [true, false]);       // between the lines: still held, no flicker
     e = Nav.triggerEdges(e, { lt: 0, rt: 0.2 });
     assert.equal(e.rt, false);
-    e = Nav.triggerEdges(e, { lt: 0.65, rt: 0.8 });
+    e = Nav.triggerEdges(e, { lt: 0.55, rt: 0.8 });
     assert.deepEqual([e.rtPress, e.ltPress], [true, true]);
-    assert.equal(Nav.triggerEdges({ lt: false, rt: false }, { lt: 0.5, rt: 0.5 }).ltPress, false);
+    assert.equal(Nav.triggerEdges({ lt: false, rt: false }, { lt: 0.45, rt: 0.45 }).ltPress, false);
 });
 
 test('nav: memory defaults when storage throws or holds junk, and round-trips', () => {

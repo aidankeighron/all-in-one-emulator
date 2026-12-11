@@ -26,9 +26,12 @@ test('trigger seeks once per pull with a release gap', () => {
     assert.equal(r.step, 1);
     r = P.triggerSeek(r.state, 0, 0.9);
     assert.equal(r.step, 0);
-    r = P.triggerSeek(r.state, 0, 0.45);   // between 0.3 and 0.6: still held
+    r = P.triggerSeek(r.state, 0, 0.3);    // between 0.25 and 0.5: still held
     assert.equal(r.step, 0);
     r = P.triggerSeek(r.state, 0, 0.1);
     r = P.triggerSeek(r.state, 0.8, 0.1);
     assert.equal(r.step, -1);
+    r = P.triggerSeek({ lt: false, rt: false }, 0, 0.5);   // half a pull is enough
+    assert.equal(r.step, 1);
+    assert.equal(P.triggerSeek({ lt: false, rt: false }, 0, 0.45).step, 0);
 });

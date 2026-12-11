@@ -44,9 +44,11 @@
         return pages;
     }
 
-    // Hysteresis: pressed above 0.6, released below 0.3. `ltPress` / `rtPress` are true only on the frame it goes down.
+    // A trigger counts as pulled at half way and let go below a quarter, so it never needs a full pull and a trigger
+    // resting near the line does not flicker. `ltPress` / `rtPress` are true only on the frame it goes down.
+    const TRIGGER_PRESS = 0.5, TRIGGER_RELEASE = 0.25;
     function triggerEdges(prev, values) {
-        const next = (was, v) => (was ? v > 0.3 : v > 0.6);
+        const next = (was, v) => (was ? v > TRIGGER_RELEASE : v >= TRIGGER_PRESS);
         const lt = next(!!prev.lt, values.lt || 0);
         const rt = next(!!prev.rt, values.rt || 0);
         return { lt, rt, ltPress: lt && !prev.lt, rtPress: rt && !prev.rt };
@@ -65,7 +67,7 @@
         try { storage.setItem(KEY, JSON.stringify(mem)); } catch { /* private mode: nothing remembered */ }
     }
 
-    const api = { itemsIn, visibleCategories, stepCategory, pagesFor, triggerEdges, readMemory, writeMemory, tierRank, groupRank, sortTiered, MEMORY_KEY: KEY };
+    const api = { itemsIn, visibleCategories, stepCategory, pagesFor, triggerEdges, TRIGGER_PRESS, TRIGGER_RELEASE, readMemory, writeMemory, tierRank, groupRank, sortTiered, MEMORY_KEY: KEY };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Nav = api;
 })(typeof window !== 'undefined' ? window : globalThis);
