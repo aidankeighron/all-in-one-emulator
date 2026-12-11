@@ -214,7 +214,8 @@
 
         .badge-movies { background: linear-gradient(to bottom, #b07cf0, #7b43c8); }
         .badge-series { background: linear-gradient(to bottom, #f0b04a, #d1861c); }
-        .unwatched-badge { position: absolute; top: 8px; right: 8px; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 12px; background: #e0312c; color: #fff; font-weight: 800; font-size: 13px; z-index: 3; padding: 0 6px; }
+        /* sits left of the star (top-right, 24px wide at right: 10px) so both show on hover */
+        .unwatched-badge { position: absolute; top: 9px; right: 40px; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 12px; background: #e0312c; color: #fff; font-weight: 800; font-size: 13px; z-index: 3; padding: 0 6px; }
         .tile-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; z-index: 3; }
         .tile-progress i { display: block; height: 100%; background: #fff; }
         .badge-wii { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
@@ -566,6 +567,8 @@
         #settings-overlay .settings-foot { flex: none; margin-top: 14px; }
         .set-card { min-width: 0; padding: 4px 18px 14px; border: 2px solid var(--wii-edge); border-radius: 18px; background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 100%); box-shadow: 0 3px 8px rgba(80, 100, 120, 0.12); }
         .set-card.wide { grid-column: 1 / -1; }
+        .set-card .import-row { margin-top: 10px; }
+        .set-card .import-note { font-size: 13px; font-weight: 700; color: var(--tx-4f5860); }
         .set-card:has(> #wifi-section[style*="display: none"]) { display: none; }
         .set-card.tall { grid-row: span 2; }
         .set-card > h3:first-child { margin-top: 14px; }
@@ -1154,20 +1157,29 @@
                 <h3>ROMs folder</h3>
                 <div class="row">
                     <input type="text" id="roms-dir" spellcheck="false">
-                    <button class="btn" id="browse-button" onclick="browseRomsDir()">Browse</button>
+                    <button class="btn" id="open-roms-dir" onclick="openDataFolder('roms')" title="Open this folder in the file manager to drag games in">Open folder</button>
+                    <button class="btn" id="browse-button" onclick="browseRomsDir()" title="Pick another folder to keep games in">Change folder</button>
                     <button class="btn primary" onclick="saveRomsDir()">Save</button>
                 </div>
                 <div class="folder-chips"><span>Console folders:</span><span id="folder-list" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span></div>
+                <div class="row import-row">
+                    <button class="btn" id="import-from-roms" onclick="openImportFromSettings()">Import…</button>
+                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
+                </div>
                 </section>
 
                 <section class="set-card wide">
                 <h3>Movies and shows folder</h3>
                 <div class="row">
                     <input type="text" id="media-dir" spellcheck="false">
-                    <button class="btn" onclick="ImportUI.show({ pickMedia: true }); closeSettings()">Browse</button>
+                    <button class="btn" id="open-media-dir" onclick="openDataFolder('media')" title="Open this folder in the file manager to drag movies and shows in">Open folder</button>
+                    <button class="btn" id="browse-media-button" onclick="browseMediaDir()" title="Pick another folder to keep movies and shows in">Change folder</button>
                     <button class="btn primary" onclick="saveMediaDir()">Save</button>
                 </div>
-                <div class="folder-chips"><span>Watched folders and what is waiting to be imported are managed from the Import button.</span></div>
+                <div class="row import-row">
+                    <button class="btn" id="import-from-media" onclick="openImportFromSettings()">Import…</button>
+                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
+                </div>
                 </section>
 
                 <section class="set-card wide">
@@ -1582,6 +1594,8 @@
         let bottomIndex = 0;
         let lastInputTime = 0;
         let romsDir = '';
+        let savedMediaDir = '';     // the movies and shows folder as saved (Settings -> Open folder)
+        let padPressAt = 0;         // when a controller last pressed a Settings button
         let gameRunning = false;
         let launchInFlight = false;
         let settingsOpen = false;
@@ -1929,7 +1943,7 @@
                     if (img) img.addEventListener('error', () => { img.remove(); channel.classList.remove('has-art'); });
 
                     channel.addEventListener('mouseenter', () => {
-                        if (sheet.open) return;   // the grid slides under the pointer while a sheet is open
+                        if (sheet.open || (window.PlayerUI && PlayerUI.open)) return;   // the grid slides under the pointer while a sheet is open
                         if (zone !== 'grid' || selectedIndex !== i) Sfx.play('move');
                         zone = 'grid';
                         selectedIndex = i;
@@ -2920,15 +2934,16 @@
         function setSheetHeight() {
             const grid = document.getElementById('channel-grid');
             let shift = 0;
-            if (sheet.open) {
-                const top = window.innerHeight - document.getElementById('sheet').offsetHeight;
+            const openSheet = document.querySelector('.sheet.open');      // the save sheet, or the movie/show start sheet (playerui.js)
+            if (openSheet) {
+                const top = window.innerHeight - openSheet.offsetHeight;
                 const tile = document.querySelector('.wii-channel.selected') || document.querySelector('.wii-channel:not(.channel-empty)');
                 if (tile) shift = Math.max(0, (tile.getBoundingClientRect().bottom + gridShift) - (top - 14));
             }
             gridShift = shift;
             grid.style.transform = shift ? `translateY(${-shift}px)` : '';
         }
-        window.addEventListener('resize', () => { if (sheet.open) setSheetHeight(); });
+        window.addEventListener('resize', () => { if (document.querySelector('.sheet.open')) setSheetHeight(); });
 
         function renderSheet() {
             const body = document.getElementById('sheet-body');
@@ -5085,6 +5100,7 @@
             const focusedId = document.querySelector('#settings-overlay .pad-focus')?.id;
             const data = await (await fetch('/api/settings')).json();
             romsDir = data.romsDir;
+            savedMediaDir = data.mediaDir || '';
             const mediaInput = document.getElementById('media-dir');
             if (mediaInput && document.activeElement !== mediaInput) mediaInput.value = data.mediaDir || '';
             const input = document.getElementById('roms-dir');
@@ -5298,6 +5314,7 @@
         function pressFocused() {
             const el = document.querySelector('#settings-overlay .pad-focus');
             if (!el) return;
+            padPressAt = Date.now();      // lets a button tell a controller press from a mouse click (Change folder)
             Sfx.play('select');
             if (el.type === 'range') return;   // left and right change it
             if (el.tagName === 'INPUT') el.focus(); else el.click();
@@ -5387,16 +5404,38 @@
             }
         }
 
+        // Settings -> Games, for the ROMs folder and the movies and shows folder:
+        //   Open folder   opens the saved folder in the file manager (Explorer, Files…) to drag things in by hand
+        //   Change folder picks another folder and saves it. Only the setting changes: nothing already in the old folder is moved.
+        //   Import…       the import screen (watched folders, what is waiting, recent imports), on its own
+        // In the app, Change folder opens the system's folder picker when clicked with the mouse. Pressed with a controller
+        // (or outside the app) it opens the menu's own folder browser instead, which works with the D-pad.
+        function openDataFolder(which) {
+            const dir = which === 'media' ? savedMediaDir : romsDir;
+            if (!dir) return showToast('Choose a folder first');
+            if (window.electronAPI && window.electronAPI.openPath) { window.electronAPI.openPath(dir); showToast('Opened in a new window'); }
+            else showToast(`The folder is ${dir}`);
+        }
+        const pickedWithPad = () => Date.now() - padPressAt < 600;
         async function browseRomsDir() {
-            if (!window.electronAPI) {
-                showToast('Type the folder path, then press Save');
-                return;
-            }
+            if (!window.electronAPI || pickedWithPad()) { closeSettings(); return ImportUI.show({ pickFolder: 'roms' }); }
             const dir = await window.electronAPI.pickFolder();
             if (dir) {
                 document.getElementById('roms-dir').value = dir;
                 saveRomsDir();
             }
+        }
+        async function browseMediaDir() {
+            if (!window.electronAPI || pickedWithPad()) { closeSettings(); return ImportUI.show({ pickFolder: 'media' }); }
+            const dir = await window.electronAPI.pickFolder();
+            if (dir) {
+                document.getElementById('media-dir').value = dir;
+                saveMediaDir();
+            }
+        }
+        function openImportFromSettings() {
+            closeSettings();
+            ImportUI.show({ tab: 'folders' });
         }
 
         // ================= INPUT (gamepad + keyboard) =================
@@ -5409,7 +5448,8 @@
         function trackPad(gp, now) {
             let s = padState.get(gp.index);
             if (!s) { s = { sig: '', changedAt: 0, rest: {} }; padState.set(gp.index, s); }
-            const sig = gp.buttons.map(b => (b.pressed ? 1 : 0)).join('') + gp.axes.map(a => Math.round(a * 10)).join(',');
+            // a trigger pulled part way counts as use too, even before the browser calls it pressed
+            const sig = gp.buttons.map(b => (b.pressed || (b.value || 0) > 0.25 ? 1 : 0)).join('') + gp.axes.map(a => Math.round(a * 10)).join(',');
             if (s.sig !== '' && sig !== s.sig) s.changedAt = now;
             s.sig = sig;
             for (let i = 0; i < Math.min(4, gp.axes.length); i++) {     // sticks only, not hats or triggers
@@ -5545,6 +5585,17 @@
             const table = product === '2006' ? NIN_L : product === '2007' ? NIN_R : NIN_PRO;
             return down(gp, table[i]);
         }
+        // How far LT (6) or RT (7) is pulled, 0..1. The analog value is read directly: the browser's `pressed` flag uses its own
+        // cut-off, which some drivers put near a full pull, so a half pull read as 0 before. A trigger already down when the
+        // menu started is ignored until let go, like any other button.
+        function triggerValue(gp, i) {
+            if (isNintendoPad(gp)) return stdPressed(gp, i) ? 1 : 0;      // ZL / ZR are plain buttons
+            if (gp.mapping !== 'standard') return 0;                       // non-standard layouts: 6 and 7 may be other buttons
+            const b = gp.buttons[i];
+            if (!b || (heldAtStart.get(gp.index) || new Set()).has(i)) return 0;
+            const v = Number(b.value) || 0;
+            return v > 0 ? Math.min(1, v) : b.pressed ? 1 : 0;
+        }
         // Which Joy-Con a pad is: 'L', 'R', or null for anything else
         function nintendoSide(gp) {
             if (!isNintendoPad(gp)) return null;
@@ -5614,9 +5665,10 @@
             st.rb = side === 'R' ? btn(4) || btn(5) : side === 'L' ? false : btn(5);
             st.start = btn(9);
             // LT / RT change category on the home grid. Analog value for standard pads (the daemon's virtual Xbox pads), pressed or not for Nintendo layouts.
-            const trigger = i => (isNintendoPad(gp) ? (btn(i) ? 1 : 0) : gp.mapping === 'standard' && down(gp, i) ? (gp.buttons[i].value || 1) : 0);
-            st.ltv = trigger(6);
-            st.rtv = trigger(7);
+            // Read from every pad, not only the one used last: a pull on a pad the menu did not think was active (or a virtual pad
+            // that lags its real one by a frame) was lost before. Half a pull is enough (Nav.triggerEdges).
+            st.ltv = Math.max(0, ...pads.map(p => triggerValue(p, 6)));
+            st.rtv = Math.max(0, ...pads.map(p => triggerValue(p, 7)));
             // Scrolling: the right stick up/down, or ZL / ZR for a controller with only one stick (a single Joy-Con)
             const rs = gp.axes.length > 3 ? ax(3) : 0;
             const trig = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0);

@@ -264,7 +264,7 @@ Nothing else to install: the AppImage already contains the menu and its runtime.
 
    **Categories:** the home screen shows one page at a time: **Games** (the default; every system together), **Movies** and **Series**.
    Movies and Series are hidden while empty. **LT / RT** on a controller (or **[** and **]** on
-   the keyboard) go to the previous or next category and wrap around; hold to keep stepping. **LB / RB** (or Page Up / Page Down) still turn pages
+   the keyboard) go to the previous or next category and wrap around; hold to keep stepping. Half a pull is enough.
    inside the category. Press **Up** from the top row of tiles to reach the category name at the top, **A** to open the list and pick one (a mouse click
    on the name does the same; this is also how a Wii Remote, which has no triggers, changes category). The menu remembers the page and game in each category,
    and the last category you used. A new system added to `emulators.json` gets its own category with no code change.
@@ -300,6 +300,10 @@ them and lists what it found on the *Review* tab: games (Wii, GameCube, Switch),
 **X** sends it to trash, **LB/RB** switch tabs. Games go to `<ROMs folder>/<console>/` with their file name unchanged;
 movies go to `<Movies and shows folder>/Movies/<Title> (<Year>)/` and episodes to `.../Series/<Show>/Season NN/`
 (Settings -> Games -> *Movies and shows folder*; default `~/Videos/Emulator Menu`, or `media/` in a source checkout).
+In Settings -> Games, the ROMs folder and the movies and shows folder each have **Open folder** (opens it in Explorer or
+the file manager, to drag files in by hand), **Change folder** (picks another folder and saves it; nothing already in the
+old folder is moved; pressed with a controller it opens the menu's own folder browser) and, under them, **Import…**
+(this import screen, on its *Watched folders* tab).
 Subtitles with the same name move along. Files already in your library (same SHA-256) are shown as "Already in your library".
 Every move is journalled, so a crash or power cut never loses a file; originals go to a `.emumenu-trash` folder inside the
 watched folder (never deleted), and *Recent imports* can put any move back for 30 days. Files modified in the last minute
@@ -397,8 +401,9 @@ recordings you have the right to use. Set `SOUNDS_DIR` to keep the pack somewher
 Movies and shows sit next to your games as tiles under the **Movies** and **Series** categories (LT / RT changes category).
 The menu never ships, hosts or links to any video: it plays files you already have.
 
-Pressing **A** on a tile opens a small menu. A movie offers **Continue where you left off** and **Restart from the beginning**.
-A series offers **Continue where you left off**, **Restart the episode**, **Restart the series** and **Pick an episode**
+Pressing **A** on a tile opens a sheet at the bottom of the screen with big cards, like a game's save sheet (Left / Right
+to move, **A** to choose, **B** to close). A movie offers **Continue** (or **Play** when not started) and **Start from the
+beginning**. A series offers **Continue**, **Restart the episode**, **Restart the series** and **Pick an episode**
 (a series with one season lists its episodes without season headings).
 
 **Folders.** Put files in your media folder (Settings shows where) like this, or let the Import screen do it:
