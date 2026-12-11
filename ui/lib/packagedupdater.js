@@ -60,6 +60,9 @@ function createPackagedUpdater({
     let checking = null;
     let downloading = null;
     let token = null;
+    let lastProgressAt = 0;
+    let stalled = false;
+    const STALL_MS = 90000;
 
     if (autoUpdater) {
         // electron-updater would start the download inside checkForUpdates, even during a game: this module decides instead
@@ -67,10 +70,13 @@ function createPackagedUpdater({
         autoUpdater.autoInstallOnAppQuit = false;
         autoUpdater.allowPrerelease = false;
         autoUpdater.allowDowngrade = false;
+        // Differential downloads use range requests that can hang behind GitHub's redirect (stuck at 0%): download the whole file
+        autoUpdater.disableDifferentialDownload = true;
         autoUpdater.on('checking-for-update', () => { if (!downloading) state.phase = 'checking'; });
         autoUpdater.on('update-available', info => takeInfo(info, true));
         autoUpdater.on('update-not-available', info => takeInfo(info, false));
         autoUpdater.on('download-progress', p => {
+            lastProgressAt = now();
             state.progress = { percent: Math.round((Number(p && p.percent) || 0) * 10) / 10, transferred: Number(p && p.transferred) || 0, total: Number(p && p.total) || 0, bytesPerSecond: Number(p && p.bytesPerSecond) || 0 };
         });
         autoUpdater.on('update-downloaded', info => {
@@ -172,6 +178,8 @@ function createPackagedUpdater({
         state.error = null;
         state.progress = state.progress && state.progress.percent < 100 ? state.progress : { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 };
         token = new CancellationToken();
+        lastProgressAt = now();
+        stalled = false;
         const mine = token;
         log(`Downloading version ${state.latest}`);
         let started;
@@ -179,6 +187,7 @@ function createPackagedUpdater({
         downloading = started
             .then(() => { state.phase = 'downloaded'; state.downloadedVersion = state.latest; state.progress = { ...(state.progress || {}), percent: 100 }; return status(); })
             .catch(err => {
+                if (mine.cancelled && stalled) { state.phase = 'available'; state.error = 'The download stalled (no data for 90 seconds). Press Download to try again.'; throw new Error(state.error); }
                 if (mine.cancelled) { state.phase = 'available'; throw Object.assign(new Error('The download was stopped for a game; it goes on later'), { code: 'PAUSED' }); }
                 state.phase = 'available';
                 state.error = (err && err.message) || String(err);
@@ -199,6 +208,7 @@ function createPackagedUpdater({
 
     // Every few seconds: stop the download while a game runs, take it up again once it ends
     function tick() {
+        if (downloading && token && !isBusy() && now() - lastProgressAt > STALL_MS) { stalled = true; log('Download stalled: no data for 90 seconds'); token.cancel(); return; }
         if (isBusy()) { if (downloading) pause(); return; }
         if (state.pausedForGame && autoDownload && state.phase === 'available') maybeDownload();
         else if (state.phase !== 'available') state.pausedForGame = false;
