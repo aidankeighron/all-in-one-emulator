@@ -155,3 +155,135 @@ Researched 2026-12-10. Facts marked "(memory)" come from prior knowledge and wer
 - No TMDB statement on per-user keys in open-source apps; ask TMDB support if certainty is needed.
 - Whether the AI clause would affect any planned "smart" features.
 - The full size list in `/configuration` (not called; it needs a key).
+
+---
+
+# Round 3 research (2026-12-11, planner session)
+
+Checked live: crates.io API, iroh docs, Electron docs, Google ML Kit docs, the Ryubing source (sparse clone of
+`https://git.ryujinx.app/projects/Ryubing.git`, master `c2c26de` = Canary-1.4.6, 2026-12-09; latest stable tag 1.4.0,
+2026-11-30). Not reachable from the container: github.com / raw.githubusercontent.com (proxy 403), so LibHac source and
+GitHub READMEs were not read directly. "(memory)" = not re-checked.
+
+## R-IROH: iroh version, relays, blobs, discovery, platforms
+
+**Findings.**
+- **iroh 1.0 shipped 2026-06-15**; current `iroh` **1.7.0** (2026-12-10), MSRV 1.91 (container has rustc 1.97). Promise:
+  any v1 endpoint talks to any other v1 endpoint; wire changes only in major releases. Depends on `ed25519-dalek`
+  `>=3.0.0-rc.0, <4` (so an Ed25519 seed we generate can be the iroh secret key: device id = iroh endpoint id).
+  Features include `tls-ring` / `tls-aws-lc-rs`, `portmapper` (default).
+- **n0 public relays**: free, rate-limited (limits not published, tuned as needed), "development and hobby use only",
+  no SLA, metadata (IPs, timing, volume) visible to the relay, and **only the latest stable iroh is officially
+  supported** (older versions may be dropped). n0 sells shared/managed relays; `iroh-relay` (1.7.0) is self-hostable
+  with a configurable `[limits]` section. Throttling applies to relayed traffic only, never to direct paths.
+- **iroh-blobs is still 0.x** (0.105.0, 2026-11-13; BLAKE3/bao, own store, `irpc`, `iroh-tickets`). Not covered by
+  the 1.0 promise.
+- **LAN discovery** is a separate n0 crate: `iroh-mdns-address-lookup` 0.6.1 (repo n0-computer/iroh-address-lookups,
+  uses `swarm-discovery`). It looks up addresses **by endpoint id**; it is not a service browser.
+- Windows/Linux builds are first-class (memory: n0 CI covers them); Android via the FFI work is Round 4.
+
+**Recommendation (what the code must do).**
+- Use `iroh = "1.7"` (caret) with `Cargo.lock` committed; update netd at least each release (public relays only
+  support the latest).
+- **Custom transfer protocol over plain iroh streams**, not iroh-blobs (pre-1.0, BLAKE3 ids where the catalog uses
+  sha256, its own store duplicating the library). Add per-chunk sha256 so a bad source is caught per chunk.
+- Build the endpoint without n0 DNS/pkarr publishing (check the 1.7 builder: `Endpoint::empty_builder` or equivalent on
+  docs.rs) and add `iroh-mdns-address-lookup` for the LAN. Away-from-home addresses come from the signed gossip (S6).
+- Relay setting: empty = n0 defaults, `off` = LAN only, or the owner's own `iroh-relay` URLs (README Q3).
+- Tests force a relay path with a local relay (iroh `test-utils` feature or `iroh-relay --dev`), never n0's relays.
+
+**Not verified.** Exact 1.7 API names (builder, address lookup, connection path type); Windows binary size; battery use.
+
+**Sources.** https://iroh.computer/blog/v1 · https://docs.rs/crate/iroh/1.0.0 · https://iroh.computer/blog/iroh-1-0-1 ·
+https://docs.iroh.computer/iroh-services/relays/public · https://docs.iroh.computer/relays/rate-limiting ·
+crates.io API for iroh, iroh-relay, iroh-blobs, iroh-mdns-address-lookup (2026-12-11).
+
+## R-PAKE: CPace vs SPAKE2
+
+**Findings.**
+- `spake2` 0.4.0 (RustCrypto/PAKEs, 2026-01-25, ~2.4 M downloads; SPAKE2 is RFC 9382). The repo states: "Crates in
+  this repository have not yet received any formal cryptographic and security reviews."
+- CPace crates are young/small: `cpace` 0.1.0 (2020, abandoned), `pake-cpace` 0.1.8 (jedisct1), `pakery-cpace` 0.6.2.
+  CPace is still a CFRG draft (memory). No audit statement found for any of them.
+
+**Recommendation.** **`spake2` 0.4 (Ed25519 group, asymmetric A/B roles)** with both device ids as identities, then
+explicit key confirmation (HMAC over the transcript, each direction) before anything is trusted; 3 tries per code,
+lockout as S5 says, LAN only. Record "unaudited crate" in the S5 security review.
+
+**Sources.** https://github.com/RustCrypto/PAKEs (README via fetch) · crates.io API (spake2, cpace, pake-cpace, pakery-cpace).
+
+## R-QRLIB: QR rendering on the desktop, scanning on Android
+
+**Findings.**
+- Rust `qrcode` 0.15.0 (2026-11-19, ~30 M downloads, MIT/Apache-2.0, memory for licence) renders SVG strings.
+  `fast_qr` 0.14 is an alternative.
+- Android: **Google code scanner** (`play-services-code-scanner`, `GmsBarcodeScanning.getClient().startScan()`) scans
+  without the app holding the camera permission; runs in Play services; API 21+. Custom camera UI = ML Kit barcode API.
+
+**Recommendation.** netd renders the QR as SVG (`qrcode` crate) and returns it with `pair.start`; the page shows it as
+an `<img src="data:image/svg+xml;base64,...">`. No vendored JS QR library. Android (Round 4) uses the Google code
+scanner (needs Play services; ZXing/zxing-cpp as fallback for de-Googled phones).
+
+**Sources.** crates.io API (qrcode, fast_qr) · https://developers.google.com/ml-kit/code-scanner
+
+## R-SAFESTORAGE: Electron safeStorage on Linux
+
+**Findings.**
+- `getSelectedStorageBackend()` (Linux) returns `basic_text`, `gnome_libsecret`, `kwallet`, `kwallet5`, `kwallet6`, or
+  `unknown` before `ready`. `basic_text` = hard-coded password, i.e. effectively unprotected; chosen when the desktop is
+  not recognised or with `--password-store="basic"`.
+- **Sync methods are deprecated** (`isEncryptionAvailable`, `encryptString`, `decryptString`) and slated for removal in
+  Electron 46. Use `isAsyncEncryptionAvailable()`, `encryptStringAsync()`, `decryptStringAsync()` (returns
+  `{ shouldReEncrypt, result }`). All only after `app` `ready`.
+- `setUsePlainTextEncryption(bool)` exists (Linux; in-memory password when no keyring); not useful for persistence.
+
+**Recommendation.** Electron main keeps a random 32-byte **wrap key** in `<configDir>/identity/wrap.bin`, encrypted with
+`encryptStringAsync`, only when async encryption is available **and** the backend is not `basic_text`/`unknown`.
+It hands the key to `emu-netd` on stdin at spawn. netd encrypts its secrets file with it. Otherwise (no keyring,
+`npm run server`, headless) the secrets file is plain with mode 0600 and Fix-it says so. Re-encrypt when
+`shouldReEncrypt` is true.
+
+**Sources.** https://www.electronjs.org/docs/latest/api/safe-storage
+
+## R-RYUFW: how Ryubing installs firmware
+
+**Findings (Ryubing source, master c2c26de; the flag is also in stable tag 1.4.0).**
+- `--install-firmware <path>` exists (`src/Ryujinx/Utilities/CommandLineState.cs`). It accepts a `.zip`, `.xci` or a
+  directory, but it opens the **GUI** and runs `HandleFirmwareInstallation`, which shows a **Yes/No confirmation
+  dialog** first. Not silent.
+- The installer (`Ryujinx.Horizon/Sdk/Ncm/Impl/ContentManager.cs` `InstallFirmware`): resolves the BuiltInSystem
+  content dir, deletes `<content>/temp`, writes each NCA as `<content>/temp/<ncaId>.nca/00` (zip entries named
+  `*.nca` or `<id>.nca/00`; `.cnmt` is stripped from `*.cnmt.nca`), then **deletes `<content>/registered` and moves
+  `temp` to `registered`**. `VerifyFirmwarePackage` needs `header_key` (throws `MissingKeyException("HeaderKey is
+  empty...")`).
+- The installed version is read from title `0100000000000809` (SystemVersion) inside the NCAs, which needs the keys to
+  decrypt. At game start the log has `Using Firmware Version: <version>` (empty when none).
+- Keys: Ryujinx loads `~/.switch/{prod,title,console,dev}.keys` (user-profile mode) and then `<data root>/system/*.keys`
+  (data root wins). Its own key importer requires lines `^[a-z0-9_]+ = [a-z0-9]+$` (prod) and
+  `^[a-z0-9]{32} = [a-z0-9]{32}$` (title).
+
+**Recommendation.** The menu installs firmware itself, mirroring that layout: unpack NCAs into
+`<data root>/bis/system/Contents/temp/<ncaId>.nca/00`, rename the old `registered` to
+`registered.emulator-menu.bak` (one backup), move `temp` to `registered`. Accept `.zip` or a folder (no `.xci`: that
+needs keys to parse). Keep a fallback button that runs Ryujinx with `--install-firmware <path>` (the owner answers its
+dialog). Firmware version = the owner's label / file name, then confirmed from the `Using Firmware Version:` log line.
+
+**Not verified.** That BuiltInSystem maps to `<data root>/bis/system/Contents` (memory, matches the existing S7 note);
+behaviour in the Flatpak sandbox; whether the `.nca` naming check differs in older releases.
+
+## R-RYULOG: log lines for missing keys / old firmware
+
+**Findings (same source).**
+- Log file: `<Logs dir>/<appName>_<version>_<yyyy-MM-dd_HH-mm-ss>.log` (`FileLogTarget.cs`); Logs dir is under the
+  data root (`Logs`) in most modes. Line format e.g. `00:00:00.016 |N| Application ReloadConfig`.
+- `Your key set is missing a key with the name: <name>` (`ApplicationLibrary.cs`, Warning) -> when `<name>` is
+  `key_area_key_application_XX` / `titlekek_XX` / `master_key_XX`, the keys are older than the game (generation XX).
+- `The header key is incorrect or missing and therefore the NCA header content type check has failed. Errored File: <p>`.
+- `Keys not found` (Headless). GUI errors are `UserError` codes: NoKeys=0x1, NoFirmware=0x2, FirmwareParsingFailed=0x3
+  ("most likely related to keys"), ApplicationNotFound=0x4 (shown as RYU-000N in dialogs).
+- `Using Firmware Version: <v>`; `Installing firmware <v>`; `System version <v> successfully installed.`
+
+**Recommendation.** `keys.js` maps these lines (case-sensitive substrings, value after `name: ` trimmed to
+`[a-z0-9_]+`) to the S7 plain messages. "Firmware older than the game needs" has no clean log line: show the generic
+firmware message when the log has `Using Firmware Version:` and the game fails with a firmware/NCA error; mark it
+"best effort". The LibHac exception texts behind these were **not** read (GitHub blocked).

@@ -118,7 +118,10 @@ S13 [Release, install and update](S13-release-install-update.md). Ask the owner 
 
 ## Round 3: S5, S6, S7 (+ S11 slice 3)
 
-- [ ] Research R-IROH, R-PAKE, R-QRLIB, R-SAFESTORAGE, R-RYUFW, R-RYULOG -> `research.md` **[opus]**
+Execution plan: [`plans/round3/`](../round3/HANDOFF.md) (planned 2026-12-11).
+
+- [x] Research R-IROH, R-PAKE, R-QRLIB, R-SAFESTORAGE, R-RYUFW, R-RYULOG -> `research.md` **[opus]**
+      Done by the round 3 planner; API-name re-checks are listed in `plans/round3/R0-research.md`.
 - [ ] Ask the owner README Q3 (relays) and Q5 (auto-send keys) if not answered yet
 - [ ] S5 [Identity and pairing](S5-device-identity-pairing.md) steps 1-8 (**[opus]** except UI); commit
 - [ ] S6 [Device network](S6-device-network.md) steps 1-8 (**[opus]** core, sonnet UI); commit
