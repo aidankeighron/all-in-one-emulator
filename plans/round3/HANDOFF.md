@@ -94,9 +94,12 @@ needs nothing else.
       control port on 127.0.0.1 only.
       `ss` missing in the container: use `/proc/net/tcp` (e2e test does). mdns-sd 0.22.1. New `authed` event after auth,
       `lockReason`, connect-time pair refusals = QUIC close code 1 (P1 spec updated). e2e: `cargo test -p emu-netd --test netd`.
-- [ ] P1.6a **[opus]** `ui/lib/netd/client.js`, `ui/lib/netd/supervisor.js` + tests; `electron/main.js` `secretWrap`.
+- [x] P1.6a **[opus]** `ui/lib/netd/client.js`, `ui/lib/netd/supervisor.js` + tests; `electron/main.js` `secretWrap`.
       Verify: `node --test test/netd-client.test.js test/netd-supervisor.test.js`; read the main.js diff (async
       safeStorage only, `basic_text`/`unknown` -> null, nothing logged).
+      Built by Opus 2026-12-11 with `test/devices-pair.test.js` (P1.6b [opus] part); `npm test` 516 pass (488 + 12 + 15
+      + 1). main.js's existing `password-store=basic` switch forces `basic_text` on Linux, so no wrap key there yet
+      (owner/P1.7 decision). Notes: [P1-6a-notes.md](P1-6a-notes.md).
 - [ ] P1.6b [sonnet] `scripts/build-netd.js`, `build:netd`, `devices.js`, `devices-routes.js`, server wiring (lazy start),
       `devicesui.js`, Devices tab, setup item, toast; tests; **[opus]** `test/devices-pair.test.js`.
       Verify: `npm test` green; `node --test test/devices-pair.test.js` passes with the binary built; manual

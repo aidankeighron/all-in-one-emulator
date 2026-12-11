@@ -28,8 +28,9 @@ codes, `s`, SAS, keys or token; `ui/server.js` keeps `127.0.0.1` and `allowed(re
 | `ui/assets/devicesui.js` | new | `window.DevicesUI = { open, pad(st), key(e) }`: My devices, Add this device (QR/code), Add a device (enter code), SAS confirm, remove/leave, notifications | [sonnet] |
 | `ui/index.html` | changed | Settings tab `devices` (TABS gains `'devices'` before `'system'`), hooks in `pollGamepad()`/`keydown`/`homeGridActive()` like `importui.js`, toast for `group.added` | [sonnet] |
 | `ui/lib/setup.js`, `ui/assets/setupui.js` | changed | optional setup item `devices`: "Start My devices" / "Add to my devices" / skip (flow C) | [sonnet] |
-| `test/netd-client.test.js` | new | client vs a fake NDJSON server (auth line, calls, events, bad token closes) | [sonnet] |
-| `test/netd-supervisor.test.js` | new | injected spawn: handshake on stdin, ready parse, backoff, binary missing -> `unavailable` | [sonnet] |
+| `test/netd-client.test.js` | new | client vs a fake NDJSON server (auth line, calls, events, bad token closes) + real binary | [opus] (built with the client) |
+| `test/netd-supervisor.test.js` | new | injected spawn: handshake on stdin, ready parse, backoff, binary missing -> `unavailable`; real binary: wrap key, locked restart, crash restart, no orphan | [opus] |
+| `test/netd-bin.js` | new | test helper (not a test file): `EMU_NETD_BIN` or `cargo build -p emu-netd --features test-lan`, else skip | [opus] |
 | `test/devices-routes.test.js` | new | routes vs a fake devices facade; `allowed()` still enforced (403 without localhost Host/Origin) | [sonnet] |
 | `test/devices-pair.test.js` | new | real `emu-netd` x3 in test mode (skips with a message if the binary is not built) | [opus] |
 | `test/build-netd.test.js` | new | pure helpers of `build-netd.js` (paths, binary names) | [sonnet] |
@@ -148,6 +149,13 @@ const secretWrap = { async get() {
 } };
 ```
 
+**As built (P1.6a):** `createSecretWrap()` in `electron/main.js`, passed as `server.start({ ..., secretWrap })`;
+one load per run (memoised), a failed/null result is retried next call; `wrap.bin` written tmp + fsync + rename, 0600,
+dir 0700; write failure -> `{ key: null, backend, error: 'unwritable' }` (key only returned once it is on disk).
+**Conflict to decide (P1.7 / owner):** `main.js` already sets `app.commandLine.appendSwitch('password-store', 'basic')`
+(no keyring prompt in kiosk mode), and that forces the `basic_text` backend on Linux, so on Linux the key is always
+`null` and `device.json` stays plain 0600 until that switch is changed. Windows (DPAPI) is unaffected.
+
 The server passes `key` in the netd handshake and `backend` into `identity.get` results for Fix-it. A wrap key is never
 written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists but cannot be decrypted, return
 `{ key: null, backend, error: 'unreadable' }` and netd reports `locked` (never a new identity).
@@ -215,6 +223,15 @@ written anywhere else, never logged, never sent over HTTP. If `wrap.bin` exists 
    accept`; both list 2 members; device 3 `pair.start code`; device 1 `enterCode` wrong x3 -> device 3 shows a new code
    and `attemptsLeft` resets; device 1 removes device 2; device 2's next call to `group.state` from device 1's side shows
    it removed and a connection from 2 to 1 on `emumenu/sync/1` (S6 skeleton) is refused.
+   As built: the Node test drives all three through `supervisor.js`/`client.js` and also completes the code pairing
+   (3 members) before the removal. The `sync/1` refusal needs an iroh client, which Node does not have: it is covered by
+   the Rust e2e test `pairing_qr_and_code_remove_and_gating` (`cargo test -p emu-netd --test netd`), not by the Node test.
+   Supervisor API for P1.6b (`ui/lib/netd/supervisor.js`): `createSupervisor({ configDir, name, platform, kind,
+   secretWrap, env, resourcesPath, projectRoot })` -> `start()`/`ensure()`, `stop()`, `call(method, params)` (starts
+   lazily), `status()` (`state` stopped/starting/running/restarting/unavailable/disabled, `unavailableReason`
+   missing/spawn_failed/start_failed/crashed/disabled, `deviceId`, `locked`, `version`, `restarts`, `wrapBackend`,
+   `wrapError`), `hasIdentity()`, `on('event', (name, data))`, `on('state')`. `EMU_NETD_TEST_LAN_DIR` is passed only to
+   a binary named by `EMU_NETD_BIN` (stripped otherwise). Notes: [P1-6a-notes.md](P1-6a-notes.md).
    Verify: `npm test` green (488 + new); `cargo test --workspace`; manual `npm run server` with `EMU_NETD_BIN` set and a
    temp `XDG_CONFIG_HOME`: Devices tab opens, Start My devices works, QR shows.
 7. [opus] **Security review** of S5 as built against the S5 threat table plus: token handling, stdin handshake, logs

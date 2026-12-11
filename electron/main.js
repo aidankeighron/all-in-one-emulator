@@ -211,6 +211,61 @@ async function installUpdate(autoUpdater, kind) {
     }
 }
 
+// The wrap key for emu-netd's secrets file (S5, plans/round3/P1-s5-identity-pairing.md "Electron wrap key"): 32 random
+// bytes kept in <configDir>/identity/wrap.bin, encrypted by the desktop keyring through the async safeStorage API (the
+// sync one is deprecated). No real keyring (basic_text / unknown) -> no key, netd keeps a plain 0600 file. A wrap.bin
+// that cannot be decrypted -> no key and error 'unreadable', so netd reports locked (never a new identity). The key goes
+// to netd on stdin only; nothing here is logged, and errors carry no detail.
+function createSecretWrap() {
+    const fs = require('fs');
+    const crypto = require('crypto');
+    const dir = path.join(path.dirname(config.configFile), 'identity');
+    const file = path.join(dir, 'wrap.bin');
+    const writeWrap = blob => {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const tmp = `${file}.tmp-${process.pid}`;
+        try {
+            const fd = fs.openSync(tmp, 'w', 0o600);
+            try { fs.writeSync(fd, blob); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+            if (process.platform !== 'win32') fs.chmodSync(tmp, 0o600);
+            fs.renameSync(tmp, file);
+        } catch (err) {
+            try { fs.unlinkSync(tmp); } catch { /* not there */ }
+            throw err;
+        }
+    };
+    const load = async () => {
+        const { safeStorage } = require('electron');
+        const backend = process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'os';
+        let available = false;
+        try { available = await safeStorage.isAsyncEncryptionAvailable(); } catch { available = false; }
+        if (!available || backend === 'basic_text' || backend === 'unknown') return { key: null, backend };
+        let blob = null;
+        try { blob = fs.readFileSync(file); } catch (err) { if (err.code !== 'ENOENT') return { key: null, backend, error: 'unreadable' }; }
+        if (blob) {
+            let res;
+            try { res = await safeStorage.decryptStringAsync(blob); } catch { return { key: null, backend, error: 'unreadable' }; }
+            const hex = res && typeof res.result === 'string' ? res.result : '';
+            if (!/^[0-9a-f]{64}$/.test(hex)) return { key: null, backend, error: 'unreadable' };
+            if (res.shouldReEncrypt) {
+                try { writeWrap(await safeStorage.encryptStringAsync(hex)); } catch { /* the old blob still decrypts */ }
+            }
+            return { key: hex, backend };
+        }
+        const hex = crypto.randomBytes(32).toString('hex');
+        try { writeWrap(await safeStorage.encryptStringAsync(hex)); } catch { return { key: null, backend, error: 'unwritable' }; }
+        return { key: hex, backend };
+    };
+    let pending = null;
+    // One load per run (no race between two callers making two keys); a failed load is tried again next time
+    return {
+        get() {
+            if (!pending) pending = load().then(r => { if (!r.key) pending = null; return r; }, () => { pending = null; return { key: null, backend: 'unknown', error: 'unavailable' }; });
+            return pending;
+        }
+    };
+}
+
 async function createWindow() {
     const daemonResult = await daemonLifecycle.start({
         wsPort: Number(process.env.VIRTUALPAD_PORT) || 26780,
@@ -221,7 +276,7 @@ async function createWindow() {
     }
 
     const packagedUpdater = createPackagedUpdater();
-    const { port } = await server.start({ port: 0, onGameState, onPause, onRestart: restartApp, onActivity, onMediaPlaying, packagedUpdater });
+    const { port } = await server.start({ port: 0, onGameState, onPause, onRestart: restartApp, onActivity, onMediaPlaying, packagedUpdater, secretWrap: createSecretWrap() });
     serverPort = port;
     if (packagedUpdater) {
         // Checked a few seconds after every start (and when Settings -> System opens, by the page), then every hour for a
