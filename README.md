@@ -200,6 +200,12 @@ which is never bundled). It can be opened again from Settings -> System.
 
 GitHub Actions only **builds and publishes**; it runs no tests. Run `npm test` yourself first.
 
+**The easy way:** **Actions -> New release -> Run workflow** and choose the bump (patch = fixes, minor = features,
+major = how the menu works as a whole; *none* releases the version already in `package.json`). It raises the version on
+`master`, commits, tags `v<version>` and starts the **Release** workflow (step 3 below). Pull afterwards, since it commits.
+
+**By hand:**
+
 1. Raise `version` in `package.json` (patch = fixes, minor = features, major = how the menu works as a whole) and commit.
 2. `git tag v<version>` (for example `v1.4.0`) and `git push origin v<version>`. Nothing is released on a normal push.
 3. The **Release** workflow checks that the tag matches `package.json`, makes a draft, builds the Windows installer, the
