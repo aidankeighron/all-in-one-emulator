@@ -79,7 +79,7 @@
     function render() {
         const root = document.getElementById('imp-list');
         buildRows();
-        document.getElementById('imp-title').textContent = S.browse ? (S.browse.mode === 'media' ? 'Choose the movies and shows folder' : 'Choose a folder to watch') : 'Import';
+        document.getElementById('imp-title').textContent = S.browse ? (S.browse.mode === 'media' ? 'Choose the movies and shows folder' : S.browse.mode === 'roms' ? 'Choose the ROMs folder' : 'Choose a folder to watch') : 'Import';
         const tabs = document.getElementById('imp-tabs'); tabs.textContent = '';
         if (!S.browse) TABS.forEach(([id, name]) => { const t = tx('span', 'imp-tab' + (S.tab === id ? ' on' : ''), name); t.onclick = () => { S.tab = id; S.i = 0; load(); }; tabs.appendChild(t); });
         else tabs.appendChild(tx('span', 'imp-tab on', S.browse.path || 'Pick a place'));
@@ -218,7 +218,7 @@
         const r = S.rows[S.i];
         if (S.browse) {
             if (btn === 'a' && r && r.dir) return browseTo(r.dir.path);
-            if (btn === 'b') { if (S.browse.parent !== null && S.browse.path) return browseTo(S.browse.parent); return closeBrowse(); }
+            if (btn === 'b') { if (S.browse.parent !== null && S.browse.path) return browseTo(S.browse.parent); if (S.browse.mode !== 'watch') return api.close(); return closeBrowse(); }
             if (btn === 'x' && S.browse.path) return chooseFolder(S.browse.path);
             return;
         }
@@ -259,10 +259,11 @@
         const mode = S.browse.mode;
         try {
             if (mode === 'media') { await j('/api/settings', 'POST', { mediaDir: path }); toast('Movies and shows folder saved'); if (window.refreshSettings) refreshSettings(); }
+            else if (mode === 'roms') { await j('/api/settings', 'POST', { romsDir: path }); toast('ROMs folder saved'); if (window.refreshSettings) refreshSettings(); }
             else { await j('/api/import/watched/add', 'POST', { path }); toast('Watching that folder'); }
         } catch (err) { return toast(err.message); }
         closeBrowse();
-        if (mode === 'media') return api.close();
+        if (mode === 'media' || mode === 'roms') return api.close();
         S.tab = 'folders'; await load(); scanNow();
     }
     function closeBrowse() { S.browse = null; S.i = 0; render(); }
@@ -279,7 +280,11 @@
         async show(opts = {}) {
             S.open = true; el.classList.add('open');
             S.i = 0; S.browse = null;
-            if (opts.pickMedia) { S.tab = 'folders'; S.browse = { mode: 'media', path: '', parent: null, entries: [] }; render(); return browseTo(''); }
+            // Settings -> Change folder (with a controller, or outside the app): just the folder browser, for that setting
+            const pick = opts.pickFolder || (opts.pickMedia ? 'media' : null);
+            if (pick) { S.tab = 'folders'; S.browse = { mode: pick, path: '', parent: null, entries: [] }; render(); return browseTo(''); }
+            // Settings -> Import…: the import screen on its Watched folders tab (LB / RB for Review and Recent imports)
+            if (opts.tab) { S.tab = TABS.some(t => t[0] === opts.tab) ? opts.tab : 'review'; render(); return load(); }
             S.tab = 'review'; render();
             fetch('/api/process-roms', { method: 'POST' }).catch(() => {});      // archives already in the ROMs folder, as before
             scanNow();
@@ -292,7 +297,7 @@
                 for (const k of ['up', 'down', 'left', 'right']) if (p[k]) { kbAct(k); return 0; }
                 return 0;
             }
-            const rt = (p.rtv || 0) > 0.6;                       // right trigger edge: edit the title
+            const rt = (p.rtv || 0) >= (S.rt ? 0.25 : 0.5);     // right trigger edge (half a pull): edit the title
             const rtEdge = rt && !S.rt; S.rt = rt;
             if (rtEdge && S.tab === 'review' && !S.browse) { openKb(); return 300; }
             const map = [['a', 250], ['b', 350], ['x', 250], ['y', 250], ['lb', 200], ['rb', 200], ['start', 400]];
