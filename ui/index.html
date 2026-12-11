@@ -2743,7 +2743,7 @@
         }
         // Movies and shows open the player; games open the save sheet
         function openGame(game) {
-            if (game && (game.kind === 'movie' || game.kind === 'show')) return window.PlayerUI ? PlayerUI.play(game) : undefined;
+            if (game && (game.kind === 'movie' || game.kind === 'show')) return window.PlayerUI ? PlayerUI.choose(game) : undefined;
             return openSaveSheet(game);
         }
 

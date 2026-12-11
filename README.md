@@ -397,6 +397,10 @@ recordings you have the right to use. Set `SOUNDS_DIR` to keep the pack somewher
 Movies and shows sit next to your games as tiles under the **Movies** and **Series** categories (LT / RT changes category).
 The menu never ships, hosts or links to any video: it plays files you already have.
 
+Pressing **A** on a tile opens a small menu. A movie offers **Continue where you left off** and **Restart from the beginning**.
+A series offers **Continue where you left off**, **Restart the episode**, **Restart the series** and **Pick an episode**
+(a series with one season lists its episodes without season headings).
+
 **Folders.** Put files in your media folder (Settings shows where) like this, or let the Import screen do it:
 
 ```

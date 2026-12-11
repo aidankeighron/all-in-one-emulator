@@ -310,11 +310,11 @@
         try { v = await j(`/api/media/show/${showId}`); } catch (e) { return toast(e.message); }
         const rows = [];
         for (const se of v.seasons) {
-            rows.push({ head: true, label: se.label, season: se.season, ids: se.episodes.map(e => e.itemId) });
+            if (v.seasons.length > 1) rows.push({ head: true, label: se.label, season: se.season, ids: se.episodes.map(e => e.itemId) });
             for (const e of se.episodes) rows.push({ ep: e, label: `S${String(e.season).padStart(2, '0')}E${e.episode == null ? '??' : String(e.episode).padStart(2, '0')}${e.episodeEnd ? `-E${String(e.episodeEnd).padStart(2, '0')}` : ''} · ${e.name || `Episode ${e.episode == null ? '?' : e.episode}`}` });
         }
         const next = rows.findIndex(r => r.ep && r.ep.itemId === v.next);
-        S.sheet = { v, rows, i: next >= 0 ? next : 1, back };
+        S.sheet = { v, rows, i: next >= 0 ? next : (rows.length > 1 && rows[0].head ? 1 : 0), back };
         $('ep-title').textContent = v.show.title;
         sheetEl.querySelector('.ep-foot').textContent = 'A play · X mark season watched · LB/RB season · B close';
         sheetEl.classList.add('open');
@@ -323,13 +323,56 @@
     function renderSheet() {
         const L = $('ep-list');
         L.innerHTML = S.sheet.rows.map((r, n) => r.plain
-            ? `<div class="ep-row ${n === S.sheet.i ? 'sel' : ''}" data-i="${n}"><span class="t">${esc(r.label)}</span></div>`
+            ? `<div class="ep-row ${n === S.sheet.i ? 'sel' : ''}" data-i="${n}"><span class="t">${esc(r.label)}</span>${r.detail ? `<span style="opacity:.7;font-weight:600">${esc(r.detail)}</span>` : ''}</div>`
             : r.head
             ? `<div class="ep-head ${n === S.sheet.i ? 'sel' : ''}" data-i="${n}">${esc(r.label)}</div>`
             : `<div class="ep-row ${n === S.sheet.i ? 'sel' : ''}" data-i="${n}"><span class="t">${esc(r.label)}</span>${r.ep.watched ? '<span>✓</span>' : `<span class="p"><i style="width:${Math.round(r.ep.progress * 100)}%"></i></span>`}</div>`).join('');
         L.querySelectorAll('[data-i]').forEach(e => e.addEventListener('click', () => { S.sheet.i = Number(e.dataset.i); sheetAct('a'); }));
         const sel = L.querySelector('.sel'); if (sel) sel.scrollIntoView({ block: 'nearest' });
     }
+    // ----- the choice shown when a movie or show is opened from the grid -----
+    const clock = sec => { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), r = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`; };
+    async function openStart(tile) {
+        const id = tile.itemId || tile.id;
+        const rows = [];
+        let title = tile.title || '';
+        try {
+            if (tile.kind === 'show') {
+                const v = await j(`/api/media/show/${id}`);
+                title = v.show.title;
+                const flat = v.seasons.flatMap(se => se.episodes);
+                const cur = flat.find(e => e.itemId === v.next);
+                if (!cur) return toast('Nothing to play yet');
+                const lbl = `S${String(cur.season).padStart(2, '0')}E${cur.episode == null ? '??' : String(cur.episode).padStart(2, '0')}${cur.name ? ` · ${cur.name}` : ''}`;
+                const started = cur.progress > 0 || flat.some(e => e.watched);
+                rows.push({ plain: true, label: 'Continue where you left off', detail: lbl, run: () => play({ ...tile, resume: null }) });
+                rows.push({ plain: true, label: 'Restart the episode', detail: lbl, run: () => play({ ...tile, resume: null }, { startOver: true }) });
+                rows.push({ plain: true, label: 'Restart the series', detail: 'From the first episode', run: () => restartSeries(v, flat, tile) });
+                rows.push({ plain: true, label: 'Pick an episode', detail: v.seasons.length > 1 ? `${v.seasons.length} seasons` : `${flat.length} episode${flat.length === 1 ? '' : 's'}`, run: () => openEpisodes(v.show.id) });
+                if (!started) rows[0].detail = `Starts at ${lbl}`;
+            } else {
+                const w = await j(`/api/media/${id}/watch`);
+                rows.push({ plain: true, label: 'Continue where you left off', detail: w.resumeSec > 0 ? `at ${clock(w.resumeSec)}` : 'Not started yet', run: () => play({ ...tile, resume: null }) });
+                rows.push({ plain: true, label: 'Restart from the beginning', run: () => play({ ...tile, resume: null }, { startOver: true }) });
+            }
+        } catch (e) { return toast(e.message || 'Could not open this'); }
+        S.sheet = { mode: 'start', rows, i: 0 };
+        $('ep-title').textContent = title;
+        sheetEl.querySelector('.ep-foot').textContent = 'A choose · B close';
+        sheetEl.classList.add('open');
+        renderSheet();
+    }
+    async function restartSeries(v, flat, tile) {
+        const go = async () => {
+            const ids = flat.map(e => e.itemId);
+            await Promise.all(ids.map(i => j(`/api/media/${i}/start-over`, 'POST').catch(() => {})));
+            await j('/api/media/watched', 'POST', { itemIds: ids, watched: false }).catch(() => {});
+            await play({ kind: 'movie', itemId: ids[0], title: `${v.show.title} · S${String(flat[0].season).padStart(2, '0')}E${String(flat[0].episode == null ? 1 : flat[0].episode).padStart(2, '0')}` }, { startOver: true });
+        };
+        if (typeof askChoice !== 'function') return go();
+        askChoice('Restart the series?', 'Every episode is marked as not watched.', [{ label: 'Restart series', run: go }]);
+    }
+
     // ----- Fix matches (Settings -> Movies): pick which TMDB title a movie or show is -----
     async function openMatches() {
         let d;
@@ -373,6 +416,7 @@
         }
     }
     function closeSheet() {
+        if (S.sheet && S.sheet.mode === 'start') { S.sheet = null; sheetEl.classList.remove('open'); sheetEl.querySelector('.ep-foot').textContent = 'A play · X mark season watched · LB/RB season · B close'; return; }
         if (S.sheet && S.sheet.mode === 'match') { S.sheet = null; sheetEl.classList.remove('open'); sheetEl.querySelector('.ep-foot').textContent = 'A play · X mark season watched · LB/RB season · B close'; return; }
         const back = S.sheet && S.sheet.back;
         S.sheet = null; sheetEl.classList.remove('open');
@@ -396,6 +440,13 @@
         } }]);
     }
     function sheetAct(k) {
+        if (S.sheet.mode === 'start') {
+            if (k === 'b') return closeSheet();
+            if (k !== 'a') return;
+            const r = S.sheet.rows[S.sheet.i];
+            sheetEl.classList.remove('open'); S.sheet = null;
+            return r && r.run();
+        }
         if (S.sheet.mode === 'match') return matchAct(k);
         if (k === 'b') return closeSheet();
         if (k === 'x') return markSeason();
@@ -422,7 +473,7 @@
     }
     const api = {
         get open() { return S.open || !!S.sheet; },
-        play, episodes: id => openEpisodes(id), matches: openMatches, close,
+        play, choose: openStart, episodes: id => openEpisodes(id), matches: openMatches, close,
         pad(p) {
             if (S.sheet) {
                 for (const k of ['a', 'b', 'x', 'y', 'lb', 'rb']) if (p[k]) { sheetAct(k); return 300; }
