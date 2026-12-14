@@ -116,12 +116,12 @@ needs nothing else.
 - [x] P2.3 **[opus]** sync: group gossip, catalogs, addrs, state ops; `test/netd-catalog.test.js`, `test/netd-state.test.js`.
 - [x] P2.4 **[opus]** transfer: `blob/1`, chunks, multi-source, resume, verify; `test/netd-transfer.test.js`,
       `test/netd-pause.test.js`. Verify: all four netd tests pass; `pgrep -fa emu-netd` empty afterwards.
-- [ ] P2.5 [sonnet] `downloads.js`, `netsync.js`, itemstate hook, routes, Downloads screen, badges, settings (relay
+- [x] P2.5 [sonnet] `downloads.js`, `netsync.js`, itemstate hook, routes, Downloads screen, badges, settings (relay
       default per owner Q1). Verify: `test/downloads.test.js`, `test/netsync.test.js`; `test/itemstate.test.js` unmodified + green.
-- [ ] P2.6 **[opus]** relay-forced loopback rerun; owner away-from-home steps written into "Owner-only checks" below.
-- [ ] P2.7 [sonnet] device tiles in `/api/games` next to the old remote tiles; `test/server-library.test.js` unmodified + green.
-- [ ] P2.8 [sonnet] S6 spec "As built"; commit `S6: device mesh, catalog, transfers, state sync`.
-      **S6 acceptance passed** (all P2 acceptance checks true): [ ] - P4 step 3 needs this box.
+- [x] P2.6 (done by the main session: mesh test rerun green, steps written below) **[opus]** relay-forced loopback rerun; owner away-from-home steps written into "Owner-only checks" below.
+- [x] P2.7 [sonnet] device tiles in `/api/games` next to the old remote tiles; `test/server-library.test.js` unmodified + green.
+- [x] P2.8 [sonnet] S6 spec "As built"; commit `S6: device mesh, catalog, transfers, state sync`.
+      **S6 acceptance passed** (all P2 acceptance checks true): [x] - P4 step 3 needs this box.
 
 ## 3. S7 keys and firmware vault ([P3-s7-keys-vault.md](P3-s7-keys-vault.md))
 
@@ -159,8 +159,13 @@ needs nothing else.
 
 1. **Two real computers on the home LAN**: pair with the code (flow B); both show the same 6 digits; B on one cancels
    the other; a 6 GB game downloads over the LAN (Devices shows `direct`).
-2. **Away from home**: receiver on a phone hotspot / mobile data, sender at home: the download starts; note path
-   (`direct`/`relay`) and speed; with relays `off` it should say the device is offline instead of hanging.
+2. **Away from home (Tailscale first, owner answer 1)**: install Tailscale on both computers and sign in. On the home PC
+   open My devices -> "Addresses of my other devices" on the laptop and type the PC's Tailscale address (`100.x.y.z`)
+   (netd also lists its own Tailscale address by itself, so this may be automatic: note whether the laptop found it).
+   Put the laptop on a phone hotspot: the PC shows "online" with path `direct`; a 6 GB download starts and runs at full
+   speed; note path and speed. If Tailscale only relays (slow), note that too. With relays `off` and no Tailscale the
+   device must say "offline", not hang. Later: switch "Relay servers" to n0 public relays (one tap, no re-pairing)
+   and repeat; note whether big downloads are acceptable.
 3. **Laptop sleep**: the other device shows "offline" within about 5 s; the download resumes after wake.
 4. **Electron keyring**: on a desktop with GNOME Keyring/KWallet, Fix-it says keys are protected; on Windows too (DPAPI);
    `device.json` shows `wrapped: true`.

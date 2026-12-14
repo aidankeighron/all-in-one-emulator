@@ -49,6 +49,8 @@ const { createMedia } = require('./lib/media/routes');
 const { createSupervisor: createNetdSupervisor } = require('./lib/netd/supervisor');
 const { createDevices } = require('./lib/devices');
 const { createDeviceRoutes } = require('./lib/devices-routes');
+const { createDownloads } = require('./lib/downloads');
+const { createNetSync } = require('./lib/netsync');
 const { createTmdb } = require('./lib/media/tmdb');
 const { serveFile } = require('./lib/serve');
 const { createJournal } = require('./lib/importer/journal');
@@ -175,7 +177,59 @@ const netdSupervisor = createNetdSupervisor({
     secretWrap: { get: async () => (netdSecretWrap ? netdSecretWrap.get() : { key: null, backend: null }) }
 });
 const devices = createDevices({ supervisor: netdSupervisor });
-const deviceRoutes = createDeviceRoutes({ devices, sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a) });
+const sha256File = file => new Promise((resolve, reject) => {
+    const h = require('crypto').createHash('sha256');
+    fs.createReadStream(file).on('data', d => h.update(d)).on('error', reject).on('end', () => resolve(h.digest('hex')));
+});
+const netPaths = () => ({ romsDir: config.getRomsDir(), mediaDir: config.getMediaDir() });
+const downloads = createDownloads({
+    file: path.join(path.dirname(config.configFile), 'downloads.json'), devices, getPaths: netPaths, manifest, hashFile: sha256File,
+    onPlaced: job => { console.log(`[DOWNLOADS] ${job.title || 'a file'} arrived`); netSync.scheduleServe(); }
+});
+const netSync = createNetSync({ devices, items, itemState, fullHashes, getPaths: netPaths });
+itemState.setChangeHook(c => netSync.onLocalChange(c));
+netdSupervisor.on('event', (name, data) => {
+    if (name === 'state.apply') netSync.onEvent(name, data);
+    else if (name.startsWith('transfer.')) downloads.onEvent(name, data).catch(() => {});
+});
+let netdGameSent = null;
+netdSupervisor.on('ready', async () => {
+    netdGameSent = null;
+    try { await netSync.syncServe(); await netSync.catchUp(); } catch (e) { console.error(`[NETSYNC] ${e.message}`); }
+    downloads.pump();
+});
+setInterval(() => {   // tell netd when a game runs, so downloads wait (and go on by themselves afterwards)
+    if (!netdSupervisor.status().running) return;
+    const on = !!isGameRunning();
+    if (on === netdGameSent) return;
+    netdGameSent = on;
+    devices.gameRunning(on).catch(() => { netdGameSent = null; });
+}, 3000).unref();
+const deviceRoutes = createDeviceRoutes({ devices, downloads, sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a) });
+
+/** Catalog entries from paired devices that this device does not have yet, as tiles. */
+async function remoteDeviceTiles(records, installed) {
+    if (!netdSupervisor.status().running) return [];
+    let catalog;
+    try { catalog = await Promise.race([devices.catalog(), new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 1500))]); } catch { return []; }
+    const have = new Set();
+    for (const r of items.list()) { if (r.sha256) have.add(r.sha256); if (r.contentKey) have.add(r.contentKey); }
+    const queued = new Set(downloads.list().filter(j => j.state === 'queued' || j.state === 'active').map(j => j.sha256));
+    const out = [];
+    for (const e of catalog) {
+        if (have.has(e.sha256) || have.has(e.contentKey)) continue;
+        if (e.kind !== 'game' && e.kind !== 'movie') continue;     // episodes arrive with their show later
+        const fileName = e.kind === 'game' ? (e.game && e.game.fileName) : (e.media && e.media.fileName);
+        const online = (e.sources || []).filter(x => x.online);
+        out.push({
+            id: `dev-${e.sha256.slice(0, 16)}`, itemId: `dev-${e.sha256.slice(0, 16)}`, title: e.title, kind: e.kind, categoryId: e.categoryId,
+            console: e.kind === 'game' ? ((e.game && e.game.console) || e.categoryId) : e.categoryId, emulator: e.game ? e.game.emulator : null,
+            remote: true, deviceTile: true, sha256: e.sha256, size: e.size, fileName, sources: e.sources || [], online: online.length > 0,
+            downloading: queued.has(e.sha256), installed: e.game ? installed.has(e.game.emulator) : true, art: null, path: null
+        });
+    }
+    return out;
+}
 
 /**
  * Runs static ROM validation for the current library and optionally clears prior cached entries first.
@@ -1666,6 +1720,7 @@ function createServer(onGameState) {
                     const covers = artworkFor(romsDir);
                     const records = await items.refreshFrom(scanned, romsDir);
                     await items.refreshMedia();
+                    if (netdSupervisor.status().running) netSync.scheduleServe();
                     videoRoutes.enqueueFor(items.list().filter(r => r.root === 'media').map(r => ({ contentKey: r.contentKey, abs: path.join(config.getMediaDir(), ...r.path.split('/')) })));
                     if (!itemState.isMigrated()) itemState.importLegacy([...records.values()]);
                     for (const g of scanned) { const rec = records.get(g.path); if (rec) g.id = rec.id; }   // a moved game keeps its id, and so its cover
@@ -1688,8 +1743,15 @@ function createServer(onGameState) {
                     const theirs = await remoteIndex();
                     const have = new Set(scanned.map(g => g.path));
                     const onServer = theirs ? theirs.games.filter(g => !have.has(g.path)).map(g => ({ ...g, kind: 'game', categoryId: g.console, remote: true, installed: installed.has(g.emulator), art: null })) : [];
-                    games.push(...onServer);
+                    // Games and movies my other paired devices have (S6): shown when netd is already running, never starts it
+                    const deviceTiles = await remoteDeviceTiles(records, installed);
+                    if (deviceTiles.length) {
+                        const bySha = new Set(deviceTiles.map(t => `${t.categoryId}/${t.fileName}`));
+                        for (let k = onServer.length - 1; k >= 0; k--) if (bySha.has(`${onServer[k].categoryId}/${path.basename(onServer[k].path)}`)) onServer.splice(k, 1);   // same file offered by a device: show only the device tile
+                    }
+                    games.push(...onServer, ...deviceTiles.filter(t => t.kind === 'game'));
                     const mediaTiles = media.tiles();
+                    mediaTiles.push(...deviceTiles.filter(t => t.kind !== 'game'));
                     // Games you have come first: starred, then backlog, then everything else; within each tier, most recently played first, then title.
                     for (const g of games) {
                         const rec = g.remote ? null : records.get(g.path);
@@ -2005,7 +2067,7 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { ok: true, version: found.version });
                 }
                 if (route === 'GET /api/fixit') return sendJson(res, 200, { checks: await fixit.list() });
-                if (url.pathname.startsWith('/api/devices/')) {
+                if (url.pathname.startsWith('/api/devices/') || url.pathname.startsWith('/api/downloads')) {
                     if (await deviceRoutes.handle(route, url, req, res)) return;
                 }
                 if (url.pathname.startsWith('/api/media/') || url.pathname.startsWith('/api/video/')) {

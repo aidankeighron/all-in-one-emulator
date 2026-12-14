@@ -152,5 +152,16 @@ sha256 the job is `done`, else the job fails with "a different file already has 
 
 ## As built
 
-(fill in at step 8: date, test counts.) Steps 1-4: see [P2-build-notes-steps1-4.md](P2-build-notes-steps1-4.md)
+Built 2026-12-14. `npm test` 546 pass (488 before Round 3), `cargo test --workspace` green.
+Steps 5 and 7 (Node): `ui/lib/downloads.js` (queue in `<configDir>/downloads.json`, max 2 active, never overwrites a different
+file, dest folder comes from the local emulator manifest and never from the other device, `.part` renamed after netd's verify),
+`ui/lib/netsync.js` (serve only items with a full sha256 and queue hashing for the rest; marks/last played/watch positions
+pushed by content key; `state.apply` applied without echo), `itemstate.js` gained `onChange` + `apply*` (additive; existing test
+unmodified), routes in `devices-routes.js` (`/api/devices/{peers,catalog,settings}`, `/api/downloads/*`), `ui/assets/downloadsui.js`
+(Downloads overlay, opened from Settings -> System and after a download starts), tile badge ("on Laptop", "Laptop is offline"),
+My devices shows online/path/last seen and the Away-from-home settings. `/api/games` adds device tiles for games and movies
+(episodes later) only when netd is already running; an old remote tile with the same console + file name is dropped.
+Deviations: game running is sent to netd by a 3 s poll in `server.js` (not from `onGameState`) so every path that starts or ends a game is covered;
+the browser drive (P5) exercises the screens. Step 6 (away from home) is owner-only: see HANDOFF "Owner-only checks" 2.
+Steps 1-4: see [P2-build-notes-steps1-4.md](P2-build-notes-steps1-4.md)
 (iroh API differences, path types seen, timings, deviations).

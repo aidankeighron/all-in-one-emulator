@@ -6,7 +6,7 @@
 
 const MAX_ID = 128;
 
-function createDeviceRoutes({ devices, sendJson, readJson }) {
+function createDeviceRoutes({ devices, downloads = null, sendJson, readJson }) {
     const fail = (res, e) => {
         const code = e && e.code;
         if (code === 'netd_unavailable') return sendJson(res, 503, { error: 'netd_unavailable', reason: e.message });
@@ -18,12 +18,24 @@ function createDeviceRoutes({ devices, sendJson, readJson }) {
 
     /** @returns {Promise<boolean>} true when the route was handled */
     async function handle(route, url, req, res) {
+        if (url.pathname.startsWith('/api/downloads')) return downloadRoutes(route, url, req, res);
         if (!url.pathname.startsWith('/api/devices/')) return false;
         try {
             if (route === 'GET /api/devices/status') { sendJson(res, 200, await devices.status({ peek: url.searchParams.get('peek') === '1' })); return true; }
             if (route === 'GET /api/devices/events') {
                 sendJson(res, 200, await devices.events(url.searchParams.get('since')));
                 return true;
+            }
+            if (route === 'GET /api/devices/peers') { sendJson(res, 200, await devices.peers()); return true; }
+            if (route === 'GET /api/devices/catalog') { sendJson(res, 200, await devices.catalog()); return true; }
+            if (route === 'GET /api/devices/settings') { sendJson(res, 200, await devices.settings()); return true; }
+            if (route === 'POST /api/devices/settings') {
+                const b = await readJson(req).catch(() => ({})) || {};
+                const patch = {};
+                if ('relays' in b) patch.relays = b.relays;
+                if ('manualAddrs' in b) patch.manualAddrs = b.manualAddrs;
+                if ('pauseWhilePlaying' in b) patch.pauseWhilePlaying = !!b.pauseWhilePlaying;
+                sendJson(res, 200, await devices.setSettings(patch)); return true;
             }
             if (route === 'GET /api/devices/pair') { sendJson(res, 200, await devices.pairing()); return true; }
             if (route === 'GET /api/devices/pair/lan') { sendJson(res, 200, await devices.lanSessions()); return true; }
@@ -76,6 +88,31 @@ function createDeviceRoutes({ devices, sendJson, readJson }) {
             fail(res, e);
             return true;
         }
+    }
+    // /api/downloads/*: the queue of files fetched from my other devices
+    async function downloadRoutes(route, url, req, res) {
+        if (!downloads) return false;
+        try {
+            if (route === 'GET /api/downloads') { sendJson(res, 200, { jobs: downloads.list() }); return true; }
+            if (req.method !== 'POST') return false;
+            const b = await readJson(req).catch(() => ({})) || {};
+            const id = typeof b.id === 'string' && b.id.length <= 80 ? b.id : null;
+            switch (url.pathname) {
+                case '/api/downloads/start': {
+                    if (typeof b.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(b.sha256)) return sendJson(res, 400, { error: 'sha256_required' }), true;
+                    const entry = (await devices.catalog()).find(e => e.sha256 === b.sha256);
+                    if (!entry) return sendJson(res, 404, { error: 'not_offered', message: 'None of your devices offers that file right now.' }), true;
+                    if (!entry.sources || !entry.sources.some(x => x.online)) return sendJson(res, 409, { error: 'offline', message: 'The devices that have it are offline.' }), true;
+                    try { sendJson(res, 200, await downloads.enqueue(entry)); } catch (e) { sendJson(res, 400, { error: e.code || 'error', message: e.message }); }
+                    return true;
+                }
+                case '/api/downloads/cancel': sendJson(res, 200, (id && await downloads.cancel(id)) || {}); return true;
+                case '/api/downloads/front': sendJson(res, 200, (id && downloads.front(id)) || {}); return true;
+                case '/api/downloads/retry': sendJson(res, 200, (id && downloads.retry(id)) || {}); return true;
+                case '/api/downloads/clear': downloads.clearFinished(); sendJson(res, 200, { ok: true }); return true;
+                default: return false;
+            }
+        } catch (e) { fail(res, e); return true; }
     }
     return { handle };
 }

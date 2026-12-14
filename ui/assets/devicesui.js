@@ -35,7 +35,7 @@
     const panel = el.querySelector('.dev-panel');
     const body = el.querySelector('#dev-body');
 
-    const S = { open: false, st: null, i: 0, rows: [], view: 'main', menu: null, kb: null, lan: [], busy: false, since: 0, polling: false, err: null, lanTimer: null };
+    const S = { open: false, st: null, i: 0, rows: [], view: 'main', menu: null, kb: null, lan: [], peers: {}, net: null, busy: false, since: 0, polling: false, err: null, lanTimer: null };
     const j = async (url, method = 'GET', data) => {
         const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: data ? JSON.stringify(data) : undefined });
         const out = await r.json().catch(() => ({}));
@@ -51,6 +51,10 @@
     async function load(peek) {
         try { S.st = await j('/api/devices/status' + (peek ? '?peek=1' : '')); S.err = null; }
         catch (e) { S.err = e.message; S.st = null; }
+        if (S.st && S.st.running && S.st.group && S.st.group.inGroup) {
+            try { S.peers = Object.fromEntries((await j('/api/devices/peers')).map(p => [p.deviceId, p])); } catch { S.peers = {}; }
+            try { S.net = await j('/api/devices/settings'); } catch { S.net = null; }
+        }
         if (S.open) render();
         return S.st;
     }
@@ -98,6 +102,13 @@
         if (g && g.inGroup) {
             rows.push({ head: g.groupName || 'My devices' });
             for (const m of g.members) rows.push({ member: m, self: m.deviceId === (g.me && g.me.deviceId || g.me)});
+            if (S.net) {
+                rows.push({ head: 'Away from home' });
+                const rl = S.net.relays;
+                rows.push({ act: 'relays', t: 'Relay servers: ' + (rl === 'off' ? 'off' : rl === 'default' ? 'n0 public relays' : 'your own'), s: rl === 'off' ? 'Devices connect directly (same network, or Tailscale). A: use n0 public relays' : 'A: turn relays off (direct connections and Tailscale only)' });
+                rows.push({ act: 'addrs', t: 'Addresses of my other devices', s: (S.net.manualAddrs || []).join(', ') || 'None. Add a Tailscale address like 100.64.0.5' });
+                rows.push({ act: 'pause', t: 'Pause downloads while a game runs: ' + (S.net.pauseWhilePlaying ? 'on' : 'off'), s: 'A: change' });
+            }
             rows.push({ head: 'Manage' });
             rows.push({ act: 'add-code', t: 'Add a device', s: 'Enter the 8-digit code shown on the new device' });
             rows.push({ act: 'rename', t: 'Rename this device', s: (st.identity && st.identity.profile && st.identity.profile.name) || '' });
@@ -145,7 +156,9 @@
             if (r.member) {
                 const m = r.member;
                 main.appendChild(tx('div', 't', m.name || 'Device'));
-                main.appendChild(tx('div', 's', `${PLAT[m.platform] || m.platform || ''} · ${m.kind || ''}`));
+                const pr = S.peers[m.deviceId];
+                const link = r.self ? '' : !pr ? '' : pr.online ? ` · online${pr.path === 'direct' ? ', direct' : pr.path === 'relay' ? ', via relay' : ''}${pr.rttMs != null ? ` ${Math.round(pr.rttMs)} ms` : ''}` : ` · offline${pr.lastSeenAt ? ', last seen ' + new Date(pr.lastSeenAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}`;
+                main.appendChild(tx('div', 's', `${PLAT[m.platform] || m.platform || ''} · ${m.kind || ''}${link}`));
                 row.appendChild(main);
                 if (r.self) row.appendChild(tx('span', 'tag', 'This device'));
             } else {
@@ -220,7 +233,7 @@
         '1234567890'.split('').map(c => ({ t: 'char', ch: c })),
         'qwertyuiop'.split('').map(c => ({ t: 'char', ch: c })),
         'asdfghjkl'.split('').map(c => ({ t: 'char', ch: c })),
-        [...'zxcvbnm.-'.split('').map(c => ({ t: 'char', ch: c })), { t: 'del', label: '⌫' }],
+        [...'zxcvbnm.-:'.split('').map(c => ({ t: 'char', ch: c })), { t: 'del', label: '⌫' }],
         [{ t: 'shift', label: 'Shift' }, { t: 'space', label: 'Space' }, { t: 'cancel', label: 'Cancel' }, { t: 'ok', label: 'OK' }]
     ];
     const KB_DIGITS = [
@@ -357,6 +370,12 @@
             { label: 'Cancel', fn: closeMenu }
         ]);
         else if (r.act === 'add-code') { S.view = 'code'; S.i = 0; S.lan = []; refreshLan(); clearInterval(S.lanTimer); S.lanTimer = setInterval(refreshLan, 2000); render(); }
+        else if (r.act === 'relays') { await post('/api/devices/settings', { relays: S.net.relays === 'off' ? 'default' : 'off' }); await load(); }
+        else if (r.act === 'pause') { await post('/api/devices/settings', { pauseWhilePlaying: !S.net.pauseWhilePlaying }); await load(); }
+        else if (r.act === 'addrs') openKb({ text: (S.net.manualAddrs || []).join(' '), max: 200, hint: 'Addresses separated by spaces (ip or ip:port)', done: async text => {
+            const list = text.split(/[\s,]+/).filter(Boolean);
+            if (await post('/api/devices/settings', { manualAddrs: list })) { await load(); toast('Saved'); }
+        } });
         else if (r.act === 'rename') openKb({ text: r.s, max: 40, hint: 'Name for this device', done: async name => { if (name) { await post('/api/devices/profile', { name }); await load(); } } });
         else if (r.act === 'leave') ask('Leave My devices?', [
             { label: 'Leave: this device stops syncing and forgets the group', fn: async () => { closeMenu(); await post('/api/devices/leave'); await load(); } },

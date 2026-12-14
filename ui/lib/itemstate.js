@@ -5,7 +5,11 @@ const jsonstore = require('./jsonstore');
 
 const MARKS = ['none', 'star', 'backlog'];
 
-function createItemState({ file, legacy, now = Date.now, log = console.log } = {}) {
+function createItemState({ file, legacy, now = Date.now, log = console.log, onChange = null } = {}) {
+    // onChange({ itemId|contentKey, field, value }) is called after a local change only (S6 sends it to my other devices);
+    // the apply* methods below are for changes that arrive from them and never call it, so nothing echoes back.
+    let changeHook = onChange;
+    const changed = c => { if (changeHook) { try { changeHook(c); } catch (err) { log(`[ITEMS] change hook failed: ${err.message}`); } } };
     let state = { schemaVersion: 1, migratedFromConfigAt: null, items: {}, watch: {} };
     let writable = true;
     {
@@ -42,18 +46,41 @@ function createItemState({ file, legacy, now = Date.now, log = console.log } = {
             entry(item.id).mark = mark;
             save();
             if (legacy && (!item.root || item.root === 'games')) legacy.setGameStatus(item.path, mark);   // movies and shows are not in config.json
+            changed({ itemId: item.id, field: 'mark', value: mark });
             return true;
         },
         recordPlayed(item, t = now()) {
             entry(item.id).lastPlayedAt = Math.round(t);
             save();
             if (legacy) legacy.recordLastPlayed(item.path, t);
+            changed({ itemId: item.id, field: 'lastPlayedAt', value: Math.round(t) });
             return true;
         },
         getWatch: contentKey => state.watch[contentKey] || null,
         setWatch(contentKey, { positionSec, durationSec, watched }) {
             if (!contentKey) return false;
             state.watch[contentKey] = { positionSec: positionSec || 0, durationSec: durationSec || 0, watched: !!watched, updatedAt: now() };
+            save();
+            changed({ contentKey, field: 'watch', value: { positionSec: positionSec || 0, durationSec: durationSec || 0, watched: !!watched } });
+            return true;
+        },
+        setChangeHook(fn) { changeHook = fn; },
+        // from another device (S6): same state, no hook, no config.json mirror
+        applyMark(item, mark) {
+            if (!MARKS.includes(mark)) return false;
+            entry(item.id).mark = mark;
+            save();
+            return true;
+        },
+        applyLastPlayed(item, t) {
+            const e = entry(item.id);
+            e.lastPlayedAt = Math.round(t);
+            save();
+            return true;
+        },
+        applyWatch(contentKey, v) {
+            if (!contentKey || !v || typeof v !== 'object') return false;
+            state.watch[contentKey] = { positionSec: Number(v.positionSec) || 0, durationSec: Number(v.durationSec) || 0, watched: !!v.watched, updatedAt: now() };
             save();
             return true;
         },
@@ -63,6 +90,7 @@ function createItemState({ file, legacy, now = Date.now, log = console.log } = {
                 if (!k) continue;
                 const w = state.watch[k] || { positionSec: 0, durationSec: 0 };
                 state.watch[k] = { positionSec: watched ? w.positionSec : 0, durationSec: w.durationSec, watched: !!watched, updatedAt: now() };
+                changed({ contentKey: k, field: 'watch', value: { positionSec: state.watch[k].positionSec, durationSec: state.watch[k].durationSec, watched: !!watched } });
             }
             save();
             return true;

@@ -1304,6 +1304,7 @@
                 <h3>My devices</h3>
                 <div class="row">
                     <span style="flex:1">Link your own computers and phone so they can share what you own. Nothing leaves your devices.</span>
+                    <button class="btn" onclick="closeSettings(); DownloadsUI.show()">Downloads</button>
                     <button class="btn primary" id="btn-my-devices" onclick="closeSettings(); DevicesUI.show()">Open My devices</button>
                 </div>
                 </section>
@@ -1560,6 +1561,7 @@
     <script src="/assets/nav.js"></script>
     <script src="/assets/importui.js"></script>
     <script src="/assets/devicesui.js"></script>
+    <script src="/assets/downloadsui.js"></script>
     <script>window.addEventListener('load', () => setTimeout(() => { if (window.DevicesUI) DevicesUI.watch(); }, 2000));</script>
     <script src="/assets/playerlogic.js"></script>
     <script src="/assets/playerui.js"></script>
@@ -1904,7 +1906,7 @@
                     channel.innerHTML = `
                         <span class="channel-badge badge-${escapeHtml(game.console)}">${escapeHtml(game.console)}</span>
                         <span class="remote-dl" title="Download from the server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="15"/><polyline points="6 10 12 16 18 10"/><line x1="5" y1="20" x2="19" y2="20"/></svg></span>
-                        <div class="channel-title">${escapeHtml(game.title)}</div>`;
+                        <div class="channel-title">${escapeHtml(game.title)}</div>${game.deviceTile ? `<div class="remote-note">${escapeHtml(deviceTileNote(game))}</div>` : ''}`;
                     channel.addEventListener('mouseenter', () => {
                         if (sheet.open) return;
                         if (zone !== 'grid' || selectedIndex !== i) Sfx.play('move');
@@ -3056,7 +3058,27 @@
                 : 'Starting…';
         }
 
+        // Tiles for files on my other devices: "on Laptop", "Laptop is offline", "Downloading"
+        function deviceTileNote(g) {
+            if (g.downloading) return 'Downloading…';
+            const on = (g.sources || []).filter(x => x.online).map(x => x.name);
+            if (on.length) return `on ${on.slice(0, 2).join(', ')}`;
+            const all = (g.sources || []).map(x => x.name);
+            return all.length ? `${all[0]} is offline` : 'offline';
+        }
+        async function startDeviceDownload(game) {
+            if (game.downloading) { Sfx.play('select'); return window.DownloadsUI && DownloadsUI.show(); }
+            const r = await saveApi('/api/downloads/start', { sha256: game.sha256 });
+            if (!r.ok) { Sfx.play('error'); return showToast(r.body.message || 'Could not start the download'); }
+            Sfx.play('select');
+            game.downloading = true;
+            showToast(`Downloading ${game.title}`);
+            renderPage();
+            if (window.DownloadsUI) DownloadsUI.show();
+        }
+
         function openDownloadSheet(game) {
+            if (game.deviceTile) return startDeviceDownload(game);
             if (dl.active) {
                 if (dl.game.path !== game.path) { Sfx.play('error'); return showToast(`Already downloading ${dl.game.title}`); }
                 Sfx.play('select');
@@ -5693,7 +5715,7 @@
         let trigStep = 0, trigNext = 0;       // a category step waiting for the home grid to take it (-1 or 1), and when a held trigger repeats
         function homeGridActive(st) {
             return !isPauseWindow && st.count > 0 && !gameRunning && !pw.open && !cf.open && !pm.open && !dd.open && !settingsOpen && !plr.open
-                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open) && !(window.DevicesUI && DevicesUI.open);
+                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open) && !(window.DevicesUI && DevicesUI.open) && !(window.DownloadsUI && DownloadsUI.open);
         }
         function pollGamepad() {
             const st = readPads();
@@ -5749,6 +5771,11 @@
                 } else if (window.SetupUI && SetupUI.open) {
                     if (now - lastInputTime > 150) {
                         const w = SetupUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
+                    }
+                } else if (window.DownloadsUI && DownloadsUI.open) {
+                    if (now - lastInputTime > 150) {
+                        const w = DownloadsUI.pad(st);
                         if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
                     }
                 } else if (window.DevicesUI && DevicesUI.open) {
@@ -5904,6 +5931,7 @@
                 return e.preventDefault();
             }
             if (window.SetupUI && SetupUI.open) { if (SetupUI.key(e)) e.preventDefault(); return; }
+            if (window.DownloadsUI && DownloadsUI.open) { if (DownloadsUI.key(e)) e.preventDefault(); return; }
             if (window.DevicesUI && DevicesUI.open) { if (DevicesUI.key(e)) e.preventDefault(); return; }
             if (window.ImportUI && ImportUI.open) { if (ImportUI.key(e)) e.preventDefault(); return; }
             if (window.PlayerUI && PlayerUI.open) { if (PlayerUI.key(e)) e.preventDefault(); return; }
