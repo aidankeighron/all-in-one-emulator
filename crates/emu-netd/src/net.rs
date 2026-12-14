@@ -1,9 +1,11 @@
 //! iroh endpoint: device id = endpoint id (same Ed25519 key). ALPNs: `emumenu/pair/1` (S5) and the S6/S7 skeleton
 //! (`sync/1`, `blob/1`, `vault/1`). Every ALPN except pair refuses non-members (close code 403, no data sent); members
-//! get "not yet" (501) until S6. pair/1 is served only while this device has a pairing session open.
+//! get "not yet" (501) on `vault/1` until S7. pair/1 is served only while this device has a pairing session open.
 //!
-//! Relays and n0 DNS/pkarr address lookup are off (owner decision: LAN + Tailscale/manual addresses first). In test
-//! LAN mode the endpoint binds 127.0.0.1 only.
+//! S6: `sync/1` and `blob/1` from members go to mesh.rs / blob.rs. Relays follow the setting (`off` by default: LAN +
+//! Tailscale/manual addresses; `default` = n0 relays; or own relay URLs); n0 DNS/pkarr lookup stays off; LAN lookup
+//! by mDNS (`iroh-mdns-address-lookup`, service `emumenu`). The endpoint also advertises this device's Tailscale
+//! addresses. In test LAN mode the endpoint binds 127.0.0.1 only (or, forced by a test, uses a local relay only).
 
 use crate::app::{App, ConnCmd};
 use emu_core::pair::{self, Frame};
@@ -30,25 +32,100 @@ pub async fn start(app: Arc<App>) -> Result<(), String> {
         let st = app.lock();
         st.identity.as_ref().ok_or("locked")?.signing_seed()
     };
-    let mut b = Endpoint::builder(presets::Minimal)
-        .secret_key(SecretKey::from_bytes(&seed))
-        .alpns(vec![ALPN_PAIR.to_vec(), ALPN_SYNC.to_vec(), ALPN_BLOB.to_vec(), ALPN_VAULT.to_vec()])
-        .relay_mode(iroh::RelayMode::Disabled);
-    drop(seed);
+    let settings = app.mesh.settings();
+    let test = &app.mesh.test;
+    let transport = iroh::endpoint::QuicTransportConfig::builder()
+        .keep_alive_interval(Duration::from_secs(2))
+        .max_idle_timeout(Some(Duration::from_secs(10).try_into().map_err(|_| "idle timeout")?))
+        .build();
+    let alpns = vec![ALPN_PAIR.to_vec(), ALPN_SYNC.to_vec(), ALPN_BLOB.to_vec(), ALPN_VAULT.to_vec()];
+    let mk = || Endpoint::builder(presets::Minimal).secret_key(SecretKey::from_bytes(&seed)).alpns(alpns.clone()).transport_config(transport.clone());
+    let mut b = mk();
     if app.test_lan.is_some() {
-        b = b.clear_ip_transports().bind_addr("127.0.0.1:0").map_err(|e| e.to_string())?;
+        // Test mode: loopback only; relays only when a test forces a local relay (never n0's).
+        b = match &test.relay_url {
+            Some(url) => {
+                let b = b.relay_mode(iroh::RelayMode::custom([url.clone()])).ca_tls_config(iroh::tls::CaTlsConfig::custom_roots(test.relay_ca.iter().cloned()));
+                if test.relay_only {
+                    b.clear_ip_transports()
+                } else {
+                    b.clear_ip_transports().bind_addr("127.0.0.1:0").map_err(|e| e.to_string())?
+                }
+            }
+            None => b.relay_mode(iroh::RelayMode::Disabled).clear_ip_transports().bind_addr("127.0.0.1:0").map_err(|e| e.to_string())?,
+        };
+        let ep = b.bind().await.map_err(|e| e.to_string())?;
+        drop(seed);
+        return finish_start(app, ep).await;
     }
-    let ep = b.bind().await.map_err(|e| e.to_string())?;
-    let addrs = local_addrs(&ep, app.test_lan.is_some()).await;
+    // Real mode: relays per settings ("off" by default), LAN lookup by mDNS (our own service name; n0 DNS/pkarr off),
+    // a stable UDP port when possible.
+    let real = |b: iroh::endpoint::Builder| b.relay_mode(settings.relay_mode()).address_lookup(iroh_mdns_address_lookup::MdnsAddressLookup::builder().service_name("emumenu"));
+    let port = settings.port;
+    let mut ep = None;
+    if port != 0 {
+        let tries: [&[&str]; 2] = [&["0.0.0.0", "[::]"], &["0.0.0.0"]];
+        'tries: for addrs in tries {
+            let mut bb = real(mk()).clear_ip_transports();
+            for a in addrs {
+                match bb.bind_addr(format!("{a}:{port}").as_str()) {
+                    Ok(x) => bb = x,
+                    Err(_) => continue 'tries,
+                }
+            }
+            if let Ok(e) = bb.bind().await {
+                ep = Some(e);
+                break;
+            }
+        }
+    }
+    let ep = match ep {
+        Some(e) => e,
+        None => real(mk()).bind().await.map_err(|e| e.to_string())?,
+    };
+    drop(seed);
+    if let Some(p) = ep.bound_sockets().iter().find(|a| a.is_ipv4()).map(|a| a.port()) {
+        if p != port {
+            let mut m = app.mesh.lock();
+            m.settings.port = p;
+            let _ = m.settings.save(&app.mesh.dir);
+        }
+    }
+    finish_start(app, ep).await
+}
+
+async fn finish_start(app: Arc<App>, ep: Endpoint) -> Result<(), String> {
+    let mut addrs = local_addrs(&ep, app.test_lan.is_some()).await;
+    if app.test_lan.is_none() {
+        let v4 = ep.bound_sockets().iter().find(|a| a.is_ipv4()).map(|a| a.port()).unwrap_or(0);
+        let v6 = ep.bound_sockets().iter().find(|a| a.is_ipv6()).map(|a| a.port()).unwrap_or(v4);
+        addrs.extend(crate::settings::tailscale_addrs(v4, v6));
+        addrs.sort();
+        addrs.dedup();
+    }
     app.set_endpoint(ep.clone(), addrs);
-    tokio::spawn(accept_loop(app, ep));
+    tokio::spawn(accept_loop(app.clone(), ep));
+    crate::mesh::redial_now(&app);
     Ok(())
+}
+
+/// Rebuild the endpoint (relay setting changed). Connections drop and are dialled again.
+pub async fn restart(app: Arc<App>) {
+    let old = app.lock().endpoint.take();
+    crate::mesh::drop_all(&app);
+    if let Some(ep) = old {
+        ep.close().await;
+    }
+    match start(app.clone()).await {
+        Ok(()) => app.log("info", "network endpoint restarted with the new relay setting"),
+        Err(e) => app.log("error", &format!("network endpoint failed to restart: {e}")),
+    }
 }
 
 /// Direct addresses to advertise ("ip:port").
 async fn local_addrs(ep: &Endpoint, test: bool) -> Vec<String> {
     if test {
-        return ep.bound_sockets().iter().filter(|a| a.is_ipv4()).map(|a| a.to_string()).collect();
+        return ep.bound_sockets().iter().filter(|a| a.is_ipv4() && !a.ip().is_unspecified()).map(|a| a.to_string()).collect();
     }
     // Interface addresses are found shortly after bind; wait up to 2 s for the first set.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
@@ -65,14 +142,31 @@ async fn accept_loop(app: Arc<App>, ep: Endpoint) {
     while let Some(incoming) = ep.accept().await {
         let app = app.clone();
         tokio::spawn(async move {
+            let ip = match incoming.remote_addr() {
+                iroh::endpoint::IncomingAddr::Ip(sa) => Some(sa.ip()),
+                _ => None,
+            };
             let conn = match tokio::time::timeout(Duration::from_secs(10), incoming).await {
                 Ok(Ok(c)) => c,
                 _ => return,
             };
             let remote = b32::encode(conn.remote_id().as_bytes());
             match conn.alpn() {
-                a if a == ALPN_PAIR => serve_pair(app, conn, remote).await,
-                a if a == ALPN_SYNC || a == ALPN_BLOB || a == ALPN_VAULT => {
+                a if a == ALPN_PAIR => serve_pair(app, conn, remote, ip).await,
+                a if a == ALPN_SYNC || a == ALPN_BLOB => {
+                    if app.is_member(&remote) {
+                        if a == ALPN_SYNC {
+                            crate::mesh::accept_sync(app, conn, remote).await;
+                        } else {
+                            crate::blob::serve_conn(app, conn, remote).await;
+                        }
+                        return;
+                    }
+                    app.log("info", &format!("refused non-member {remote}"));
+                    conn.close(VarInt::from_u32(CLOSE_NOT_MEMBER), b"not a member");
+                    let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
+                }
+                a if a == ALPN_VAULT => {
                     if app.is_member(&remote) {
                         conn.close(VarInt::from_u32(CLOSE_NOT_YET), b"not yet");
                     } else {
@@ -114,12 +208,27 @@ async fn writer(mut send: SendStream, mut rx: mpsc::UnboundedReceiver<ConnCmd>, 
     conn.close(VarInt::from_u32(CLOSE_DONE), b"done");
 }
 
-/// N side: a member connected on pair/1.
-async fn serve_pair(app: Arc<App>, conn: Connection, remote: String) {
+/// N side: a member connected on pair/1. Attempts from one IP that end before binding are limited (S5 review L7):
+/// after `PAIR_IP_FAILS` in a minute that IP is refused ("busy") for the rest of the minute, so a LAN host cannot keep
+/// the session busy by reconnecting.
+async fn serve_pair(app: Arc<App>, conn: Connection, remote: String, ip: Option<std::net::IpAddr>) {
+    if ip.is_some_and(|ip| app.pair_ip_blocked(ip)) {
+        conn.close(VarInt::from_u32(CLOSE_REFUSED), b"busy");
+        let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
+        return;
+    }
+    let failed = |app: &App| {
+        if let Some(ip) = ip {
+            app.pair_ip_failed(ip);
+        }
+    };
     let (tx, rx) = mpsc::unbounded_channel();
     let id = match app.n_connect(&remote, tx) {
         Ok(id) => id,
         Err(reason) => {
+            if reason != "no-session" {
+                failed(&app);
+            }
             conn.close(VarInt::from_u32(CLOSE_REFUSED), reason.as_bytes());
             let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
             return;
@@ -128,14 +237,20 @@ async fn serve_pair(app: Arc<App>, conn: Connection, remote: String) {
     let (send, mut recv) = match tokio::time::timeout(Duration::from_secs(10), conn.accept_bi()).await {
         Ok(Ok(s)) => s,
         _ => {
+            failed(&app);
             app.n_closed(id);
             conn.close(VarInt::from_u32(CLOSE_REFUSED), b"expired");
             return;
         }
     };
     tokio::spawn(writer(send, rx, conn.clone()));
+    let mut bound = false;
     while let Some(f) = read_frame(&mut recv).await {
         app.n_frame(id, f);
+        bound = bound || app.pair_conn_bound(id);
+    }
+    if !bound {
+        failed(&app);
     }
     app.n_closed(id);
 }

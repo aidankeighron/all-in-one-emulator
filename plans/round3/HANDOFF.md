@@ -110,10 +110,11 @@ needs nothing else.
 
 ## 2. S6 device network ([P2-s6-device-network.md](P2-s6-device-network.md))
 
-- [ ] P2.1 **[opus]** iroh 1.7 API re-check + prototype (loopback and forced local relay); differences noted here.
-- [ ] P2.2 **[opus]** control additions (`paths.set`, `serve.set`, settings, `game.running`, peers).
-- [ ] P2.3 **[opus]** sync: group gossip, catalogs, addrs, state ops; `test/netd-catalog.test.js`, `test/netd-state.test.js`.
-- [ ] P2.4 **[opus]** transfer: `blob/1`, chunks, multi-source, resume, verify; `test/netd-transfer.test.js`,
+- [x] P2.1 **[opus]** iroh 1.7 API re-check + prototype (loopback and forced local relay); differences noted here.
+      Done: `crates/emu-netd/tests/iroh_proto.rs`; 64 MiB direct and via local relay; notes in P2-build-notes-steps1-4.md.
+- [x] P2.2 **[opus]** control additions (`paths.set`, `serve.set`, settings, `game.running`, peers).
+- [x] P2.3 **[opus]** sync: group gossip, catalogs, addrs, state ops; `test/netd-catalog.test.js`, `test/netd-state.test.js`.
+- [x] P2.4 **[opus]** transfer: `blob/1`, chunks, multi-source, resume, verify; `test/netd-transfer.test.js`,
       `test/netd-pause.test.js`. Verify: all four netd tests pass; `pgrep -fa emu-netd` empty afterwards.
 - [ ] P2.5 [sonnet] `downloads.js`, `netsync.js`, itemstate hook, routes, Downloads screen, badges, settings (relay
       default per owner Q1). Verify: `test/downloads.test.js`, `test/netsync.test.js`; `test/itemstate.test.js` unmodified + green.

@@ -29,6 +29,8 @@ pub const ALPN: &[u8] = b"emumenu/pair/1";
 pub const SESSION_MS: u64 = 5 * 60 * 1000;
 /// A connection must get through the unauthenticated stages (PAKE / hello) within this time.
 pub const HANDSHAKE_MS: u64 = 15 * 1000;
+/// QR mode: the member's `hello` is its first frame, so a connection that sends nothing is dropped sooner (S5 review L7).
+pub const QR_HELLO_MS: u64 = 5 * 1000;
 pub const CODE_ATTEMPTS: u32 = 3;
 pub const LOCKOUT_FAILURES: usize = 10;
 pub const LOCKOUT_WINDOW_MS: u64 = 10 * 60 * 1000;
@@ -688,7 +690,8 @@ impl NewSession {
             return self.end(Phase::Expired, Some("This pairing screen expired."));
         }
         if let Some(c) = &self.conn {
-            if matches!(c.stage, NStage::AwaitPake | NStage::AwaitConfirm | NStage::AwaitHello) && now.saturating_sub(c.since) >= HANDSHAKE_MS {
+            let limit = if self.mode == Mode::Qr && c.stage == NStage::AwaitHello { QR_HELLO_MS } else { HANDSHAKE_MS };
+            if matches!(c.stage, NStage::AwaitPake | NStage::AwaitConfirm | NStage::AwaitHello) && now.saturating_sub(c.since) >= limit {
                 let id = c.id;
                 self.conn = None;
                 if self.phase == Phase::Busy {

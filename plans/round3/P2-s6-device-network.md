@@ -17,7 +17,7 @@ pause while a game runs (unless the owner turns that off).
 | `crates/emu-core/src/stateops.rs` | new | own op log, `SyncVector`, LWW table per `(contentKey, field)`, merge returning winners | [opus] |
 | `crates/emu-core/src/transfer.rs` | new | chunk plan (8 MiB), `.part.json` sidecar codec, bitset, source scheduling (max 3), chunk-hash check | [opus] |
 | `crates/emu-core/src/addrs.rs` | new | signed `AddrInfo` (relay URL, direct addrs, manual addrs, at) | [opus] |
-| `crates/emu-netd/src/{sync,blob,peers,state,serve,settings}.rs` | new | ALPN handlers `emumenu/sync/1`, `emumenu/blob/1`; peer manager (dial members, 5 s timeout, backoff, path type); mDNS address lookup; settings | [opus] |
+| `crates/emu-netd/src/{mesh,blob,settings,files}.rs` | new | as built: `mesh.rs` = `sync/1`, peer manager (dial members, 5 s timeout, backoff, path type), serve list, catalogs, addrs, state, control methods; `blob.rs` = `blob/1` serve + transfer jobs; `settings.rs`; `files.rs` (private atomic JSON writes). mDNS lookup is wired in `net.rs` | [opus] |
 | `ui/lib/devices.js` | changed | S6 calls: `serveSet`, `catalog`, `peers`, `transfer*`, `statePush`, `settings`, `gameRunning`; events | [sonnet] |
 | `ui/lib/downloads.js` | new | queue (`<configDir>/downloads.json`, schemaVersion 1), 1-2 active, priority, persistence, dest path rules, placement after verify | [sonnet] |
 | `ui/lib/netsync.js` | new | glue: items -> `serve.set` (only items with full `sha256`; queue full hashes for the rest), itemstate changes -> `state.push`, `state.apply` -> itemstate | [sonnet] |
@@ -49,15 +49,18 @@ type Peer = { deviceId: string; name: string; platform: string; online: boolean;
               path: 'direct' | 'relay' | 'none'; rttMs?: number; lastSeenAt?: number; catalogGeneration?: number; error?: string };
 
 // Settings (netd keeps <configDir>/netd/settings.json; Node shows them)
-type NetSettings = { relays: 'default' | 'off' | string[]; manualAddrs: string[]; pauseWhilePlaying: boolean };
+type NetSettings = { relays: 'default' | 'off' | string[] /* https URLs, max 8; default 'off' */;
+                     manualAddrs: string[] /* 'ip' or 'ip:port', max 16; no host names */; pauseWhilePlaying: boolean /* default true */ };
+// settings.json also keeps `port` (stable UDP port, chosen on first start).
 
 // blob/1 frames
 type BlobReq   = { t: 'chunks'; sha256: string } | { t: 'get'; sha256: string; offset: number; length: number };
-type BlobRes   = { t: 'chunks'; chunkSize: 8388608; hashes: string[] }   // sha256 hex per chunk, cached in <configDir>/netd/chunks/<sha256>.json
+type BlobRes   = { t: 'chunks'; chunkSize: 8388608; size: number; hashes: string[] } // sha256 hex per chunk, cached in <configDir>/netd/chunks/<sha256>.json
                | { t: 'data'; length: number }                           // followed by `length` raw bytes on the same stream
-               | { t: 'error'; code: 'unknown' | 'busy' | 'paused' | 'not-member' };
+               | { t: 'error'; code: 'unknown' | 'busy' | 'paused' };    // non-members never get a stream (connection closed 403)
+// Hashing the chunk list also checks the full sha256; a mismatch unserves the item. `chunks` is refused while paused too.
 
-// <dest>.part.json (next to <dest>.part)
+// <partPath>.json, i.e. <dest>.part.json (next to <dest>.part)
 type PartFile = { schemaVersion: 1; sha256: string; size: number; chunkSize: number; have: string /* b64 bitset */;
                   chunkHashes: string[]; sources: string[]; badSources: string[] };
 ```
@@ -73,18 +76,39 @@ sha256 the job is `done`, else the job fails with "a different file already has 
 
 ## Protocol rules (netd)
 
-- `sync/1` on connect: both send `{ t: 'hello', heads, catalogGeneration, stateVector, addrs }`; then pull what is
-  newer: `{ t: 'ops', ops }` (group), `{ t: 'catalog', catalog }`, `{ t: 'state', ops }`, `{ t: 'addrs', addrs }`.
-  Keep one sync connection per peer; push changes as they happen; re-sync on reconnect. Max catalog 50,000 items.
+- `sync/1` on connect (as built): the **dialer speaks first** with `{ t: 'hello', groupId, heads, gen, haveGen,
+  vector, addrs }`; the acceptor checks it (member, same group) before sending anything, and closes with 501
+  "unsupported" if the first frame is not a valid hello (keeps the S5 e2e test unmodified). Then both push what the
+  other lacks: `{ t: 'ops', ops }` (all group ops when heads differ), `{ t: 'catalog', page }` (own catalog only, pages
+  of 200 items, signature over the whole catalog, reassembled in order), `{ t: 'state', ops, vector? }` (delta pages of
+  200, vector on the last page), `{ t: 'addrs', addrs }`, `ping`/`pong` every 3 s. One link per peer pair (duplicate:
+  keep the one dialed by the lower device id, close the other 409). Catalog generation = max(prev + 1, wall ms).
+  Catalogs are not forwarded: each device sends only its own. Max catalog 50,000 items.
 - A device learning a `remove` closes all connections to the removed device at once and drops its catalog and addrs.
-- Away from home: dial by endpoint id with the last known `AddrInfo` (relay URL + direct + manual); LAN via
-  `iroh-mdns-address-lookup`; n0 DNS/pkarr off. Online = a successful connection or ping in the last 30 s;
-  connect timeout 5 s; offline peers retried with backoff (5 s .. 5 min).
-- Transfers: up to 2 active jobs; per job up to 3 sources; a chunk failing its hash marks that source bad for the job
-  and the chunk is fetched elsewhere; all done -> full sha256 check -> event `transfer.done { jobId }` and Node renames
-  `.part` to the final path (same folder, same volume). Any mismatch: delete `.part` and `.part.json`, job `failed`.
+- Away from home: dial by endpoint id with the last known `AddrInfo` (relay URL only when relays are on + direct +
+  manual + own Tailscale addresses); LAN via `iroh-mdns-address-lookup` (service name `emumenu`); n0 DNS/pkarr off;
+  netd keeps a stable UDP port. Online = an open link; a link with nothing received for 12 s is dropped (QUIC idle
+  10 s, keep-alive 2 s); connect timeout 5 s; offline peers retried with backoff (5 s .. 5 min). Own `AddrInfo` is
+  refreshed every 10 s and re-gossiped when it changes. Changing `relays` restarts the endpoint, no re-pairing.
+- Transfers: up to 2 active jobs (a third `transfer.start` gets `busy`; Node queues); per job up to 3 sources; a
+  chunk failing its hash marks that source bad for the job and the chunk is fetched elsewhere; all done -> full sha256
+  check -> event `transfer.done { jobId, sha256, partPath, size }` and Node renames `.part` to the final path (same
+  folder, same volume). No good source left: `failed` with `bad_source`, `.part` and `.part.json` deleted. Full-hash
+  mismatch: `verify_failed`, same cleanup. Other codes: `no_source`, `io`, `bad_path` (partPath must end in `.part` and
+  sit inside a `paths.set` root, checked on the canonical parent). `transfer.start` with the same jobId is idempotent
+  and resumes from the sidecar after a restart (`resumedFrom` in `transfer.list`). Sources are picked at start; new
+  sources are not added mid-job.
 - Pause: `game.running { on }` from Node (from `onGameState` / `isGameRunning()`); when on and `pauseWhilePlaying`,
-  netd stops fetching **and** answers `get` with `paused` (the other side waits and retries).
+  netd stops fetching **and** answers `get`/`chunks` with `paused` (the other side waits and retries); event
+  `transfer.paused { on }`.
+- Control methods (as built): `paths.set`, `serve.set`, `serve.list`, `settings.get/set`, `game.running`,
+  `peers.list`, `catalog.list` (merged by sha256, with sources), `catalog.mine`, `state.push`, `state.all`,
+  `transfer.start/cancel {discard}/list/forget`. Events: `peers.changed`, `catalog.changed`, `state.apply`,
+  `transfer.progress/done/failed/paused`. Serve and paths lists persist in `<configDir>/netd/`.
+- StateOp `value` is signed as its JSON text (floats allowed). Test-mode env (only with `EMU_NETD_TEST_LAN_DIR`):
+  `EMU_NETD_TEST_CLOCK_OFFSET_MS`, `EMU_NETD_TEST_RELAY_URL`, `EMU_NETD_TEST_RELAY_CA` (DER), `EMU_NETD_TEST_RELAY_ONLY=1`.
+- S5 review L7 (as built): per-IP limit on `pair/1`, 5 failed/timed-out pre-binding attempts per 60 s, then closed
+  "busy" without touching the session; QR-mode hello wait 5 s.
 - Serving reads only `absPath` of registered items, opened read-only, and re-checks size + mtime before serving
   (changed file -> removed from the catalog until Node re-registers it).
 
@@ -95,7 +119,7 @@ sha256 the job is `done`, else the job fails with "a different file already has 
    Two netd exchange a 64 MiB file over loopback, then again forced through a local test relay (iroh `test-utils` or
    `iroh-relay --dev`, never n0's relays). Record path types seen. Throw-away code may stay as a Rust test.
 2. [opus] **Supervisor/control additions**: `paths.set`, `serve.set`, `settings.get/set`, `game.running`, `peers.list`,
-   events `peers.changed`. Node `devices.js` gains the calls. Tests in `netd-client`/`devices-routes`.
+   events `peers.changed`. Node `devices.js` gains the calls. Tests in `test/devices-s6.test.js` (as built).
 3. [opus] **Sync**: group gossip (S5 ops over `sync/1`), signed catalogs, `AddrInfo` gossip, state ops + `state.apply`.
    Tests: `test/netd-catalog.test.js` (three devices list each other's items; a non-member sees nothing; a removed
    device's catalog disappears from the others), `test/netd-state.test.js` (mark on A appears on B; concurrent changes
@@ -128,4 +152,5 @@ sha256 the job is `done`, else the job fails with "a different file already has 
 
 ## As built
 
-(fill in: date, iroh API differences found, path types seen in tests, deviations, test counts)
+(fill in at step 8: date, test counts.) Steps 1-4: see [P2-build-notes-steps1-4.md](P2-build-notes-steps1-4.md)
+(iroh API differences, path types seen, timings, deviations).

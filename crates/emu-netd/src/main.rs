@@ -9,10 +9,14 @@
 //! Logs go to stderr and never contain the token, wrap key, codes, SAS, pairing secrets or keys.
 
 mod app;
+mod blob;
 mod control;
+mod files;
 mod log;
 mod mdns;
+mod mesh;
 mod net;
+mod settings;
 mod testlan;
 
 use std::path::PathBuf;
@@ -166,6 +170,7 @@ async fn main() {
 
     tokio::spawn(control::serve(listener, app.clone(), hs.token));
     tokio::spawn(app::ticker(app.clone()));
+    tokio::spawn(mesh::manager(app.clone()));
 
     // 6. Exit when stdin closes (parent gone) or on a signal.
     let mut sink = Vec::new();

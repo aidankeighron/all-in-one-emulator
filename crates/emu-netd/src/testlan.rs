@@ -55,6 +55,14 @@ pub fn write(dir: &Path, device_id: &str, addrs: &[String], session: Option<&Ses
     }
 }
 
+/// Addresses another netd wrote for itself (test LAN mode stands in for mDNS address lookup).
+pub fn read_addrs(dir: &Path, device_id: &str) -> Vec<String> {
+    if !emu_core::identity::is_device_id(device_id) {
+        return vec![];
+    }
+    std::fs::read(dir.join(format!("{device_id}.json"))).ok().and_then(|raw| serde_json::from_slice::<File>(&raw).ok()).map(|f| f.addrs).unwrap_or_default()
+}
+
 pub fn read_all(dir: &Path) -> Vec<LanEntry> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     let mut out = vec![];

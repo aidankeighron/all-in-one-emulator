@@ -1,6 +1,6 @@
 'use strict';
 
-// Facade over the netd supervisor for "My devices" (S5; S6 and S7 add methods later). It keeps no secrets: the
+// Facade over the netd supervisor for "My devices" (S5) and the device network (S6; S7 adds the vault). It keeps no secrets: the
 // supervisor owns the token and wrap key. It buffers netd's events (ring of 200) so the page can long-poll them.
 
 const { NetdError } = require('./netd/client');
@@ -82,6 +82,21 @@ function createDevices({ supervisor, pollMs = POLL_MS }) {
         remove: (deviceId, cutoffHlc) => call('group.remove', cutoffHlc ? { deviceId, cutoffHlc } : { deviceId }),
         addedBy: deviceId => call('group.addedBy', { deviceId }),
         leave: () => call('group.leave', {}),
+        // S6 (device network). Node registers what netd may serve and where it may write; netd does the rest.
+        pathsSet: roots => call('paths.set', { roots }),
+        serveSet: items => call('serve.set', { items }),
+        served: () => call('serve.list', {}),
+        settings: () => call('settings.get', {}),
+        setSettings: s => call('settings.set', s || {}),
+        gameRunning: on => call('game.running', { on: !!on }),
+        peers: () => call('peers.list', {}),
+        catalog: () => call('catalog.list', {}),
+        statePush: ops => call('state.push', { ops }),
+        stateAll: () => call('state.all', {}),
+        transferStart: job => call('transfer.start', job),
+        transferCancel: (jobId, discard) => call('transfer.cancel', { jobId, discard: !!discard }),
+        transfers: () => call('transfer.list', {}),
+        transferForget: jobId => call('transfer.forget', { jobId }),
         stop: () => supervisor.stop()
     };
 }

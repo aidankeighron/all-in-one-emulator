@@ -44,8 +44,9 @@ design stops adding a "preferred source" flag later.
 transport identity (S5 fits naturally), hole punching with relay fallback built in, QUIC streams and datagrams for
 transfers, streaming and controller input, and one implementation for desktop, headless and phone.
 
-- Relays: start with n0's public relays (zero setup) behind a setting "Relay servers" that accepts the owner's own
-  `iroh-relay` URL(s). Recommend self-hosting before relying on away-from-home downloads of big files.
+- Relays (corrected, owner Q1, Round 3): default **off** (LAN + manual/Tailscale addresses; netd advertises its own
+  Tailscale addresses). Setting "Relay servers": `off` | `default` (n0's public relays) | the owner's own `iroh-relay`
+  URL(s); switching needs no re-pairing. Recommend self-hosting before relying on away-from-home downloads of big files.
 - Discovery: LAN via mDNS (iroh's local discovery); away from home via the addresses each device last advertised to the
   group (node id + home relay URL + last direct addresses, gossiped in the signed sync channel). iroh's public DNS/pkarr
   discovery stays off.

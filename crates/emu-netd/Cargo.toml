@@ -22,6 +22,12 @@ subtle = "2.6"
 getrandom = "0.4"
 zeroize = "1.8"
 data-encoding = "2.6"
+iroh-mdns-address-lookup = "0.6"
+if-addrs = "0.15"
+rustls-pki-types = "1"
+sha2 = "0.11"
 
 [dev-dependencies]
 tempfile = "3"
+# A local relay for tests (never n0's relays): iroh_relay::server + its self-signed test certificate.
+iroh-relay = { version = "1.7", default-features = false, features = ["server", "test-utils"] }

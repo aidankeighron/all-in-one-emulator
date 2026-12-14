@@ -1,6 +1,6 @@
 //! netd state and the control methods (S5 part): identity, profile, group, pairing sessions.
 
-use crate::{log, mdns, net, testlan, Args};
+use crate::{log, mdns, mesh, net, testlan, Args};
 use emu_core::group::{DeviceRecord, Group, GroupState};
 use emu_core::hlc::Clock;
 use emu_core::identity::{self, Identity, Loaded, Profile};
@@ -36,7 +36,7 @@ pub struct State {
     lock_reason: Option<&'static str>,
     profile: Profile,
     pub group: Option<Group>,
-    clock: Clock,
+    pub clock: Clock,
     limiter: Limiter,
     new: Option<NewSession>,
     new_refreshes: u32,
@@ -58,7 +58,15 @@ pub struct App {
     pub identity_dir: PathBuf,
     pub test_lan: Option<PathBuf>,
     started: Instant,
+    /// S6: peers, sync, catalogs, state, serving, transfers.
+    pub mesh: mesh::Mesh,
+    /// pair/1 failures per remote IP (S5 review L7).
+    pair_ip: Mutex<HashMap<std::net::IpAddr, Vec<u64>>>,
 }
+
+/// pair/1 attempts from one IP that end before binding: at most this many per minute, then refused for a minute.
+pub const PAIR_IP_FAILS: usize = 5;
+const PAIR_IP_WINDOW_MS: u64 = 60_000;
 
 #[derive(Debug)]
 pub struct CallError {
@@ -156,7 +164,9 @@ impl App {
             advertised: None,
             mdns: None,
         };
-        App { st: Mutex::new(st), events, identity_dir, test_lan, started: Instant::now() }
+        let test = if test_lan.is_some() { mesh::TestOpts::from_env() } else { mesh::TestOpts::default() };
+        let mesh = mesh::Mesh::open(&args.config_dir, test);
+        App { st: Mutex::new(st), events, identity_dir, test_lan, started: Instant::now(), mesh, pair_ip: Mutex::new(HashMap::new()) }
     }
 
     pub fn lock(&self) -> MutexGuard<'_, State> {
@@ -180,8 +190,72 @@ impl App {
     }
 
     pub fn emit(&self, event: &str, data: Value) {
+        if event == "group.changed" || event == "group.removed" {
+            self.mesh.wake.notify_one();
+        }
         let line = json!({ "event": event, "data": data }).to_string();
         let _ = self.events.send(Arc::from(line.as_str()));
+    }
+
+    /// Wall clock for HLC stamps of state ops (test mode may shift it with EMU_NETD_TEST_CLOCK_OFFSET_MS).
+    pub fn hlc_wall(&self) -> u64 {
+        (wall_ms() as i64).saturating_add(self.mesh.test.clock_offset_ms).max(0) as u64
+    }
+
+    /// Group ops received over sync/1: merge, save, observe their HLCs, tell Node. Returns how many were new.
+    pub fn merge_group_ops(&self, ops: Vec<emu_core::group::GroupOp>) -> usize {
+        let wall = wall_ms();
+        let mut st = self.lock();
+        let Some(g) = st.group.as_mut() else { return 0 };
+        let before: std::collections::HashSet<String> = g.removed().into_iter().collect();
+        let (added, refused) = g.merge(&ops, Some(wall));
+        if refused > 0 {
+            log::line("warn", &format!("{refused} group ops from a peer were refused"));
+        }
+        if added == 0 {
+            return 0;
+        }
+        if let Some(h) = st.group.as_ref().and_then(|g| g.max_hlc()).cloned() {
+            let _ = st.clock.observe(&h, wall);
+        }
+        let me = st.device_id.clone();
+        let g = st.group.as_ref().unwrap();
+        let newly_removed: Vec<String> = g.removed().into_iter().filter(|d| !before.contains(d)).collect();
+        let still_member = g.is_member(&me);
+        self.save_group(&st);
+        for d in &newly_removed {
+            self.emit("group.removed", json!({ "deviceId": d, "by": null, "at": wall, "me": *d == me }));
+        }
+        if !still_member {
+            log::line("info", "this device was removed from its group");
+        }
+        self.emit("group.changed", Self::group_state(&st, false));
+        added
+    }
+
+    /// Record the end of a pair/1 connection from `ip` that never bound (refused, timed out, wrong code).
+    pub fn pair_ip_failed(&self, ip: std::net::IpAddr) {
+        let now = self.mono();
+        let mut m = self.pair_ip.lock().unwrap_or_else(|p| p.into_inner());
+        if m.len() > 4096 {
+            m.retain(|_, v| v.last().is_some_and(|t| now.saturating_sub(*t) < PAIR_IP_WINDOW_MS));
+        }
+        let v = m.entry(ip).or_default();
+        v.retain(|t| now.saturating_sub(*t) < PAIR_IP_WINDOW_MS);
+        v.push(now);
+    }
+
+    /// Too many failed pair/1 attempts from `ip` in the last minute?
+    pub fn pair_ip_blocked(&self, ip: std::net::IpAddr) -> bool {
+        let now = self.mono();
+        let m = self.pair_ip.lock().unwrap_or_else(|p| p.into_inner());
+        m.get(&ip).is_some_and(|v| v.iter().filter(|t| now.saturating_sub(**t) < PAIR_IP_WINDOW_MS).count() >= PAIR_IP_FAILS)
+    }
+
+    /// Did pair/1 connection `conn` get past the pre-binding stages (SAS shown or later)?
+    pub fn pair_conn_bound(&self, conn: u64) -> bool {
+        let st = self.lock();
+        st.new.as_ref().is_some_and(|ns| ns.active_conn() == Some(conn) && matches!(ns.phase(), Phase::Sas | Phase::ConfirmedHere | Phase::Done))
     }
 
     pub fn log(&self, level: &str, msg: &str) {
@@ -190,6 +264,7 @@ impl App {
     }
 
     pub async fn shutdown(&self) {
+        mesh::save_dirty(self);
         let ep = {
             let mut st = self.lock();
             if let Some(m) = st.mdns.take() {
@@ -498,6 +573,7 @@ impl App {
                 Ok(serde_json::to_value(self.pair_view(&st)).unwrap_or(Value::Null))
             }
             _ if self.is_locked() => Err(err("locked", "device secrets are locked")),
+            m if mesh::handles(m) => mesh::call(self, m, params),
             "identity.setProfile" => {
                 let mut st = self.lock();
                 let mut prof = st.profile.clone();
