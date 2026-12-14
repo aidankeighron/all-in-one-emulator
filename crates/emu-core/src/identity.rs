@@ -84,6 +84,13 @@ impl Identity {
         self.vault = Some(Zeroizing::new(k));
     }
 
+    /// A copy of these keys with `k` as the vault key (S7: created on first use, then saved with `save`).
+    pub fn with_vault_key(&self, k: &[u8; 32]) -> Identity {
+        let seed = self.signing_seed();
+        let boxs = self.box_secret();
+        Identity::from_parts(&seed, &boxs, Some(*k))
+    }
+
     /// Ed25519 signature over `msg`.
     pub fn sign(&self, msg: &[u8]) -> [u8; 64] {
         self.signing.sign(msg).to_bytes()
@@ -381,7 +388,7 @@ pub struct Profile {
 /// Invisible characters that can make a name read differently from what it is (bidi overrides/isolates/marks and
 /// zero-width spaces), e.g. "Aidan's phone" spoofed in the pairing prompt. ZWJ/ZWNJ (emoji sequences, some scripts)
 /// stay allowed.
-fn is_spoofing_char(c: char) -> bool {
+pub(crate) fn is_spoofing_char(c: char) -> bool {
     matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 

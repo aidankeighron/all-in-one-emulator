@@ -1,6 +1,6 @@
 //! iroh endpoint: device id = endpoint id (same Ed25519 key). ALPNs: `emumenu/pair/1` (S5) and the S6/S7 skeleton
-//! (`sync/1`, `blob/1`, `vault/1`). Every ALPN except pair refuses non-members (close code 403, no data sent); members
-//! get "not yet" (501) on `vault/1` until S7. pair/1 is served only while this device has a pairing session open.
+//! (`sync/1`, `blob/1`, `vault/1`). Every ALPN except pair refuses non-members (close code 403, no data sent).
+//! pair/1 is served only while this device has a pairing session open. S7: `vault/1` from members goes to vault.rs.
 //!
 //! S6: `sync/1` and `blob/1` from members go to mesh.rs / blob.rs. Relays follow the setting (`off` by default: LAN +
 //! Tailscale/manual addresses; `default` = n0 relays; or own relay URLs); n0 DNS/pkarr lookup stays off; LAN lookup
@@ -168,7 +168,8 @@ async fn accept_loop(app: Arc<App>, ep: Endpoint) {
                 }
                 a if a == ALPN_VAULT => {
                     if app.is_member(&remote) {
-                        conn.close(VarInt::from_u32(CLOSE_NOT_YET), b"not yet");
+                        crate::vault::serve_conn(app, conn, remote).await;
+                        return;
                     } else {
                         app.log("info", &format!("refused non-member {remote}"));
                         conn.close(VarInt::from_u32(CLOSE_NOT_MEMBER), b"not a member");

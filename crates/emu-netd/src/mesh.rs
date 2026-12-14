@@ -298,6 +298,11 @@ impl Mesh {
         self.lock().peers.contains_key(dev)
     }
 
+    /// Is member `dev` connected right now (sync link up)?
+    pub fn is_online(&self, dev: &str) -> bool {
+        self.lock().peers.get(dev).is_some_and(|p| p.link.is_some())
+    }
+
     fn save_catalog(&self, c: &Catalog, mine: bool) {
         let path = if mine { self.dir.join("catalog.json") } else { self.dir.join("catalogs").join(format!("{}.json", c.device_id)) };
         if let Err(e) = files::write_json(&path, &serde_json::to_value(c).unwrap_or(Value::Null)) {
@@ -431,9 +436,12 @@ pub fn call(app: &Arc<App>, method: &str, p: &Value) -> Result<Value, CallError>
             }
             let mut serve = HashMap::new();
             let mut skipped = vec![];
+            // S7: nothing from the keys vault is ever served over blob/1.
+            let vault_dir = std::fs::canonicalize(&app.vault.dir).unwrap_or_else(|_| app.vault.dir.clone());
+            let in_vault = |e: &ServeEntry| e.path.starts_with(&app.vault.dir) || std::fs::canonicalize(&e.path).is_ok_and(|p| p.starts_with(&vault_dir));
             for raw in items {
                 let item_id = raw.get("itemId").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                match serde_json::from_value::<ServeItem>(raw).map_err(|_| "bad item fields").and_then(check_serve_item) {
+                match serde_json::from_value::<ServeItem>(raw).map_err(|_| "bad item fields").and_then(check_serve_item).and_then(|e| if in_vault(&e) { Err("not allowed") } else { Ok(e) }) {
                     Ok(e) => {
                         serve.insert(e.item.sha256.clone(), e);
                     }

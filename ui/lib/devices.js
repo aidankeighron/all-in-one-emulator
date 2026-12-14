@@ -1,6 +1,6 @@
 'use strict';
 
-// Facade over the netd supervisor for "My devices" (S5) and the device network (S6; S7 adds the vault). It keeps no secrets: the
+// Facade over the netd supervisor for "My devices" (S5), the device network (S6) and the keys vault (S7). It keeps no secrets: the
 // supervisor owns the token and wrap key. It buffers netd's events (ring of 200) so the page can long-poll them.
 
 const { NetdError } = require('./netd/client');
@@ -25,13 +25,13 @@ function createDevices({ supervisor, pollMs = POLL_MS }) {
     supervisor.on('state', () => push('netd.state', null));
 
     /** Ensure netd is up (lazy start) and call it. Errors keep netd's `code` (e.g. 'locked'). */
-    async function call(method, params) {
+    async function call(method, params, o) {
         const st = supervisor.status();
         if (st.state === 'disabled' || st.state === 'unavailable') throw new NetdError('netd_unavailable', st.unavailableReason || 'unavailable');
         await supervisor.ensure();
         const after = supervisor.status();
         if (after.state === 'unavailable' || after.state === 'disabled') throw new NetdError('netd_unavailable', after.unavailableReason || 'unavailable');
-        return supervisor.call(method, params);
+        return supervisor.call(method, params, o);
     }
 
     async function status({ peek = false } = {}) {
@@ -97,6 +97,20 @@ function createDevices({ supervisor, pollMs = POLL_MS }) {
         transferCancel: (jobId, discard) => call('transfer.cancel', { jobId, discard: !!discard }),
         transfers: () => call('transfer.list', {}),
         transferForget: jobId => call('transfer.forget', { jobId }),
+        // S7 keys vault. netd keeps the sealed copies and moves them only to current members (sealed to that device).
+        // Node passes paths only: `absPath` = a plain file to add (netd reads it once); `destAbs` = a file name directly
+        // inside <configDir>/vault/tmp/ for an export (Node installs it, then deletes it). Events: vault.changed,
+        // vault.progress, vault.received, vault.failed, vault.sent, vault.ask, vault.askClosed (no key values in any).
+        vaultList: () => call('vault.list', {}),
+        vaultAdd: ({ type, label, version, absPath }) => call('vault.add', version ? { type, label, version, absPath } : { type, label, absPath }, { timeoutMs: 120000 }),
+        vaultRemove: entryId => call('vault.remove', { entryId }),
+        vaultExport: (entryId, destAbs) => call('vault.export', { entryId, destAbs }, { timeoutMs: 120000 }),
+        vaultRemoteList: deviceId => call('vault.remoteList', { deviceId }, { timeoutMs: 20000 }),
+        vaultRequest: (deviceId, entryId) => call('vault.request', { deviceId, entryId }),
+        vaultJobs: () => call('vault.jobs', {}),
+        vaultAnswer: (requestId, allow) => call('vault.answer', { requestId, allow: !!allow }),
+        vaultAsks: () => call('vault.asks', {}),
+        vaultSettings: s => call('vault.settings', s && typeof s.askBeforeSending === 'boolean' ? { askBeforeSending: s.askBeforeSending } : {}),
         stop: () => supervisor.stop()
     };
 }

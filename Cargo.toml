@@ -23,3 +23,10 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
+# The vault's XChaCha20-Poly1305 is generic code compiled into emu-core itself, so emu-core needs it too (S7).
+[profile.dev.package.emu-core]
+opt-level = 2
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3

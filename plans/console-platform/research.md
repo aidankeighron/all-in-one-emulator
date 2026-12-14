@@ -366,3 +366,30 @@ kiosk`, **and** in `createSecretWrap` return `{ key: null, backend }` (no wrappi
 "protect device keys with the desktop keyring" is on and kiosk mode is off for good; with the setting turned off again
 the file must be unwrapped once on a non-kiosk run. That is a product decision plus a migration, so it is not done
 here. Owner check 4 in the P1 HANDOFF ("keyring -> keys protected") cannot pass on Linux until then; Windows passes.
+
+### S7 vault note (2026-12-14, Opus, P3 step 3)
+
+Scope: `crates/emu-core/src/vault.rs`, `crates/emu-netd/src/vault.rs`, the vault/1 branch in `net.rs`, the `serve.set`
+guard in `mesh.rs`, `test/vault.test.js`. Checked by reading the code against the threats below, the Rust tests
+(round trip; truncation, reorder, flipped byte, swapped/edited header, extra bytes, last-chunk flag; sealed to X not
+openable by Y or with another sender id; 64 MiB streamed chunk by chunk) and the Node test with four real netd
+(generated random "keys" grepped in every netd log line, every event and every control result: 0 hits).
+
+| Threat | Result |
+|---|---|
+| Non-member asks for the list or an item | OK. vault/1 closes 403 before reading (ALPN gate, e2e-tested), membership re-checked per stream; the requesting netd also refuses locally (`not_member`). |
+| Removed device | OK. Refused 403 even while it still believes it is a member (tested); a send in progress stops at the next chunk when the receiver stops being a member. |
+| Misrouted bytes, relay, a bug that sends to the wrong peer | OK. Each item is sealed to the receiver's `boxPub` taken from the signed group record of the authenticated QUIC peer (never from a frame); the key also binds the sender's device id, so a stream replayed from another sender fails. |
+| Stolen disk / copied `vault/` | Items are XChaCha20-Poly1305 under the vault key, which sits in `device.json` (0600; wrapped only where S5's wrap key is used, i.e. not on Linux today, M2). Same protection level as the device identity. |
+| Tampering at rest or in transit | OK. Header hashed into every chunk's AAD, counter nonces with a last-chunk flag, size authenticated, trailing bytes refused, final sha256 checked against the entry before anything enters the index. |
+| Leaks in logs/events/HTTP | OK. Only type, label, size, sha256, ids, names. Plain text exists only per 1 MiB chunk in memory (zeroized buffers) and in `vault/tmp/` exports (0600, deleted at the next netd start if Node did not). |
+| Vault items in the catalog or on blob/1 | OK. The vault has its own index; `serve.set` refuses any path inside `<configDir>/vault/` (tested). |
+| A malicious member | Not defended (members are trusted by design): it can request every item and can push keys files that the new device stores. Node should not overwrite an installed `prod.keys` with an auto-received one without asking (wiring note in P3-build-notes-step3.md). |
+
+**M1 gets more weight with S7.** The local HTTP API is still the only gate for `vault.add/export/answer/request` and for
+pairing. Malware running as the owner gains nothing new (it can read `prod.keys` from Ryujinx's folder anyway). But
+another OS user on a shared machine can reach 127.0.0.1, drive both sides of a pairing for a device it controls, and
+the auto-send then delivers the keys to it with no further step. Recommendation (Node side, not netd: netd's only
+client is the supervisor): before S7 ships on multi-user machines, require the per-run page secret from M1 on
+`POST /api/devices/pair/*` and `POST /api/keys/*`, and keep "Ask me before sending keys" as the owner's own extra lock
+(default off per the owner). Status: **open, owner decision** (same as M1).

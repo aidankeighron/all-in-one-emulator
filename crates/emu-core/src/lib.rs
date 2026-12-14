@@ -1,5 +1,5 @@
 //! emu-core: device identity, canonical JSON, group log, pairing, and the S6 data types (catalog, addresses,
-//! state ops, transfer bookkeeping) for Emulator Menu.
+//! state ops, transfer bookkeeping) and the S7 vault format for Emulator Menu.
 //!
 //! Pure library: no networking, no tokio (so the phone app can wrap it later). File I/O is limited to the identity
 //! key file. Every type that holds a secret has a `Debug` impl that redacts it.
@@ -15,6 +15,7 @@ pub mod identity;
 pub mod pair;
 pub mod stateops;
 pub mod transfer;
+pub mod vault;
 pub mod wire;
 pub mod wordlist;
 

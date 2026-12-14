@@ -62,6 +62,10 @@ pub struct App {
     pub mesh: mesh::Mesh,
     /// pair/1 failures per remote IP (S5 review L7).
     pair_ip: Mutex<HashMap<std::net::IpAddr, Vec<u64>>>,
+    /// S7: keys and firmware vault.
+    pub vault: crate::vault::Vault,
+    /// The wrap key from the handshake (to save the secrets file again when the vault key is created).
+    pub wrap_key: Option<zeroize::Zeroizing<[u8; 32]>>,
 }
 
 /// pair/1 attempts from one IP that end before binding: at most this many per minute, then refused for a minute.
@@ -166,7 +170,9 @@ impl App {
         };
         let test = if test_lan.is_some() { mesh::TestOpts::from_env() } else { mesh::TestOpts::default() };
         let mesh = mesh::Mesh::open(&args.config_dir, test);
-        App { st: Mutex::new(st), events, identity_dir, test_lan, started: Instant::now(), mesh, pair_ip: Mutex::new(HashMap::new()) }
+        let vault = crate::vault::Vault::open(&args.config_dir);
+        let wrap_key = wrap_key.map(|k| zeroize::Zeroizing::new(*k));
+        App { st: Mutex::new(st), events, identity_dir, test_lan, started: Instant::now(), mesh, pair_ip: Mutex::new(HashMap::new()), vault, wrap_key }
     }
 
     pub fn lock(&self) -> MutexGuard<'_, State> {
@@ -192,6 +198,7 @@ impl App {
     pub fn emit(&self, event: &str, data: Value) {
         if event == "group.changed" || event == "group.removed" {
             self.mesh.wake.notify_one();
+            self.vault.wake.notify_one();
         }
         let line = json!({ "event": event, "data": data }).to_string();
         let _ = self.events.send(Arc::from(line.as_str()));
@@ -574,6 +581,7 @@ impl App {
             }
             _ if self.is_locked() => Err(err("locked", "device secrets are locked")),
             m if mesh::handles(m) => mesh::call(self, m, params),
+            m if crate::vault::handles(m) => crate::vault::call(self, m, params),
             "identity.setProfile" => {
                 let mut st = self.lock();
                 let mut prof = st.profile.clone();
@@ -666,6 +674,8 @@ impl App {
                 st.group = None;
                 self.save_group(&st);
                 log::line("info", "this device left its group");
+                // S7: the vault belongs to the group; leaving empties it (keys installed in Ryujinx stay).
+                self.vault.wipe();
                 self.emit("group.removed", json!({ "deviceId": me, "by": me, "at": wall, "me": true }));
                 self.emit("group.changed", Self::group_state(&st, false));
                 Ok(json!({ "ok": true }))

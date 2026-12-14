@@ -6,7 +6,7 @@
 //! 2. stdout, first line: `{"event":"ready","port":<control port>,"deviceId":"..","locked":false,"version":".."}`.
 //! 3. Control socket on 127.0.0.1:<port> (never another interface): NDJSON; first client line `{"auth":"<token>"}`.
 //!
-//! Logs go to stderr and never contain the token, wrap key, codes, SAS, pairing secrets or keys.
+//! Logs go to stderr and never contain the token, wrap key, codes, SAS, pairing secrets, keys or vault contents.
 
 mod app;
 mod blob;
@@ -18,6 +18,7 @@ mod mesh;
 mod net;
 mod settings;
 mod testlan;
+mod vault;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -171,6 +172,7 @@ async fn main() {
     tokio::spawn(control::serve(listener, app.clone(), hs.token));
     tokio::spawn(app::ticker(app.clone()));
     tokio::spawn(mesh::manager(app.clone()));
+    tokio::spawn(vault::manager(app.clone()));
 
     // 6. Exit when stdin closes (parent gone) or on a signal.
     let mut sink = Vec::new();
