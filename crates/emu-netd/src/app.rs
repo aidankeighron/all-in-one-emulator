@@ -869,6 +869,16 @@ impl App {
         let st = self.lock();
         st.group.as_ref().is_some_and(|g| g.is_member(device_id) && g.is_member(&st.device_id))
     }
+
+    /// For a device our group removed (and only while this device is a member): the signed ops that prove the
+    /// removal, so it can learn it was removed. Empty for anyone else.
+    pub fn removal_proof(&self, device_id: &str) -> Vec<emu_core::group::GroupOp> {
+        let st = self.lock();
+        match &st.group {
+            Some(g) if st.identity.is_some() && g.is_member(&st.device_id) && device_id != st.device_id => g.removal_proof(device_id),
+            _ => vec![],
+        }
+    }
 }
 
 pub async fn ticker(app: Arc<App>) {

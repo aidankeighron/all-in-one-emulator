@@ -1223,6 +1223,42 @@ fn merge_addrs(app: &App, addrs: Vec<AddrInfo>) -> bool {
     changed
 }
 
+/// An incoming sync/1 connection from a device this group removed (S5 P5: it must learn that it was removed). After
+/// its hello for this group, it gets `ops` frames with `proof` only (the removes that target it and their causal past,
+/// see `Group::removal_proof`): no hello back, no catalog, state, addresses or later group ops. Then the connection is
+/// closed with 403 like any non-member. Junk or another group: 403 at once, nothing sent.
+pub async fn serve_removed(app: Arc<App>, conn: Connection, remote: String, proof: Vec<GroupOp>) {
+    let group_id = app.lock().group.as_ref().map(|g| g.group_id().to_string());
+    let streams = tokio::time::timeout(CONNECT_TIMEOUT, conn.accept_bi()).await.ok().and_then(|r| r.ok());
+    if let Some((mut send_s, mut recv)) = streams {
+        let hello = tokio::time::timeout(CONNECT_TIMEOUT, read_frame(&mut recv)).await.ok().flatten().and_then(|b| wire::decode_json::<SyncFrame>(&b).ok());
+        if matches!(&hello, Some(SyncFrame::Hello { group_id: g, .. }) if group_id.as_ref() == Some(g)) {
+            let mut sent = true;
+            for chunk in proof.chunks(100) {
+                let Ok(b) = wire::encode_json(&SyncFrame::Ops { ops: chunk.to_vec() }) else {
+                    sent = false;
+                    break;
+                };
+                if !matches!(tokio::time::timeout(CONNECT_TIMEOUT, send_s.write_all(&b)).await, Ok(Ok(()))) {
+                    sent = false;
+                    break;
+                }
+            }
+            if sent {
+                let _ = send_s.finish();
+                let _ = tokio::time::timeout(Duration::from_secs(2), send_s.stopped()).await;
+                app.log("info", &format!("told removed device {remote} that it was removed"));
+                // Let it read the ops and hang up itself (closing first could drop data it has not read yet).
+                let _ = tokio::time::timeout(CONNECT_TIMEOUT, conn.closed()).await;
+            }
+        } else {
+            app.log("info", &format!("refused non-member {remote}"));
+        }
+    }
+    conn.close(VarInt::from_u32(CLOSE_NOT_MEMBER), b"not a member");
+    let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
+}
+
 /// An incoming sync/1 connection from a member.
 pub async fn accept_sync(app: Arc<App>, conn: Connection, remote: String) {
     // The manager may not have created the peer entry yet (member just added): do it now.

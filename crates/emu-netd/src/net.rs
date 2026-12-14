@@ -1,5 +1,6 @@
 //! iroh endpoint: device id = endpoint id (same Ed25519 key). ALPNs: `emumenu/pair/1` (S5) and the S6/S7 skeleton
-//! (`sync/1`, `blob/1`, `vault/1`). Every ALPN except pair refuses non-members (close code 403, no data sent).
+//! (`sync/1`, `blob/1`, `vault/1`). Every ALPN except pair refuses non-members (close code 403, no data sent). One exception on
+//! sync/1: a device this group removed gets, after a valid hello, only the signed ops proving its removal, then 403.
 //! pair/1 is served only while this device has a pairing session open. S7: `vault/1` from members goes to vault.rs.
 //!
 //! S6: `sync/1` and `blob/1` from members go to mesh.rs / blob.rs. Relays follow the setting (`off` by default: LAN +
@@ -161,6 +162,14 @@ async fn accept_loop(app: Arc<App>, ep: Endpoint) {
                             crate::blob::serve_conn(app, conn, remote).await;
                         }
                         return;
+                    }
+                    if a == ALPN_SYNC {
+                        // A device this group removed learns that (signed removal ops only), then is refused.
+                        let proof = app.removal_proof(&remote);
+                        if !proof.is_empty() {
+                            crate::mesh::serve_removed(app, conn, remote, proof).await;
+                            return;
+                        }
                     }
                     app.log("info", &format!("refused non-member {remote}"));
                     conn.close(VarInt::from_u32(CLOSE_NOT_MEMBER), b"not a member");

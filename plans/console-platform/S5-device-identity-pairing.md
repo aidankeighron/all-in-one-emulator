@@ -226,8 +226,13 @@ games or movies, no relays.
   remove works on A; no page errors; no 8-digit code or token in either log; no emu-netd left after the servers stopped.
 - Found and fixed: `clockCheck` said "ok" when no clock data existed (`Number(null)` is 0); now `unknown` (S11 test added).
 - Not a defect: a wrong code returns `phase: "busy"` and the failure arrives later through the pair status, not in the POST reply.
-- Differs from the spec: after A removes B, B does **not** learn it was removed (it stays "in the group" with no members changing).
-  netd closes connections from removed devices with 403 by design (`net.rs`), so the removal op never reaches B. B simply stops
-  syncing. The owner should decide whether a removed device should be told (it would see the group's ops) or just use Leave on B.
+- Differed from the spec, now fixed: after A removes B, B did **not** learn it was removed, because netd closes connections from
+  removed devices with 403 (`net.rs`), so the removal op never reached B. Fix: when a device the group removed dials a member on
+  sync/1 (B keeps redialling, as it still thinks it is a member), the member reads its hello for this group, sends only `ops` frames
+  with `Group::removal_proof` (the signed removes that target B and their causal past; nothing created later, no hello, catalog,
+  state, blobs, vault or addresses), then closes with 403 (`mesh::serve_removed`). B merges them and emits `group.removed` with
+  `me: true`; its group.state lists it as removed. blob/1, vault/1, junk on sync/1 and strangers are refused as before; B still
+  cannot rejoin or sign ops. Tests: `removal_proof_is_the_remove_and_its_past_only` (emu-core) and
+  `removed_device_learns_it_was_removed_and_gets_nothing_else` (netd e2e).
 - Not tested: QR scan by a phone, real LAN mDNS between two machines, relays or Tailscale, pad-only navigation, the keyboard pass,
   wrong-code x3 re-roll in the UI, the SAS cancel path in the UI.

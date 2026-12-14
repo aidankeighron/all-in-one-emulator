@@ -284,7 +284,6 @@ struct View {
     removed: BTreeSet<String>,
     group_name: String,
     heads: Vec<String>,
-    #[cfg_attr(not(test), allow(dead_code))]
     effective: Vec<bool>,
     #[cfg_attr(not(test), allow(dead_code))]
     voided: Vec<bool>,
@@ -661,6 +660,21 @@ impl Group {
     pub fn ops(&self) -> &[GroupOp] {
         &self.ops
     }
+    /// What a removed device needs to learn its removal: the effective `remove` ops that target it plus their causal
+    /// ancestors, in log order (nothing created later, nothing unrelated). Empty unless `device_id` is removed.
+    pub fn removal_proof(&self, device_id: &str) -> Vec<GroupOp> {
+        if !self.is_removed(device_id) {
+            return vec![];
+        }
+        let mut keep = BitSet::with_len(self.ops.len());
+        for (i, op) in self.ops.iter().enumerate() {
+            if op.op == OpKind::Remove && op.target.as_deref() == Some(device_id) && self.view.effective.get(i).copied().unwrap_or(false) {
+                keep.set(i);
+                keep.union(&self.anc[i]);
+            }
+        }
+        self.ops.iter().enumerate().filter(|(i, _)| keep.get(*i)).map(|(_, o)| o.clone()).collect()
+    }
     pub fn pending_count(&self) -> usize {
         self.pending.len()
     }
@@ -927,6 +941,38 @@ mod tests {
         let rec = b.rec("B");
         let (id, c) = (&a.id, &mut a.clock);
         assert!(a.g.as_mut().unwrap().add(id, c, T0 + 5, rec).is_err());
+    }
+
+    #[test]
+    fn removal_proof_is_the_remove_and_its_past_only() {
+        let mut a = founder();
+        let mut b = Dev::new();
+        let mut c = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        let stale = b.g().ops().to_vec();
+        admit(&mut a, &mut c, T0 + 2);
+        let bid = b.did();
+        assert!(a.g().removal_proof(&bid).is_empty(), "members get nothing");
+        let (id, cl) = (&a.id, &mut a.clock);
+        a.g.as_mut().unwrap().remove(id, cl, T0 + 3, &bid, None).unwrap();
+        // Later ops (a new device, a rename) are not part of the proof.
+        let d = Dev::new();
+        let (id, cl) = (&a.id, &mut a.clock);
+        a.g.as_mut().unwrap().add(id, cl, T0 + 4, d.rec("D")).unwrap();
+        let (id, cl) = (&a.id, &mut a.clock);
+        a.g.as_mut().unwrap().rename_group(id, cl, T0 + 5, "Secret name").unwrap();
+        let proof = a.g().removal_proof(&bid);
+        assert_eq!(proof.len(), 4, "create, add B, add C, remove B");
+        assert!(proof.iter().all(|o| o.device.as_ref().is_none_or(|r| r.device_id != d.did()) && o.group_name.as_deref() != Some("Secret name")));
+        assert!(a.g().removal_proof(&c.did()).is_empty());
+        assert!(a.g().removal_proof(&d.did()).is_empty());
+        // B, with the log it had, learns it was removed from the proof alone.
+        b.g = Some(Group::from_ops(a.g().group_id(), &stale, None).unwrap());
+        assert!(b.g().is_member(&bid));
+        let (added, refused) = b.gm().merge(&proof, Some(T0 + 6));
+        assert_eq!((added, refused), (2, 0));
+        assert!(!b.g().is_member(&bid));
+        assert!(b.g().is_removed(&bid));
     }
 
     #[test]

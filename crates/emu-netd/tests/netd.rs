@@ -361,6 +361,114 @@ fn pairing_qr_and_code_remove_and_gating() {
     }
 }
 
+/// Speak sync/1 as `key` with a proper hello for `group_id`; return the frame types received and the close code.
+fn sync_hello_probe(key: iroh::SecretKey, target: &str, addrs: Vec<std::net::SocketAddr>, group_id: &str) -> (Vec<String>, u64) {
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    rt.block_on(async move {
+        let ep = iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .secret_key(key)
+            .relay_mode(iroh::RelayMode::Disabled)
+            .clear_ip_transports()
+            .bind_addr("127.0.0.1:0")
+            .unwrap()
+            .bind()
+            .await
+            .unwrap();
+        let pk = iroh::PublicKey::from_bytes(&emu_core::b32::decode_fixed::<32>(target).unwrap()).unwrap();
+        let mut addr = iroh::EndpointAddr::new(pk);
+        for a in addrs {
+            addr = addr.with_ip_addr(a);
+        }
+        let conn = tokio::time::timeout(Duration::from_secs(10), ep.connect(addr, b"emumenu/sync/1")).await.unwrap().unwrap();
+        let mut types = vec![];
+        if let Ok((mut s, mut r)) = conn.open_bi().await {
+            let hello = json!({ "t": "hello", "groupId": group_id, "heads": [], "gen": 0, "haveGen": 0, "vector": {}, "addrs": [] });
+            s.write_all(&emu_core::wire::encode_json(&hello).unwrap()).await.unwrap();
+            loop {
+                let mut h = [0u8; 4];
+                match tokio::time::timeout(Duration::from_secs(10), r.read_exact(&mut h)).await {
+                    Ok(Ok(())) => {}
+                    _ => break,
+                }
+                let mut buf = vec![0u8; emu_core::wire::payload_len(h).unwrap()];
+                r.read_exact(&mut buf).await.unwrap();
+                let v: Value = serde_json::from_slice(&buf).unwrap();
+                types.push(v["t"].as_str().unwrap_or("?").to_string());
+            }
+        }
+        let reason = tokio::time::timeout(Duration::from_secs(10), conn.closed()).await.unwrap();
+        let code = match reason {
+            iroh::endpoint::ConnectionError::ApplicationClosed(c) => c.error_code.into_inner(),
+            _ => u64::MAX,
+        };
+        ep.close().await;
+        (types, code)
+    })
+}
+
+#[test]
+fn removed_device_learns_it_was_removed_and_gets_nothing_else() {
+    let root = tmp();
+    let lan = root.path().join("lan");
+    std::fs::create_dir_all(&lan).unwrap();
+    let d1 = Netd::spawn(&root.path().join("d1"), &lan, "Desk PC", None);
+    let d2 = Netd::spawn(&root.path().join("d2"), &lan, "Laptop", None);
+    let (mut c1, mut c2) = (d1.client(), d2.client());
+    let gid = c1.call("group.create", json!({}))["groupId"].as_str().unwrap().to_string();
+    let qr = c2.call("pair.start", json!({ "mode": "qr" }))["qrText"].as_str().unwrap().to_string();
+    c1.call("pair.scan", json!({ "qrText": qr }));
+    c1.wait_phase(&["sas"]);
+    c2.wait_phase(&["sas"]);
+    c2.call("pair.decide", json!({ "accept": true }));
+    c1.call("pair.decide", json!({ "accept": true }));
+    c1.wait_phase(&["done"]);
+    c2.wait_phase(&["done"]);
+
+    // Device 1 offers a file; device 2 sees it while it is a member.
+    let file = root.path().join("game.sfc");
+    let data = b"not really a game, but bytes all the same".repeat(100);
+    std::fs::write(&file, &data).unwrap();
+    let sha = emu_core::hex_encode(&emu_core::sha256(&data));
+    c1.call("serve.set", json!({ "items": [{ "itemId": "item1", "contentKey": "ck-test-1", "sha256": sha, "size": data.len(), "absPath": file.to_str().unwrap(),
+        "kind": "game", "categoryId": "snes", "title": "Test Game", "game": { "emulator": "retroarch", "console": "snes", "fileName": "game.sfc" } }] }));
+    let has_item = |c: &mut Client| c.call("catalog.list", json!({})).as_array().unwrap().iter().any(|e| e["sha256"] == sha.as_str());
+    let t = Instant::now();
+    while !has_item(&mut c2) {
+        assert!(t.elapsed() < Duration::from_secs(30), "member never saw the catalog");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    // Device 1 removes device 2: device 2 is told (me: true) within 10 s and knows it is no longer a member.
+    let d2id = d2.device_id.clone();
+    c1.call("group.remove", json!({ "deviceId": d2id }));
+    c2.wait_event("group.removed", |d| d["deviceId"] == d2id.as_str() && d["me"] == true);
+    let st = c2.call("group.state", json!({}));
+    assert!(!st["members"].as_array().unwrap().iter().any(|m| m["deviceId"] == d2id.as_str()));
+    assert!(st["removed"].as_array().unwrap().iter().any(|r| r == d2id.as_str()));
+    // It cannot write to the group any more.
+    assert!(c2.call_raw("group.remove", json!({ "deviceId": d1.device_id }))["ok"] != true);
+    assert_eq!(c1.call("group.state", json!({}))["members"].as_array().unwrap().len(), 1);
+
+    // ... and gets nothing else: its copy of the catalog is dropped, blob/1 and vault/1 refuse it, and sync/1 with a
+    // proper hello yields only the removal ops (no hello, catalog, state or addresses) before 403.
+    let t = Instant::now();
+    while has_item(&mut c2) {
+        assert!(t.elapsed() < Duration::from_secs(10), "removed device kept the catalog");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let d1_addrs = lan_addrs(&lan, &d1.device_id);
+    assert_eq!(probe(secret_of(&d2.cfg), &d1.device_id, d1_addrs.clone(), b"emumenu/blob/1").0, 403);
+    assert_eq!(probe(secret_of(&d2.cfg), &d1.device_id, d1_addrs.clone(), b"emumenu/vault/1").0, 403);
+    assert_eq!(probe(secret_of(&d2.cfg), &d1.device_id, d1_addrs.clone(), b"emumenu/sync/1").0, 403);
+    let (types, code) = sync_hello_probe(secret_of(&d2.cfg), &d1.device_id, d1_addrs.clone(), &gid);
+    assert!(!types.is_empty() && types.iter().all(|t| t == "ops"), "only ops frames: {types:?}");
+    assert_eq!(code, 403);
+    // A stranger with a hello for the group gets nothing at all.
+    let (types, code) = sync_hello_probe(iroh::SecretKey::generate(), &d1.device_id, d1_addrs, &gid);
+    assert!(types.is_empty());
+    assert_eq!(code, 403);
+}
+
 #[test]
 fn cancel_on_new_device_ends_member_session() {
     let root = tmp();
