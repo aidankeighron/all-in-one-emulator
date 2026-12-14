@@ -81,6 +81,7 @@
                         const byName = byId && byId === me ? 'this device' : ((members.find(m => m.deviceId === byId) || {}).name || (d.by && d.by.name) || 'a device');
                         toast(`${d.device.name || 'A device'} was added by ${byName} at ${hhmm(d.at || Date.now())}. Not you? Open My devices to remove it`);
                     }
+                    if (/^vault\./.test(ev.event) && window.KeysUI) KeysUI.onVaultEvent(ev.event, ev.data);
                     if (ev.event === 'group.removed' && ev.data && ev.data.me) toast('This device was removed from My devices');
                     if (/^(pair\.state|group\.|netd\.state)/.test(ev.event)) refresh = true;
                 }

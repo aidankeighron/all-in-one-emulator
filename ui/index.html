@@ -1151,6 +1151,13 @@
 
             <div class="tab-pane" data-pane="games">
                 <section class="set-card wide">
+                <h3>Switch keys and firmware</h3>
+                <div class="row">
+                    <span style="flex:1">Switch games need your console's keys and firmware. Add your own files, or get them from another of your devices.</span>
+                    <button class="btn primary" onclick="closeSettings(); KeysUI.show()">Open</button>
+                </div>
+                </section>
+                <section class="set-card wide">
                 <h3>ROMs folder</h3>
                 <div class="row">
                     <input type="text" id="roms-dir" spellcheck="false">
@@ -1562,6 +1569,7 @@
     <script src="/assets/importui.js"></script>
     <script src="/assets/devicesui.js"></script>
     <script src="/assets/downloadsui.js"></script>
+    <script src="/assets/keysui.js"></script>
     <script>window.addEventListener('load', () => setTimeout(() => { if (window.DevicesUI) DevicesUI.watch(); }, 2000));</script>
     <script src="/assets/playerlogic.js"></script>
     <script src="/assets/playerui.js"></script>
@@ -5715,7 +5723,7 @@
         let trigStep = 0, trigNext = 0;       // a category step waiting for the home grid to take it (-1 or 1), and when a held trigger repeats
         function homeGridActive(st) {
             return !isPauseWindow && st.count > 0 && !gameRunning && !pw.open && !cf.open && !pm.open && !dd.open && !settingsOpen && !plr.open
-                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open) && !(window.DevicesUI && DevicesUI.open) && !(window.DownloadsUI && DownloadsUI.open);
+                && !pair.open && !pause.open && !guide.open && !sheet.open && !mps.open && !(window.PlayerUI && PlayerUI.open) && !(window.DevicesUI && DevicesUI.open) && !(window.DownloadsUI && DownloadsUI.open) && !(window.KeysUI && KeysUI.open);
         }
         function pollGamepad() {
             const st = readPads();
@@ -5771,6 +5779,11 @@
                 } else if (window.SetupUI && SetupUI.open) {
                     if (now - lastInputTime > 150) {
                         const w = SetupUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
+                    }
+                } else if (window.KeysUI && KeysUI.open) {
+                    if (now - lastInputTime > 150) {
+                        const w = KeysUI.pad(st);
                         if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
                     }
                 } else if (window.DownloadsUI && DownloadsUI.open) {
@@ -5931,6 +5944,7 @@
                 return e.preventDefault();
             }
             if (window.SetupUI && SetupUI.open) { if (SetupUI.key(e)) e.preventDefault(); return; }
+            if (window.KeysUI && KeysUI.open) { if (KeysUI.key(e)) e.preventDefault(); return; }
             if (window.DownloadsUI && DownloadsUI.open) { if (DownloadsUI.key(e)) e.preventDefault(); return; }
             if (window.DevicesUI && DevicesUI.open) { if (DevicesUI.key(e)) e.preventDefault(); return; }
             if (window.ImportUI && ImportUI.open) { if (ImportUI.key(e)) e.preventDefault(); return; }
