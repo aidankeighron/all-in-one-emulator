@@ -1156,6 +1156,8 @@
                     <span style="flex:1">Switch games need your console's keys and firmware. Add your own files, or get them from another of your devices.</span>
                     <button class="btn primary" onclick="closeSettings(); KeysUI.show()">Open</button>
                 </div>
+                <div class="row"><span style="flex:1"><b>Keys checks</b></span><button class="btn" onclick="fixitLoad()">Check again</button></div>
+                <div id="keys-checks"></div>
                 </section>
                 <section class="set-card wide">
                 <h3>ROMs folder</h3>
@@ -1314,6 +1316,8 @@
                     <button class="btn" onclick="closeSettings(); DownloadsUI.show()">Downloads</button>
                     <button class="btn primary" id="btn-my-devices" onclick="closeSettings(); DevicesUI.show()">Open My devices</button>
                 </div>
+                <div class="row"><span style="flex:1"><b>Network checks</b></span><button class="btn" onclick="fixitLoad()">Check again</button></div>
+                <div id="network-checks"></div>
                 </section>
                 <section class="set-card wide">
                 <h3>Software &amp; Build</h3>
@@ -1425,6 +1429,9 @@
                 </div>
                 </section>
 
+                <details class="set-card" id="legacy-sharing" style="padding:12px 16px">
+                <summary style="cursor:pointer"><b>Legacy sharing (old)</b></summary>
+                <div class="desc" style="margin:8px 0">Replaced by My devices. Still works until a later update removes it.</div>
                 <section class="set-card">
                 <h3>Host · Share this computer</h3>
                 <div class="emu-row">
@@ -1456,6 +1463,7 @@
                     <div class="desc" id="remote-status"></div>
                 </div>
                 </section>
+                </details>
             </div>
 
             <div class="settings-foot">
@@ -3535,13 +3543,15 @@
         function renderLibrary(l) {
             const sh = l.sharing;
             document.getElementById('share-toggle-button').textContent = sh.enabled ? 'On' : 'Off';
+            // New installs cannot turn the old share on; it only stays switchable while it is already on
+            document.getElementById('share-toggle-button').style.display = sh.enabled ? '' : 'none';
             document.getElementById('share-details').style.display = sh.enabled ? 'block' : 'none';
             // Home-network and Tailscale addresses first; the rest (virtual adapters, link-local) only if nothing else is left
             const lan = sh.addresses.filter(a => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(a));
             const shown = (lan.length ? lan : sh.addresses).slice(0, 3);
             document.getElementById('share-address').innerHTML = shown.length ? shown.map(a => `<div>${escapeHtml(a)}</div>`).join('') : `Port ${sh.port}`;
             document.getElementById('share-key').textContent = sh.key || '';
-            document.getElementById('share-status').textContent = !sh.enabled ? '' : sh.running ? `Sharing on port ${sh.port}.` : (l.shareError || 'Not running: the port may be in use.');
+            document.getElementById('share-status').textContent = !sh.enabled ? 'Off. Use My devices to share between your computers.' : sh.running ? `Sharing on port ${sh.port}.` : (l.shareError || 'Not running: the port may be in use.');
             const rm = l.remote;
             const addr = document.getElementById('remote-address');
             if (document.activeElement !== addr) addr.value = rm.address;
@@ -3615,6 +3625,7 @@
             document.querySelectorAll('#settings-overlay .tab-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
             document.querySelectorAll('#settings-overlay .tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === name); t.setAttribute('aria-selected', String(t.dataset.tab === name)); });
             if (name === 'movies') { moviesRefresh(); fixitLoad(); }
+            if (name === 'games' || name === 'system') fixitLoad();
             if (name === 'system') {
                 sysRefresh().then(() => {
                     if (sys.data && sys.data.platform !== 'win32') {
@@ -3674,20 +3685,26 @@
             moviesRefresh(); showToast('TMDB key removed');
         }
         const FIX_ICON = { ok: '✓', warn: '!', fail: '✗', unknown: '?' };
+        const FIX_GROUPS = { 'video-checks': ['ffmpeg', 'h264-encoder', 'video-decode', 'hdr'], 'network-checks': ['netd', 'secrets', 'relay', 'peers', 'clock'], 'keys-checks': ['keys', 'firmware'] };
         async function fixitLoad() {
-            const box = document.getElementById('video-checks');
             if (window.electronAPI && window.electronAPI.pickFile) document.getElementById('ffmpeg-locate').style.display = '';
             try {
                 const d = await (await fetch('/api/fixit')).json();
-                box.innerHTML = d.checks.map(c => `<div class="emu-row"><div class="info"><div class="name">${FIX_ICON[c.status] || '?'} ${escapeHtml(c.title)}</div><div class="desc">${escapeHtml(c.message)}</div></div>${c.fix ? `<button class="btn" data-fix="${escapeHtml(c.fix.action)}">${escapeHtml(c.fix.label)}</button>` : ''}</div>`).join('');
-                box.querySelectorAll('[data-fix]').forEach(b => b.addEventListener('click', () => fixitRun(b.dataset.fix, b)));
-            } catch { box.textContent = 'Could not run the checks.'; }
+                for (const [boxId, ids] of Object.entries(FIX_GROUPS)) {
+                    const box = document.getElementById(boxId);
+                    if (!box) continue;
+                    box.innerHTML = d.checks.filter(c => ids.includes(c.id)).map(c => `<div class="emu-row"><div class="info"><div class="name">${FIX_ICON[c.status] || '?'} ${escapeHtml(c.title)}</div><div class="desc">${escapeHtml(c.message)}</div></div>${c.fix ? `<button class="btn" data-fix="${escapeHtml(c.fix.action)}">${escapeHtml(c.fix.label)}</button>` : ''}</div>`).join('');
+                    box.querySelectorAll('[data-fix]').forEach(b => b.addEventListener('click', () => fixitRun(b.dataset.fix, b)));
+                }
+            } catch { for (const id of Object.keys(FIX_GROUPS)) { const b = document.getElementById(id); if (b) b.textContent = 'Could not run the checks.'; } }
         }
         async function fixitRun(action, btn) {
+            if (action === 'open:keys') { closeSettings(); return KeysUI.show(); }
             btn.disabled = true;
             const res = await fetch(action, { method: 'POST' });
             const job = await res.json().catch(() => ({}));
             if (!res.ok) { btn.disabled = false; return showToast(job.message || 'Could not start'); }
+            if (!job.id) { showToast('Done'); return fixitLoad(); }
             const poll = setInterval(async () => {
                 const x = await (await fetch(`/api/jobs/${job.id}`)).json().catch(() => null);
                 if (!x || x.state !== 'running') { clearInterval(poll); showToast(x && x.state === 'error' ? (x.lines || []).slice(-1)[0] || 'Failed' : 'Done'); fixitLoad(); }

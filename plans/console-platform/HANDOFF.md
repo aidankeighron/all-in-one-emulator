@@ -36,7 +36,7 @@ self-contained; S0 and S1 include the current behaviour of the code they change.
   `ui/lib/inputconfig*.js`, `ui/lib/virtualpad.js`, `ui/lib/bluetooth.js`, `ui/lib/wiimote*.js`.
 - The 127.0.0.1-only binding and `allowed(req)` in `ui/server.js`.
 - Game file names and the `title`/`console` of games (save slots depend on them).
-- `ui/lib/library.js` until S6 acceptance passes.
+- `ui/lib/library.js`: retired in Round 3 (UI hidden); remove the code in Round 5.
 - `plans/console-platform/reference/*` (historical).
 
 ## Step 0 (before Round 1)
@@ -126,7 +126,7 @@ Execution plan: [`plans/round3/`](../round3/HANDOFF.md) (planned 2026-12-11).
 - [x] S5 [Identity and pairing](S5-device-identity-pairing.md) steps 1-8 (**[opus]** except UI); commit
 - [x] S6 [Device network](S6-device-network.md) steps 1-8 (**[opus]** core, sonnet UI); commit
 - [x] S7 [Keys and firmware vault](S7-keys-firmware-vault.md) steps 1-5; commit
-- [ ] S11 slice 3: package netd, network/keys Fix-it checks, retire legacy share, remove S0 config mirror (owner OK); commit
+- [x] S11 slice 3: package netd, network/keys Fix-it checks, retire legacy share, remove S0 config mirror (owner OK); commit
 
 ## Round 4: S8, S9 (+ S11 slice 4)
 

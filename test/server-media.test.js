@@ -131,11 +131,13 @@ test('settings never expose a TMDB key; with no key the fetch route is refused w
     } finally { srv.close(); }
 });
 
-test('GET /api/fixit lists the four video checks; locate rejects a folder without ffmpeg', async () => {
+test('GET /api/fixit lists the four video checks first, then the network and keys checks; locate rejects a folder without ffmpeg', async () => {
     const { server: srv, port } = await server.start({ port: 0 });
     try {
         let r = await api(port, 'GET', '/api/fixit');
-        assert.deepStrictEqual(r.body.checks.map(c => c.id), ['ffmpeg', 'h264-encoder', 'video-decode', 'hdr']);
+        assert.deepStrictEqual(r.body.checks.map(c => c.id), ['ffmpeg', 'h264-encoder', 'video-decode', 'hdr', 'netd', 'secrets', 'relay', 'peers', 'clock', 'keys', 'firmware']);
+        // with no identity the network checks say 'not set up', never 'fail'
+        for (const c of r.body.checks.filter(c => ['secrets', 'relay', 'peers', 'clock'].includes(c.id))) assert.notStrictEqual(c.status, 'fail', c.id);
         r = await api(port, 'POST', '/api/video/ffmpeg/locate', { path: os.tmpdir() });
         assert.strictEqual(r.status, 400);
         r = await api(port, 'POST', '/api/video/ffmpeg/install');

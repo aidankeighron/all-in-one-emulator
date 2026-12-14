@@ -52,3 +52,21 @@ test('run returns 1 on tag mismatch and 0 on match', () => {
         assert.strictEqual(rc.run(['--tag', 'v2.0.0', '--latest', '2.0.0'], root), 1);
     } finally { console.log = log; console.error = err; fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('netdPresent looks for the device network helper per platform; run() asks for it', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-netd-'));
+    fs.mkdirSync(path.join(root, 'ui', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ version: '1.0.0' }));
+    assert.strictEqual(rc.netdPresent('linux', root), false);
+    fs.writeFileSync(path.join(root, 'ui', 'bin', 'virtualpad-daemon'), 'x');
+    const errs = [];
+    const orig = console.error; console.error = m => errs.push(m);
+    try {
+        assert.strictEqual(rc.run(['--platform', 'linux'], root), 1);
+        assert.ok(errs.some(m => /device network helper is missing/.test(m)));
+        fs.writeFileSync(path.join(root, 'ui', 'bin', 'emu-netd'), 'x');
+        assert.strictEqual(rc.run(['--platform', 'linux'], root), 0);
+    } finally { console.error = orig; }
+    fs.writeFileSync(path.join(root, 'ui', 'bin', 'emu-netd.exe'), 'x');
+    assert.strictEqual(rc.netdPresent('win32', root), true);
+});

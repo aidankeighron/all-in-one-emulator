@@ -76,3 +76,13 @@ test('ffmpeg item: Windows todo with a download action, Linux info without, foun
     assert.strictEqual(ok.state, 'ok');
     assert.match(ok.detail, /6\.1/);
 });
+
+test('netd item (info only) appears when a probe is given: found is ok, missing is info with no action', async () => {
+    const mk = found => setup.createSetup({ platform: 'linux', env: {}, getRomsDir: () => os.tmpdir(), probeNetd: async () => ({ found }) });
+    const ok = (await mk(true).items()).find(i => i.id === 'netd');
+    assert.strictEqual(ok.state, 'ok');
+    const no = (await mk(false).items()).find(i => i.id === 'netd');
+    assert.strictEqual(no.state, 'info');
+    assert.strictEqual(no.action, null);
+    assert.ok(!(await setup.createSetup({ platform: 'linux', env: {}, getRomsDir: () => os.tmpdir() }).items()).some(i => i.id === 'netd'));
+});

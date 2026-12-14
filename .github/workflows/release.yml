@@ -114,7 +114,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: daemon
+          workspaces: |
+            daemon
+            . -> target
 
       - name: Install npm packages
         run: npm ci
@@ -122,7 +124,10 @@ jobs:
       - name: Build the controller daemon
         run: npm run build:daemon
 
-      - name: Check the daemon is there
+      - name: Build the device network helper
+        run: npm run build:netd
+
+      - name: Check the daemon and the device network helper are there
         run: node scripts/release-check.js --platform ${{ matrix.platform }}
 
       - name: Build (publish ${{ env.PUBLISH_MODE }})

@@ -503,7 +503,22 @@ change the saves in that repository and nothing else.
 settings. It also holds the save names you type, this computer's name, and timestamps. Commits carry a generic
 author, not your identity.
 
+## My devices
+
+Settings -> System -> **My devices** links your own computers (and later a phone) into a private group. Pair two devices
+with a QR code or an 8-digit code and confirm the 6-digit match on both screens. Once paired, each device lists the games
+and movies the others have; click one to download it. Marks, last played and watch positions follow you. Downloads
+resume after a pause or a restart and wait while a game is running. **Away from home:** relays are off by default; add
+the other device's [Tailscale](https://tailscale.com) address under Away-from-home settings. Settings also has
+**Network checks** that say what to fix.
+
+Paired devices can also hand each other Switch keys and firmware (Settings -> Games -> **Switch keys and firmware**),
+always encrypted and only between your own paired devices. Turn on **Ask me before sending keys** to approve each send.
+The project never ships keys, firmware or games.
+
 ## Game library: share games between your computers
+
+> **Legacy.** Replaced by My devices. It sits under **Legacy sharing (old)** in Settings -> Game library, can no longer be switched on from a fresh install, and will be removed in a later update.
 
 One computer can share its games, and another can browse and download them from inside the menu.
 
@@ -720,7 +735,7 @@ cp -r ~/all-in-one-emulator/profiles/profile_1/home/.config/dolphin-emu ~/.var/a
 ## BIOS and firmware
 
 Switch (Ryujinx, which needs `prod.keys` plus a
-firmware install) need BIOS, key or firmware files that cannot be redistributed. Each person installs their own through the emulator's own settings.
+firmware install) need BIOS, key or firmware files that cannot be redistributed. Each person installs their own: add your keys and firmware under Settings -> Games -> **Switch keys and firmware**, or get them from another of your paired devices (My devices).
 
 ## Virtual Controller Slots (Daemon Mode)
 

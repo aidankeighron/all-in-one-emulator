@@ -136,12 +136,12 @@ needs nothing else.
 
 ## 4. S11 slice 3 ([P4-s11-slice3.md](P4-s11-slice3.md))
 
-- [ ] P4.1 [sonnet] package netd (`build.js`, `release-check.js` + test, setup item) + **[opus]** `release.yml` step;
+- [x] P4.1 [sonnet] package netd (`build.js`, `release-check.js` + test, setup item) + **[opus]** `release.yml` step;
       licence list. Verify: local Linux build has `resources/bin/emu-netd`; `dist/` deleted afterwards.
-- [ ] P4.2 [sonnet] Fix-it checks (7 new) + tests + UI blocks. Verify: `curl -s localhost:3000/api/fixit`.
-- [ ] P4.3 [sonnet] retire legacy share (**only if the "S6 acceptance passed" box above is ticked**).
-- [ ] P4.4 [sonnet] stop the config mirror (**only with the owner's explicit yes to README Q3**; own commit).
-- [ ] P4.5 [sonnet] README sections, S11 "Slice 3 as built"; commit `S11: package emu-netd, network and keys checks, retire legacy share`.
+- [x] P4.2 [sonnet] Fix-it checks (7 new) + tests + UI blocks. Verify: `curl -s localhost:3000/api/fixit`.
+- [x] P4.3 [sonnet] retire legacy share (**only if the "S6 acceptance passed" box above is ticked**).
+- [x] P4.4 [sonnet] stop the config mirror (**only with the owner's explicit yes to README Q3**; own commit).
+- [x] P4.5 [sonnet] README sections, S11 "Slice 3 as built"; commit `S11: package emu-netd, network and keys checks, retire legacy share`.
 
 ## 5. Browser drive ([P5-browser-drive.md](P5-browser-drive.md))
 

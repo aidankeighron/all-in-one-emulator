@@ -43,6 +43,13 @@ function daemonPath(platform, root) {
     return path.join(root, 'ui', 'bin', platform === 'win32' ? 'virtualpad-daemon.exe' : 'virtualpad-daemon');
 }
 
+function netdPath(platform, root) {
+    return path.join(root, 'ui', 'bin', platform === 'win32' ? 'emu-netd.exe' : 'emu-netd');
+}
+function netdPresent(platform, root = path.resolve(__dirname, '..')) {
+    try { return fs.statSync(netdPath(platform, root)).isFile(); } catch { return false; }
+}
+
 function daemonPresent(platform, root = path.resolve(__dirname, '..')) {
     try { return fs.statSync(daemonPath(platform, root)).isFile(); } catch { return false; }
 }
@@ -68,10 +75,13 @@ function run(argv = process.argv.slice(2), root = path.resolve(__dirname, '..'))
     if (platform && !daemonPresent(platform, root)) {
         problems.push(`The controller daemon is missing (${path.relative(root, daemonPath(platform, root))}). Run npm run build:daemon first.`);
     }
+    if (platform && !netdPresent(platform, root)) {
+        problems.push(`The device network helper is missing (${path.relative(root, netdPath(platform, root))}). Run npm run build:netd first.`);
+    }
     problems.forEach(p => console.error(p));
     return problems.length ? 1 : 0;
 }
 
 if (require.main === module) process.exit(run());
 
-module.exports = { parse, compare, isHigher, checkTag, daemonPath, daemonPresent, run };
+module.exports = { parse, compare, isHigher, checkTag, daemonPath, daemonPresent, netdPath, netdPresent, run };

@@ -34,7 +34,7 @@ function createSetup({
     platform = process.platform, env = process.env, home = os.homedir(), fsImpl = fs,
     getRomsDir, isDone = () => false, setDone = () => {},
     daemonRunning = () => false, emulators = async () => ({ flatpak: true, emulators: [] }),
-    probeVigem = async () => false, probeFfmpeg = async () => ({ found: true }), ffmpegHint = 'Install ffmpeg with your package manager.', iconPath
+    probeVigem = async () => false, probeNetd = null, probeFfmpeg = async () => ({ found: true }), ffmpegHint = 'Install ffmpeg with your package manager.', iconPath
 } = {}) {
     async function items() {
         const out = [];
@@ -43,6 +43,10 @@ function createSetup({
         out.push({ id: 'roms', title: 'Games folder', state: romsOk ? 'ok' : 'todo', detail: romsOk ? romsDir : `${romsDir} does not exist yet`, action: romsOk ? null : { id: 'roms', label: 'Create it' } });
         const dr = !!daemonRunning();
         out.push({ id: 'daemon', title: 'Controllers', state: dr ? 'ok' : 'info', detail: dr ? 'The controller helper is running.' : 'The controller helper is not running yet. Plug in a controller; the menu starts it by itself.', action: null });
+        if (probeNetd) {   // My devices: info only, the app works without it
+            const n = await probeNetd();
+            out.push({ id: 'netd', title: 'Device network helper', state: n.found ? 'ok' : 'info', detail: n.found ? 'Found. My devices can link your own computers.' : 'Not found in this copy, so My devices is off. Reinstall the app to get it.', action: null });
+        }
         if (platform === 'win32') {
             const v = await probeVigem();
             out.push({ id: 'vigem', title: 'ViGEmBus (virtual controllers)', state: v ? 'ok' : 'todo', detail: v ? 'Installed.' : 'Needed for the controller helper. It is a separate download from its own page; it is not bundled.', action: v ? null : { id: 'vigem', label: 'Open the download page', url: VIGEM_URL } });

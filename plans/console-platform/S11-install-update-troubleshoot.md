@@ -111,3 +111,19 @@ unverified against the live servers), `ui/lib/video/ffmpeginstall.js` (Windows o
 `ffmpeg` (optional), `ui/lib/fixit.js` with `GET /api/fixit` (checks: ffmpeg, h264-encoder, video-decode, hdr) and a Video
 checks block in Settings, Movies. Locate uses `electronAPI.pickFile` (there is no folder picker). Owner checks: the Windows
 download on a clean PC, Locate, hardware encoder shown on a GPU machine.
+
+## Slice 3 as built (2026-12-14, Round 3)
+
+- **Package netd:** `scripts/release-check.js` now fails when `ui/bin/emu-netd[.exe]` is missing for `--platform`; `release.yml`
+  builds it (`npm run build:netd`) before the check; setup item `netd` (info only). `ui/bin` was already `extraResources`.
+  Licence list (`cargo metadata`, 30 distinct expressions): every crate offers MIT, Apache-2.0, BSD, ISC, Zlib, Unicode,
+  Unlicense, CC0 or CDLA-Permissive; the one LGPL expression is `MIT OR Apache-2.0 OR LGPL-2.1-or-later` (take MIT). Not done
+  here: a full local `build.js linux` package (needs an electron-builder download); owner or CI to confirm `resources/bin/emu-netd`.
+- **Fix-it checks:** `netd`, `secrets`, `relay`, `peers`, `clock`, `keys`, `firmware` in `ui/lib/fixit.js`; blocks "Network checks"
+  (Settings -> System) and "Keys checks" (Settings -> Games). They never start netd. `relay` uses the relays setting and peers' path
+  (netd has no `net.status`); `clock` shows `unknown` because netd does not expose skew yet; `sameLan` is not wired, so the
+  relay-on-LAN warning never fires. "Fix permissions" (`POST /api/devices/fix-perms`) restarts netd, which re-applies modes.
+  Fix buttons `open:keys` open the keys screen.
+- **Legacy share:** collapsed under "Legacy sharing (old)"; the host switch is hidden unless already on. Server code and
+  `test/server-library.test.js` untouched; the share still starts at launch only if `libShare` is already true.
+- **Config mirror removed** (owner OK, own commit): see the commit message for the five tests edited.

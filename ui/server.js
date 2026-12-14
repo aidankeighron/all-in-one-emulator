@@ -150,8 +150,32 @@ const fixit = fixitLib.createFixit({ checks: [
     { id: 'ffmpeg', title: 'ffmpeg', run: async () => { const f = await ffmpegTool.find(); return fixitLib.ffmpegCheck({ found: !!f, version: f && f.version, source: f && f.source, platform: process.platform, hint: manifest.tools.ffmpeg.linux.hint }); } },
     { id: 'h264-encoder', title: 'Video converter', run: async () => { const f = await ffmpegTool.find(); return fixitLib.encoderCheck({ found: !!f, encoders: f ? await ffmpegTool.encoders() : [] }); } },
     { id: 'video-decode', title: 'Direct playback', run: async () => fixitLib.decodeCheck({ caps: videoRoutes.getCaps() }) },
-    { id: 'hdr', title: 'HDR movies', run: async () => { const f = await ffmpegTool.find(); return fixitLib.hdrCheck({ found: !!f, filters: f ? await ffmpegTool.filters() : new Set() }); } }
+    { id: 'hdr', title: 'HDR movies', run: async () => { const f = await ffmpegTool.find(); return fixitLib.hdrCheck({ found: !!f, filters: f ? await ffmpegTool.filters() : new Set() }); } },
+    // Network and keys checks never start netd by themselves: they read what is already known
+    { id: 'netd', title: 'Device network helper', run: async () => { const st = netdSupervisor.status(); return fixitLib.netdCheck({ state: st.state, version: st.version, hasIdentity: netdSupervisor.hasIdentity(), locked: !!st.locked, binaryMissing: st.state === 'unavailable' }); } },
+    { id: 'secrets', title: 'Device keys storage', run: async () => { const st = netdSupervisor.status(); return fixitLib.secretsCheck({ hasIdentity: netdSupervisor.hasIdentity(), wrapBackend: st.wrapBackend, modeOk: identityModeOk() }); } },
+    { id: 'relay', title: 'Away from home', run: async () => { const n = await netFacts(); return fixitLib.relayCheck({ hasIdentity: n.hasIdentity, relays: n.settings && n.settings.relays, manualAddrs: n.settings && (n.settings.manualAddrs || []).length, peers: n.peers }); } },
+    { id: 'peers', title: 'Other devices', run: async () => { const n = await netFacts(); return fixitLib.peersCheck({ hasIdentity: n.hasIdentity, peers: n.peers, sameLan: false }); } },
+    { id: 'clock', title: 'Clock', run: async () => { const n = await netFacts(); return fixitLib.clockCheck({ hasIdentity: n.hasIdentity, skewMs: n.skewMs, refused: n.clockRefused }); } },
+    { id: 'keys', title: 'Switch keys', run: async () => fixitLib.keysCheck({ status: await keysFacts() }) },
+    { id: 'firmware', title: 'Switch firmware', run: async () => fixitLib.firmwareCheck({ status: await keysFacts() }) }
 ] });
+function identityModeOk() {
+    if (process.platform === 'win32') return true;
+    try { return (fs.statSync(path.join(path.dirname(config.configFile), 'identity', 'device.json')).mode & 0o077) === 0; } catch { return true; }
+}
+async function netFacts() {
+    const st = netdSupervisor.status();
+    const out = { hasIdentity: netdSupervisor.hasIdentity(), settings: null, peers: [], skewMs: null, clockRefused: false };
+    if (!out.hasIdentity || st.state !== 'running') return out;
+    try { out.settings = await devices.settings(); } catch { /* unknown */ }
+    try { const r = await devices.peers(); out.peers = Array.isArray(r) ? r : (r && r.peers) || []; } catch { /* unknown */ }
+    return out;
+}
+async function keysFacts() {
+    const ry = slotAdapters.get('ryujinx');
+    return keysLib.status({ dataRoot: ry ? ry.dataRoot() : null, statusFile: keysStatusFile() });
+}
 
 // Video playback (see lib/video): ffmpeg lookup, probe, play plans, remux/transcode, subtitles, background jobs
 const videoCacheBase = path.join(path.dirname(config.configFile), 'media-cache');
@@ -1049,6 +1073,7 @@ const setupFlow = setupLib.createSetup({
     emulators: () => emulatorStates(),
     probeFfmpeg: async () => { const f = await ffmpegTool.find(); return { found: !!f, version: f && f.version }; },
     ffmpegHint: manifest.tools.ffmpeg.linux.hint,
+    probeNetd: async () => ({ found: require('./lib/netd/supervisor').binaryCandidates({ projectRoot: path.resolve(__dirname, '..'), resourcesPath: process.resourcesPath }).candidates.some(c => { try { return fs.statSync(c).isFile(); } catch { return false; } }) }),
     probeVigem: () => new Promise(resolve => { if (process.platform !== 'win32') return resolve(true); require('child_process').execFile('sc', ['query', 'ViGEmBus'], { timeout: 5000 }, err => resolve(!err)); }),
 });
 const system = systemLib.createSystem({ platform: runner.platform, configDir: path.dirname(config.configFile) });
@@ -2103,6 +2128,11 @@ function createServer(onGameState) {
                     const found = await ffmpegTool.find({ force: true });
                     if (!found) { config.setFfmpegDir(''); return sendJson(res, 400, { error: 'invalid', message: 'That ffmpeg did not start' }); }
                     return sendJson(res, 200, { ok: true, version: found.version });
+                }
+                if (route === 'POST /api/devices/fix-perms') {
+                    // netd re-applies its file modes when it loads, so a restart is the fix
+                    try { await netdSupervisor.stop(); await netdSupervisor.ensure(); } catch { /* reported by the check */ }
+                    return sendJson(res, 200, { ok: true, mode: identityModeOk() });
                 }
                 if (route === 'GET /api/fixit') return sendJson(res, 200, { checks: await fixit.list() });
                 if (url.pathname.startsWith('/api/keys/') && await keysRoutes.handle(route, url, req, res)) return;
