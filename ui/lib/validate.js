@@ -233,7 +233,7 @@ class RomValidator {
                 return {
                     checked: true,
                     present: false,
-                    reason: 'Ryujinx prod.keys is empty or not a file'
+                    reason: 'Your Switch keys file (prod.keys) is empty. Add your console\'s keys from a file, or get them from another of your devices.'
                 };
             }
             return { checked: true, present: true, reason: '' };
@@ -242,7 +242,7 @@ class RomValidator {
             return {
                 checked: true,
                 present: false,
-                reason: 'Missing Ryujinx prod.keys in the Ryujinx system folder'
+                reason: 'Switch games need your console\'s keys (prod.keys). Add them from a file, or get them from another of your devices.'
             };
         }
     }

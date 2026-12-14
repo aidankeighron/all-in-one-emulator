@@ -51,6 +51,8 @@ const { createDevices } = require('./lib/devices');
 const { createDeviceRoutes } = require('./lib/devices-routes');
 const { createDownloads } = require('./lib/downloads');
 const { createNetSync } = require('./lib/netsync');
+const keysLib = require('./lib/keys');
+const { createKeysRoutes } = require('./lib/keys-routes');
 const { createTmdb } = require('./lib/media/tmdb');
 const { serveFile } = require('./lib/serve');
 const { createJournal } = require('./lib/importer/journal');
@@ -205,6 +207,14 @@ setInterval(() => {   // tell netd when a game runs, so downloads wait (and go o
     netdGameSent = on;
     devices.gameRunning(on).catch(() => { netdGameSent = null; });
 }, 3000).unref();
+let appGameState = null;   // the app's game start/stop callback, given to start()
+const keysRoutes = createKeysRoutes({
+    keys: keysLib, getDataRoot: () => (slotAdapters.get('ryujinx') ? slotAdapters.get('ryujinx').dataRoot() : null), statusFile: () => keysStatusFile(),
+    homeSwitchDir: path.join(os.homedir(), '.switch'), isGameRunning: () => !!isGameRunning(),
+    onKeysChanged: () => validationCache.clear(),
+    openRyujinxInstaller: p => openEmulator('ryujinx', (...a) => appGameState && appGameState(...a), ['--install-firmware', p], path.dirname(p)),
+    sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a)
+});
 const deviceRoutes = createDeviceRoutes({ devices, downloads, sendJson: (...a) => sendJson(...a), readJson: (...a) => readJson(...a) });
 
 /** Catalog entries from paired devices that this device does not have yet, as tiles. */
@@ -557,6 +567,21 @@ function emulatorLogTail(emu, slotRoot = null) {
     } catch { return []; }
 }
 
+// The newest Ryujinx log of the last minute, last 200 KB (for the key/firmware messages in lib/keys.js)
+function ryujinxLogText(slotRoot = null) {
+    try {
+        const dirs = [slotRoot && path.join(slotRoot, 'Logs'), path.join(slotAdapters.get('ryujinx').dataRoot(), 'Logs')].filter(Boolean);
+        const dir = dirs.find(d => fs.existsSync(d));
+        if (!dir) return '';
+        const newest = fs.readdirSync(dir).filter(n => /\.log$/i.test(n)).map(n => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((a, b) => b.t - a.t)[0];
+        if (!newest || Date.now() - newest.t > 60000) return '';
+        const file = path.join(dir, newest.n), size = fs.statSync(file).size, len = Math.min(size, 200 * 1024);
+        const fd = fs.openSync(file, 'r');
+        try { const buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, size - len); return buf.toString('utf8'); } finally { fs.closeSync(fd); }
+    } catch { return ''; }
+}
+const keysStatusFile = () => path.join(path.dirname(config.configFile), 'keys-status.json');
+
 let autoRetried = null;          // the game the menu already started a second time after a quick close (never loops)
 const skipSetup = new Set();      // emulators whose controller settings are left alone for the next start (see the quick-exit check)
 // Emulators whose controller settings changed while they were running: written once the game ends. A running emulator's files
@@ -802,6 +827,10 @@ async function startGame(relPath, slotId, onGameState) {
         }
         // Controller changes made during the game go into the emulator's files now that it has closed
         if (pendingSetup.delete(emu.id)) setupControllers([emu.id], { game: gameConsole });
+        let keysProblem = null;
+        if (emu.id === 'ryujinx') {      // remember the firmware version and any key problem Ryujinx's own log reported
+            try { keysProblem = keysLib.noteLog({ statusFile: keysStatusFile(), text: ryujinxLogText(slot && slotAdapters.has(emu.id) ? slotAdapters.get(emu.id).slotRoot(slot.id) : null) }); } catch { /* the log is a bonus */ }
+        }
         let quickUndone = false;
         if (!asked && Date.now() - started < 8000) {
             // It ended by itself right after starting. If the menu had just changed its controller settings, put them back
@@ -814,7 +843,8 @@ async function startGame(relPath, slotId, onGameState) {
                 skipSetup.add(emu.id);
                 quickUndone = true;
             }
-            lastError = `${emu.name} closed right after starting (exit code ${code}${tail ? `: ${tail}` : ''}).${undone ? ' The menu had changed its controller settings, so it put them back the way they were and is starting the game again.' : ''}`;
+            if (keysProblem) lastError = `${keysProblem.message}`;
+            else lastError = `${emu.name} closed right after starting (exit code ${code}${tail ? `: ${tail}` : ''}).${undone ? ' The menu had changed its controller settings, so it put them back the way they were and is starting the game again.' : ''}`;
             console.error(`[LAUNCH] ${lastError}`);
             if (stderr) console.error(`[LAUNCH] ${emu.name} stderr:\n${stderr}`);
         }
@@ -916,7 +946,7 @@ function stopCurrent() {
 }
 
 // Opens the emulator's own window (no game) so the user can set up controllers, BIOS, etc.
-async function openEmulator(id, onGameState) {
+async function openEmulator(id, onGameState, extraArgs = [], grantDir = null) {
     const emu = emulatorsById.get(id);
     if (!emu) return { status: 404, body: { error: 'unknown', message: 'Unknown emulator' } };
     if (current || launching) return { status: 409, body: { error: 'busy', message: 'An emulator is already running' } };
@@ -925,11 +955,12 @@ async function openEmulator(id, onGameState) {
     }
 
     await runner.grantAccess(emu, config.getRomsDir());
+    if (grantDir) await runner.grantAccess(emu, grantDir);
     console.log(`[OPEN] ${emu.name}`);
     current = { emulator: emu.id, path: null, emu };
     lastError = null;
     const started = Date.now();
-    current.child = runner.launch(emu, emu.guiArgs || [], (code, stderr) => {
+    current.child = runner.launch(emu, [...(emu.guiArgs || []), ...extraArgs], (code, stderr) => {
         current = null;
         if (code !== 0 && Date.now() - started < 10000) {
             lastError = `${emu.name} exited with an error: ${(stderr || '').trim().split('\n').pop()}`;
@@ -2067,6 +2098,7 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { ok: true, version: found.version });
                 }
                 if (route === 'GET /api/fixit') return sendJson(res, 200, { checks: await fixit.list() });
+                if (url.pathname.startsWith('/api/keys/') && await keysRoutes.handle(route, url, req, res)) return;
                 if (url.pathname.startsWith('/api/devices/') || url.pathname.startsWith('/api/downloads')) {
                     if (await deviceRoutes.handle(route, url, req, res)) return;
                 }
@@ -2115,6 +2147,7 @@ let activeHttpServer = null;
 // Starts the server on localhost only. port 0 picks a free port.
 function start({ port = 3000, onGameState, onPause, onRestart, onActivity, onMediaPlaying, mediaPlayingMs, packagedUpdater: packaged, secretWrap } = {}) {
     if (secretWrap) netdSecretWrap = secretWrap;
+    if (onGameState) appGameState = onGameState;
     if (onMediaPlaying) mediaPlayingHook = onMediaPlaying;
     if (mediaPlayingMs > 0) mediaPlayingTimeout = mediaPlayingMs;
     if (packaged !== undefined) packagedUpdater = packaged || null;
