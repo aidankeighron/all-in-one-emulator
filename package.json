@@ -1,6 +1,6 @@
 {
   "name": "emulator-menu",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Wii-style menu that launches Dolphin (Wii/GameCube) and Ryujinx (Switch) on Linux and Windows",
   "author": "aidankeighron",
   "license": "UNLICENSED",

@@ -16,11 +16,12 @@
         return Math.min(Math.max(0, t), max);
     }
     function seekTarget(now, delta, dur) { return clampSeek(now + delta, dur); }
-    // A trigger counts as pressed above 0.6 and released below 0.3. Returns the new state and a one-shot step (-1, 0, 1).
+    // A trigger counts as pressed at half way and released below a quarter (the same as the home grid's LT / RT).
+    // Returns the new state and a one-shot step (-1, 0, 1).
     function triggerSeek(prev, ltv, rtv) {
         const next = {
-            lt: ltv > 0.6 ? true : ltv < 0.3 ? false : !!(prev && prev.lt),
-            rt: rtv > 0.6 ? true : rtv < 0.3 ? false : !!(prev && prev.rt)
+            lt: ltv >= 0.5 ? true : ltv < 0.25 ? false : !!(prev && prev.lt),
+            rt: rtv >= 0.5 ? true : rtv < 0.25 ? false : !!(prev && prev.rt)
         };
         const rtPress = next.rt && !(prev && prev.rt), ltPress = next.lt && !(prev && prev.lt);
         return { state: next, step: rtPress ? 1 : ltPress ? -1 : 0 };
