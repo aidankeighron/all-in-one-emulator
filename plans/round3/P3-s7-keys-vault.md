@@ -149,4 +149,9 @@ deviceId, name, entry }`.
 
 ## As built
 
-(fill in: date, deviations, test counts, review notes)
+Built 2026-12-14. `npm test` 564 pass (488 before Round 3), `cargo test --workspace` green incl. 9 vault tests in emu-core.
+- **Rust (Opus):** `emu-core::vault` (EMV1: 1 MiB chunks, rest key + sealed to the receiver's boxPub), `emu-netd` `vault/1` (members only, membership re-checked per chunk), control methods and events, auto-send of keys to a newly added member, ask-before-sending, wipe on leave, `serve.set` refuses anything inside `vault/`. Notes: [P3-build-notes-step3.md](P3-build-notes-step3.md); security note appended to the S5 review in research.md.
+- **Node:** `ui/lib/keys.js` (checks by name only, scan, install with `.emulator-menu.bak` backup, firmware install into `bis/system/Contents/registered` as Ryujinx does, log mapping, status), `ui/lib/keys-routes.js` (`/api/keys/*`), `ui/lib/keyvault.js` (adds installed files to the vault, installs what arrives: requested items always, auto-sent keys only when this device has none), `ui/assets/keysui.js` (Settings -> Games -> "Switch keys and firmware"), launch error text from `mapRyujinxLog`, firmware version recorded from the log. `validate.js` only has new reason texts: its pass/fail rules are unchanged because the existing test writes a one-line `prod.keys`.
+- **Deviations:** firmware install runs inside the request (no `/api/jobs`); a firmware vault entry is a single `.zip` (a folder is installed but only a `.zip` is added to the vault); the "Open in Ryujinx instead" fallback exists as `POST /api/keys/firmware/ryujinx` (starts Ryujinx with `--install-firmware`, owner answers its dialog) but has no button yet; auto-send covers `prod.keys`/`title.keys` only and only members added after this build first runs.
+- **Open for the owner (security review M1):** the local HTTP API is the only gate for pairing and keys routes; a per-run page secret or a button press should be required before this runs on a shared computer.
+- **Not tested here:** real Ryujinx keys/firmware, the `bis/system/Contents` path (from memory), Flatpak sandbox access.

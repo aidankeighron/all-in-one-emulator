@@ -125,14 +125,14 @@ needs nothing else.
 
 ## 3. S7 keys and firmware vault ([P3-s7-keys-vault.md](P3-s7-keys-vault.md))
 
-- [ ] P3.1 research done (R-RYUFW/R-RYULOG) - tick.
-- [ ] P3.2 [sonnet] `keys.js`, `validate.js` reason texts, `keys-routes.js`; `test/keys-format`, `keys-install`,
+- [x] P3.1 research done (R-RYUFW/R-RYULOG) - tick.
+- [x] P3.2 [sonnet] `keys.js`, `validate.js` reason texts, `keys-routes.js`; `test/keys-format`, `keys-install`,
       `keys-log`. Verify: those tests; captured output has no generated hex.
-- [ ] P3.3 **[opus]** vault (`emu-core::vault`, netd `vault/1`, methods, events, ask-before-sending per owner Q2);
+- [x] P3.3 **[opus]** vault (`emu-core::vault`, netd `vault/1`, methods, events, ask-before-sending per owner Q2);
       Rust tests + `test/vault.test.js`; short vault security note appended to the S5 review in `research.md`.
-- [ ] P3.4 [sonnet] `keysui.js`, toasts, launch-error mapping. Verify: manual run with a generated fake `prod.keys` in a
+- [x] P3.4 [sonnet] `keysui.js`, toasts, launch-error mapping. Verify: manual run with a generated fake `prod.keys` in a
       temp dir (delete it afterwards).
-- [ ] P3.5 [sonnet] S7 spec "As built"; commit `S7: keys and firmware import, private vault between my devices`.
+- [x] P3.5 [sonnet] S7 spec "As built"; commit `S7: keys and firmware import, private vault between my devices`.
 
 ## 4. S11 slice 3 ([P4-s11-slice3.md](P4-s11-slice3.md))
 

@@ -125,7 +125,7 @@ Execution plan: [`plans/round3/`](../round3/HANDOFF.md) (planned 2026-12-11).
 - [ ] Ask the owner README Q3 (relays) and Q5 (auto-send keys) if not answered yet
 - [x] S5 [Identity and pairing](S5-device-identity-pairing.md) steps 1-8 (**[opus]** except UI); commit
 - [x] S6 [Device network](S6-device-network.md) steps 1-8 (**[opus]** core, sonnet UI); commit
-- [ ] S7 [Keys and firmware vault](S7-keys-firmware-vault.md) steps 1-5; commit
+- [x] S7 [Keys and firmware vault](S7-keys-firmware-vault.md) steps 1-5; commit
 - [ ] S11 slice 3: package netd, network/keys Fix-it checks, retire legacy share, remove S0 config mirror (owner OK); commit
 
 ## Round 4: S8, S9 (+ S11 slice 4)

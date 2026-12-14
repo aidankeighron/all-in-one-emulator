@@ -53,6 +53,7 @@ const { createDownloads } = require('./lib/downloads');
 const { createNetSync } = require('./lib/netsync');
 const keysLib = require('./lib/keys');
 const { createKeysRoutes } = require('./lib/keys-routes');
+const { createKeyVault } = require('./lib/keyvault');
 const { createTmdb } = require('./lib/media/tmdb');
 const { serveFile } = require('./lib/serve');
 const { createJournal } = require('./lib/importer/journal');
@@ -208,7 +209,13 @@ setInterval(() => {   // tell netd when a game runs, so downloads wait (and go o
     devices.gameRunning(on).catch(() => { netdGameSent = null; });
 }, 3000).unref();
 let appGameState = null;   // the app's game start/stop callback, given to start()
+const keyVault = createKeyVault({
+    devices, keys: keysLib, configDir: path.dirname(config.configFile), getDataRoot: () => (slotAdapters.get('ryujinx') ? slotAdapters.get('ryujinx').dataRoot() : null),
+    statusFile: () => keysStatusFile(), isGameRunning: () => !!isGameRunning(), onKeysChanged: () => validationCache.clear(), notify: m => console.log(`[KEYS] ${m}`)
+});
+netdSupervisor.on('event', (name, data) => { if (name.startsWith('vault.')) keyVault.onEvent(name, data).catch(() => {}); });
 const keysRoutes = createKeysRoutes({
+    vault: keyVault,
     keys: keysLib, getDataRoot: () => (slotAdapters.get('ryujinx') ? slotAdapters.get('ryujinx').dataRoot() : null), statusFile: () => keysStatusFile(),
     homeSwitchDir: path.join(os.homedir(), '.switch'), isGameRunning: () => !!isGameRunning(),
     onKeysChanged: () => validationCache.clear(),

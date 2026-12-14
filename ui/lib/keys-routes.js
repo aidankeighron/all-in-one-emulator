@@ -19,6 +19,8 @@ function createKeysRoutes({ keys, getDataRoot, statusFile, homeSwitchDir = null,
         if (!url.pathname.startsWith('/api/keys/')) return false;
         try {
             if (route === 'GET /api/keys/status') { sendJson(res, 200, await status()); return true; }
+            const rem = /^GET \/api\/keys\/vault\/remote\/([A-Za-z0-9_-]{1,128})$/.exec(route);
+            if (rem && vault) { sendJson(res, 200, await vault.remoteList(rem[1])); return true; }
             if (req.method !== 'POST') return false;
             const b = await readJson(req).catch(() => ({})) || {};
             switch (url.pathname) {
@@ -31,7 +33,7 @@ function createKeysRoutes({ keys, getDataRoot, statusFile, homeSwitchDir = null,
                     if (!root) return sendJson(res, 400, { error: 'no_ryujinx', message: 'Ryujinx\'s data folder was not found.' }), true;
                     const r = await keys.installKeys({ dataRoot: root, source: b.path, type: b.type });
                     onKeysChanged();
-                    if (vault) await vault.add({ type: b.type === 'prod' ? 'prod.keys' : 'title.keys', label: String(b.label || '').slice(0, 60) || `${b.type}.keys`, absPath: r.installed }).catch(e => log(`[KEYS] vault: ${e.message}`));
+                    if (vault) await vault.add({ type: b.type === 'prod' ? 'prod.keys' : 'title.keys', label: String(b.label || '').slice(0, 60) || `${b.type}.keys`, absPath: r.installed }).catch(e => log(`[KEYS] vault: ${e.code || 'error'}`));
                     sendJson(res, 200, { installed: true, type: r.type, backedUp: r.backedUp, check: r.check }); return true;
                 }
                 case '/api/keys/firmware/install': {
@@ -41,6 +43,7 @@ function createKeysRoutes({ keys, getDataRoot, statusFile, homeSwitchDir = null,
                     const label = String(b.label || '').slice(0, 40).replace(/[^\w .-]/g, '');
                     const r = await keys.installFirmware({ dataRoot: root, source: b.path, label, statusFile: statusFile(), isGameRunning });
                     onKeysChanged();
+                    if (vault && b.path.toLowerCase().endsWith('.zip')) vault.add({ type: 'firmware', label: label || path.basename(b.path), version: label || undefined, absPath: b.path }).catch(e => log(`[KEYS] vault: ${e.code || 'error'}`));
                     sendJson(res, 200, { installed: true, ncaCount: r.ncaCount }); return true;
                 }
                 case '/api/keys/firmware/ryujinx': {
@@ -49,9 +52,20 @@ function createKeysRoutes({ keys, getDataRoot, statusFile, homeSwitchDir = null,
                     const r = await openRyujinxInstaller(b.path);
                     sendJson(res, r.status || 200, r.body || {}); return true;
                 }
+                case '/api/keys/vault/request': {
+                    if (!vault || typeof b.deviceId !== 'string' || typeof b.entryId !== 'string' || b.deviceId.length > 128 || b.entryId.length > 128) return sendJson(res, 400, { error: 'deviceId_and_entryId_required' }), true;
+                    const r = await vault.request(b.deviceId, b.entryId);
+                    onKeysChanged();
+                    sendJson(res, 200, { installed: !!r.installed, type: r.type || (r.entry && r.entry.type) }); return true;
+                }
+                case '/api/keys/vault/answer':
+                    if (!vault || typeof b.requestId !== 'string' || typeof b.allow !== 'boolean') return sendJson(res, 400, { error: 'requestId_and_allow_required' }), true;
+                    sendJson(res, 200, await vault.answer(b.requestId, b.allow)); return true;
+                case '/api/keys/settings':
+                    if (!vault || typeof b.askBeforeSending !== 'boolean') return sendJson(res, 400, { error: 'askBeforeSending_required' }), true;
+                    sendJson(res, 200, await vault.setAsk(b.askBeforeSending)); return true;
                 default: break;
             }
-            if (vault && await vault.handle(route, url, b, res, sendJson)) return true;
             return false;
         } catch (e) { fail(res, e); return true; }
     }
