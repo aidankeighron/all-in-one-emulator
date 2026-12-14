@@ -39,7 +39,7 @@ test('favourite games are listed first, kept between runs, and can be removed', 
         r = await api(port, 'GET', '/api/games');
         assert.deepStrictEqual(r.body.games.map(g => g.title), ['Charlie', 'Alpha', 'Bravo']);
         assert.strictEqual(r.body.games[0].favorite, true);
-        assert.match(fs.readFileSync(path.join(cfgHome, 'all-in-one-emulator', 'config.json'), 'utf8'), /wii\/Charlie\.iso/);
+        { const cf = path.join(cfgHome, 'all-in-one-emulator', 'config.json'); assert.doesNotMatch(fs.existsSync(cf) ? fs.readFileSync(cf, 'utf8') : '', /wii\/Charlie\.iso/); }   // no longer mirrored (owner OK, S11)
 
         r = await api(port, 'POST', '/api/favorites', { path: 'wii/Charlie.iso', favorite: false });
         r = await api(port, 'GET', '/api/games');

@@ -49,5 +49,5 @@ test('media marks do not touch config.json favourites', () => {
     assert.strictEqual(calls.length, 0);
     assert.strictEqual(st.getMark({ id: 'm1', path: 'Movies/x.mkv' }), 'star');
     st.setMark({ id: 'g1', root: 'games', path: 'wii/a.iso' }, 'star');
-    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls.length, 0);   // games are no longer mirrored either (owner OK, S11)
 });

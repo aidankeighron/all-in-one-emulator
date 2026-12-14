@@ -1,6 +1,7 @@
 // Marks (star / backlog / none), last played and watch positions, keyed by item id (watch positions by content key).
-// Lives in <configDir>/items/state.json. For schemaVersion 1 marks and last played are also mirrored into config.json
-// (the old keys), and reads merge both, so an older build keeps working and nothing is lost on rollback.
+// Lives in <configDir>/items/state.json. Marks and last played used to be mirrored into config.json (the old keys); the owner
+// approved stopping that (S11 slice 3). Reads still merge the old keys, so what an older build wrote is not lost; a mark set
+// here is flagged `set` so that clearing it is not undone by an old key that is still in config.json.
 const jsonstore = require('./jsonstore');
 
 const MARKS = ['none', 'star', 'backlog'];
@@ -34,7 +35,8 @@ function createItemState({ file, legacy, now = Date.now, log = console.log, onCh
     return {
         getMark(item) {
             const e = state.items[item.id];
-            return e && MARKS.includes(e.mark) && e.mark !== 'none' ? e.mark : legacyMark(item);
+            if (e && MARKS.includes(e.mark) && (e.mark !== 'none' || e.set)) return e.mark;
+            return legacyMark(item);
         },
         getLastPlayed(item) {
             const mine = (state.items[item.id] && state.items[item.id].lastPlayedAt) || 0;
@@ -43,16 +45,15 @@ function createItemState({ file, legacy, now = Date.now, log = console.log, onCh
         },
         setMark(item, mark) {
             if (!MARKS.includes(mark)) return false;
-            entry(item.id).mark = mark;
+            const e = entry(item.id);
+            e.mark = mark; e.set = true;
             save();
-            if (legacy && (!item.root || item.root === 'games')) legacy.setGameStatus(item.path, mark);   // movies and shows are not in config.json
             changed({ itemId: item.id, field: 'mark', value: mark });
             return true;
         },
         recordPlayed(item, t = now()) {
             entry(item.id).lastPlayedAt = Math.round(t);
             save();
-            if (legacy) legacy.recordLastPlayed(item.path, t);
             changed({ itemId: item.id, field: 'lastPlayedAt', value: Math.round(t) });
             return true;
         },
@@ -65,10 +66,11 @@ function createItemState({ file, legacy, now = Date.now, log = console.log, onCh
             return true;
         },
         setChangeHook(fn) { changeHook = fn; },
-        // from another device (S6): same state, no hook, no config.json mirror
+        // from another device (S6): same state, no hook
         applyMark(item, mark) {
             if (!MARKS.includes(mark)) return false;
-            entry(item.id).mark = mark;
+            const e = entry(item.id);
+            e.mark = mark; e.set = true;
             save();
             return true;
         },

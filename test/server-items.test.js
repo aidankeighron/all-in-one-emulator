@@ -50,7 +50,7 @@ test('items: games carry itemId, kind, categoryId; marks by itemId; GET /api/ite
         r = await api(port, 'GET', '/api/games');
         assert.strictEqual(r.body.games[0].title, 'Bravo');
         assert.strictEqual(r.body.games[0].status, 'star');
-        assert.match(fs.readFileSync(path.join(cfgDir, 'config.json'), 'utf8'), /wii\/Bravo\.iso/);   // mirrored for older builds
+        assert.doesNotMatch(fs.existsSync(path.join(cfgDir, 'config.json')) ? fs.readFileSync(path.join(cfgDir, 'config.json'), 'utf8') : '', /wii\/Bravo\.iso/);   // no longer mirrored (owner OK, S11)
         assert.ok(fs.existsSync(path.join(cfgDir, 'items', 'state.json')));
 
         r = await api(port, 'POST', '/api/favorites', { itemId: 'nope', status: 'star' });

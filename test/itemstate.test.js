@@ -22,26 +22,27 @@ const make = () => {
 };
 const item = { id: 'abc123abc123', path: 'wii/A.iso' };
 
-test('itemstate: marks are mirrored into legacy config keys and survive a restart', () => {
+test('itemstate: marks are no longer mirrored into legacy config keys (owner approved, S11) and survive a restart', () => {
     const c = make();
     const s = c.make();
     s.setMark(item, 'star');
-    assert.deepEqual(c.legacy.d.favorites, ['wii/A.iso']);
+    assert.deepEqual(c.legacy.d.favorites, []);
     s.setMark(item, 'backlog');
-    assert.deepEqual([c.legacy.d.favorites, c.legacy.d.backlog], [[], ['wii/A.iso']]);
+    assert.deepEqual([c.legacy.d.favorites, c.legacy.d.backlog], [[], []]);
     assert.equal(c.make().getMark(item), 'backlog');
     s.setMark(item, 'none');
     assert.equal(c.make().getMark(item), 'none');
     assert.equal(s.setMark(item, 'bogus'), false);
 });
 
-test('itemstate: last played written only to legacy config is still returned; max of both wins', () => {
+test('itemstate: last played in legacy config is still read, but no longer written; max of both wins', () => {
     const c = make();
     const s = c.make();
     c.legacy.d.lastPlayed['wii/A.iso'] = 900;
     assert.equal(s.getLastPlayed(item), 900);
     s.recordPlayed(item, 1200);
-    assert.equal(c.legacy.d.lastPlayed['wii/A.iso'], 1200);
+    assert.equal(c.legacy.d.lastPlayed['wii/A.iso'], 900);
+    assert.equal(s.getLastPlayed(item), 1200);
     c.legacy.d.lastPlayed['wii/A.iso'] = 2000;
     assert.equal(s.getLastPlayed(item), 2000);
 });
@@ -73,4 +74,13 @@ test('itemstate: watch positions are keyed by content key; newer files are never
     const n = c.make();
     n.setMark(item, 'star');
     assert.equal(fs.readFileSync(c.file, 'utf8'), before);
+});
+
+test('itemstate: clearing a mark is not undone by an old key still in config.json', () => {
+    const c = make();
+    c.legacy.d.favorites.push('wii/A.iso');
+    const s = c.make();
+    assert.equal(s.getMark(item), 'star');
+    s.setMark(item, 'none');
+    assert.equal(c.make().getMark(item), 'none');
 });
