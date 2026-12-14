@@ -178,11 +178,14 @@ function createPackagedUpdater() {
         return null;
     }
     const tag = msg => `[UPDATE] ${msg}`;
-    autoUpdater.logger = { info: m => console.log(tag(m)), warn: m => console.warn(tag(m)), error: m => console.error(tag(m)), debug: () => {} };
+    // electron-updater's own messages go to the console and into the updater's debug log (Settings -> System -> Copy debug log)
+    let updater = null;
+    const keep = m => { try { if (updater) updater.note(`updater: ${String(m).slice(0, 400)}`); } catch { /* the log is only a help */ } };
+    autoUpdater.logger = { info: m => { console.log(tag(m)); keep(m); }, warn: m => { console.warn(tag(m)); keep(`warn: ${m}`); }, error: m => { console.error(tag(m)); keep(`error: ${m}`); }, debug: m => keep(`debug: ${m}`) };
     // The portable program has no app-update.yml of its own: the feed is given here (it is only read, never installed from)
     if (kind === 'portable') autoUpdater.setFeedURL({ provider: 'github', ...UPDATE_REPO });
-    return packagedUpdaterLib.createPackagedUpdater({
-        autoUpdater, CancellationToken, kind, currentVersion: app.getVersion(), ...UPDATE_REPO,
+    updater = packagedUpdaterLib.createPackagedUpdater({
+        autoUpdater, CancellationToken, kind, fetchImpl: typeof fetch === 'function' ? fetch : null, currentVersion: app.getVersion(), ...UPDATE_REPO,
         isBusy: () => server.isGameRunning(),
         log: msg => console.log(tag(msg)),
         // electron-updater moved the AppImage to a new (versioned) name: kiosk mode's launcher starts that one from now on
@@ -192,6 +195,7 @@ function createPackagedUpdater() {
         },
         quitAndInstall: () => installUpdate(autoUpdater, kind)
     });
+    return updater;
 }
 
 const kioskLauncher = process.env.EMULATOR_MENU_KIOSK === '1';

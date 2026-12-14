@@ -172,3 +172,14 @@ test('installed copy: GET, check, download and Update use the packaged updater',
     } finally { srv.close(); }
 });
 
+
+test('installed copy: GET /api/system/update/log returns the updater debug log', async () => {
+    const ctl = packaged('nsis');
+    const { server: srv, port } = await server.start({ port: 0, packagedUpdater: ctl.up });
+    try {
+        const r = await api(port, 'GET', '/api/system/update/log');
+        assert.strictEqual(r.status, 200);
+        assert.match(r.body.text, /Emulator Menu update log/);
+        assert.match(r.body.text, /\(nsis\)/);
+    } finally { await new Promise(res => srv.close(res)); }
+});

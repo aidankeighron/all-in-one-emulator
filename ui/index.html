@@ -1358,6 +1358,15 @@
                         </div>
                     </div>
                 </div>
+                <div class="emu-row" id="update-tools" style="display:none">
+                    <div class="info"><div class="name">Update trouble?</div><div class="desc" id="update-tools-desc">Download the new version by hand, or copy the log and send it to be looked at.</div></div>
+                    <div class="setting-actions">
+                        <button class="btn" id="update-hand" style="display:none" onclick="updateByHand()">Download by hand</button>
+                        <button class="btn" onclick="updateShowLog()">Show log</button>
+                        <button class="btn" onclick="updateCopyLog()">Copy log</button>
+                    </div>
+                </div>
+                <textarea id="update-log" readonly style="display:none;width:100%;box-sizing:border-box;height:220px;font:12px/1.4 monospace;white-space:pre"></textarea>
                 <div class="emu-row">
                     <div class="info"><div class="name">First-run setup</div><div class="desc">Games folder, controllers, emulators and install, step by step.</div></div>
                     <div class="setting-actions"><button class="btn" onclick="closeSettings(); SetupUI.show()">Open</button></div>
@@ -3944,7 +3953,12 @@
             else if (i.error && !i.available) text = 'Could not check for updates.';
             else if (i.available && portable) { text = `Version ${i.latest} is out. The portable program does not update itself.`; label = 'Open download page'; action = 'open'; btn.classList.add('primary'); }
             else if (i.available && i.downloaded) { text = `Version ${i.latest} is ready to install.`; label = 'Update'; action = 'install'; btn.classList.add('primary'); desc.style.color = 'var(--wii-blue-deep)'; }
-            else if (i.available && i.phase === 'downloading') { text = `Version ${i.latest}: downloading${pct != null ? ' ' + pct + '%' : '…'}`; btn.disabled = true; label = 'Downloading…'; }
+            else if (i.available && i.phase === 'downloading') {
+                const started = i.progress && i.progress.transferred > 0;
+                text = started ? `Version ${i.latest}: downloading${pct != null ? ' ' + pct + '%' : '…'}` : `Version ${i.latest}: waiting for GitHub… (gives up after 30 seconds)`;
+                btn.disabled = true; label = 'Downloading…';
+            }
+            else if (i.available && i.failed) { text = i.error; label = 'Try again'; action = 'download'; btn.classList.add('primary'); desc.style.color = 'var(--wii-red, #b3261e)'; }
             else if (i.available && i.pausedForGame) { text = `Version ${i.latest} is out. It downloads when the game ends.`; label = 'Check'; }
             else if (i.available) { text = `Version ${i.latest} is out.`; label = 'Download'; action = 'download'; btn.classList.add('primary'); }
             else if (!i.checked) text = '';
@@ -3952,8 +3966,29 @@
             desc.textContent = text;
             desc.title = i.error || '';
             btn.textContent = label; btn.dataset.action = action;
+            const tools = document.getElementById('update-tools'), hand = document.getElementById('update-hand');
+            tools.style.display = portable ? 'none' : '';
+            hand.style.display = i.available && (i.downloadUrl || i.releaseUrl) ? '' : 'none';
             const notes = i.available && i.notes ? `What is new in ${i.latest}:\n${i.notes.split('\n').slice(0, 8).join('\n')}` : '';
             show(job && job.phase === 'failed' ? job.message : notes, !!(job && job.phase === 'failed'));
+        }
+        function updateByHand() {
+            const i = upd.info; if (!i) return;
+            const url = i.downloadUrl || i.releaseUrl;
+            if (url) window.open(url, '_blank');
+        }
+        async function updateLogText() {
+            try { return (await (await fetch('/api/system/update/log')).json()).text || ''; } catch { return 'The menu could not be reached.'; }
+        }
+        async function updateShowLog() {
+            const box = document.getElementById('update-log');
+            if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+            box.value = await updateLogText(); box.style.display = ''; box.scrollTop = box.scrollHeight;
+        }
+        async function updateCopyLog() {
+            const text = await updateLogText();
+            try { await navigator.clipboard.writeText(text); showToast('Update log copied'); }
+            catch { const box = document.getElementById('update-log'); box.value = text; box.style.display = ''; box.select(); showToast('Select the log and copy it (Ctrl+C)'); }
         }
         function updatePollWhileDownloading() {
             clearTimeout(upd.timer);

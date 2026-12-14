@@ -236,3 +236,70 @@ test('plainNotes turns HTML and note lists into text', () => {
     assert.strictEqual(plainNotes([{ version: '1.4.0', note: '<p>x</p>' }]), '1.4.0\nx');
     assert.strictEqual(plainNotes(null), '');
 });
+
+test('a download that gets no answer in 30 s is cancelled, reported, and not started again by itself', async () => {
+    let t = 1000;
+    const { au, up } = make({ extra: { now: () => t } });
+    await up.check();
+    await tick();
+    assert.strictEqual(up.status().phase, 'downloading');
+    t += 31000; up.tick();
+    await tick();
+    const st = up.status();
+    assert.strictEqual(st.phase, 'available');
+    assert.strictEqual(st.failed, true);
+    assert.match(st.error, /did not start/);
+    assert.strictEqual(st.downloadUrl, 'https://github.com/aidankeighron/all-in-one-emulator/releases/download/v1.4.0/Emulator-Menu-Setup-1.4.0.exe');
+    await up.check();                                   // the next check does not start the same download again
+    await tick();
+    assert.strictEqual(au.downloads.length, 1);
+    up.download().catch(() => {});                      // pressing Download does
+    await tick();
+    assert.strictEqual(au.downloads.length, 2);
+});
+
+test('data that stops for 90 s gives the stalled message; data resets the 30 s wait', async () => {
+    let t = 1000;
+    const { au, up } = make({ extra: { now: () => t } });
+    await up.check(); await tick();
+    t += 20000; au.downloads[0].progress(5);
+    t += 40000; up.tick(); await tick();                 // 40 s after the data: still waiting
+    assert.strictEqual(up.status().phase, 'downloading');
+    t += 51000; up.tick(); await tick();
+    assert.match(up.status().error, /no data for 90 seconds/);
+});
+
+test('a cancel that does not end the hung request is forced after 5 s, so the screen is not stuck', async () => {
+    let t = 1000;
+    const au = fakeAutoUpdater();
+    au.downloadUpdate = () => new Promise(() => {});    // never answers, ignores the cancel
+    const { up } = make({ au, extra: { now: () => t } });
+    await up.check(); await tick();
+    const pending = up.download();
+    pending.catch(() => {});
+    t += 31000; up.tick();
+    assert.strictEqual(up.status().phase, 'downloading');
+    t += 6000; up.tick(); await tick();
+    assert.strictEqual(up.status().phase, 'available');
+    assert.match(up.status().error, /did not start/);
+    await assert.rejects(pending, /did not start/);
+});
+
+test('the debug log has the versions, the state and the events, and the probe is written to it', async () => {
+    const calls = [];
+    const fetchImpl = async (url, opts) => {
+        calls.push(`${opts.method || 'GET'} ${url}`);
+        return opts.method === 'HEAD'
+            ? { status: 302, headers: { get: h => (h === 'location' ? 'https://objects.example.com/file' : null) } }
+            : { status: 206, headers: { get: () => '1' }, arrayBuffer: async () => new ArrayBuffer(1) };
+    };
+    const { up } = make({ extra: { fetchImpl } });
+    await up.check(); await tick(); await tick();
+    const text = up.debugLog();
+    assert.match(text, /version 1\.3\.1 \(nsis\)/);
+    assert.match(text, /latest 1\.4\.0/);
+    assert.match(text, /update available: 1\.4\.0/);
+    assert.match(text, /probe github\.com: HTTP 302/);
+    assert.match(text, /probe objects\.example\.com: HTTP 206/);
+    assert.strictEqual(calls.length, 2);
+});

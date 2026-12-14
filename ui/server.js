@@ -1153,6 +1153,7 @@ async function handleSystem(route, req, res) {
         // Software update. A git checkout pulls (lib/updater.js); an installed copy uses GitHub Releases (lib/packagedupdater.js).
         // GET answers the shape written in plans/console-platform/S13-release-install-update.md ("As built", step 5).
         if (route === 'GET /api/system/update') return sendJson(res, 200, await updateView(false)), true;
+        if (route === 'GET /api/system/update/log') return sendJson(res, 200, { text: packagedUpdater ? packagedUpdater.debugLog() : 'This copy updates with git: there is no update log.' }), true;
         if (route === 'POST /api/system/update/check') return sendJson(res, 200, await updateView(true)), true;
         if (route === 'POST /api/system/update/download') {
             // Installed copies download by themselves when no game runs; this starts it now (Settings), same refusals as Update
