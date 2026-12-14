@@ -87,7 +87,7 @@ function clockCheck(i) {
     const base = { id: 'clock', title: 'Clock' };
     if (!i.hasIdentity) return { ...base, status: 'unknown', message: NOT_SET_UP };
     if (i.refused) return { ...base, status: 'fail', message: 'Set the clock automatically: another device refused changes because this clock is far off.' };
-    const sk = Number(i.skewMs);
+    const sk = i.skewMs == null ? NaN : Number(i.skewMs);
     if (!Number.isFinite(sk)) return { ...base, status: 'unknown', message: 'No other device has been compared yet' };
     const mins = Math.round(Math.abs(sk) / 60000);
     if (Math.abs(sk) <= 60000) return { ...base, status: 'ok', message: 'The clock matches the other devices' };

@@ -145,7 +145,7 @@ needs nothing else.
 
 ## 5. Browser drive ([P5-browser-drive.md](P5-browser-drive.md))
 
-- [ ] P5 [sonnet] two servers + fake LAN + headless Chromium + fake pad, checks 1-15; fix what breaks; record in S5/S6
+- [x] P5 [sonnet] two servers + fake LAN + headless Chromium + fake pad, checks 1-15; fix what breaks; record in S5/S6
       (and S7) "As built". Verify: no `pageerror`; nothing generated committed.
 
 ## Finish

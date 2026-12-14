@@ -100,3 +100,7 @@ test('keys and firmware checks never carry a path or a key', () => {
     assert.equal(ok.status, 'ok');
     assert.match(ok.message, /18\.1\.0/);
 });
+
+test('clock check: no data is unknown, not ok', () => {
+    assert.equal(F.clockCheck({ hasIdentity: true, skewMs: null }).status, 'unknown');
+});

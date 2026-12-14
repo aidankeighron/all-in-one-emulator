@@ -180,3 +180,5 @@ Stored in `<configDir>/downloads.json` (schemaVersion 1).
 
 Hub, invites, quotas, admin app (dropped). Home node (not designed now; a `preferredSource` flag can be added later).
 LAN streaming (S8).
+
+(P5 drive: see the S5 spec, "P5 browser drive". Keys screen opened with no errors; nothing real imported.)

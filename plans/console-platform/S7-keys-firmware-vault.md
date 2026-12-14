@@ -116,3 +116,5 @@ type VaultOffer = { deviceId: string; entries: Omit<VaultEntry, 'file'>[] };   /
 ## Not in S7
 
 Google Drive or any cloud (dropped), sharing keys with anyone outside the owner's group (never).
+
+(P5 drive: see the S5 spec, "P5 browser drive". Keys screen opened with no errors; nothing real imported.)

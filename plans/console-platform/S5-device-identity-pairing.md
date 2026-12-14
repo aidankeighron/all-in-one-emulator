@@ -213,3 +213,21 @@ Details and check results: [`plans/round3/P1-build-notes-steps2-5.md`](../round3
 ## Not in S5
 
 Accounts, invites for other people, quotas, admin roles (all dropped). Networking itself (S6).
+
+### P5 browser drive (2026-12-14)
+
+Headless Chromium (Playwright) against two `npm run server` instances (own HOME/XDG_CONFIG_HOME/PORT 3101 and 3102, `EMU_NETD_BIN` debug
+build with `test-lan`, shared fake LAN dir). Script, temp dirs and screenshots stayed in the scratchpad; nothing committed. Driven through
+the page's own `fetch` (so Origin/Host pass `allowed(req)`) plus the real Settings, My devices and keys overlays; no real keys, firmware,
+games or movies, no relays.
+- Passed: status before setup is "not set up" and starts nothing; create group; B's code session appears on A; right code reaches the
+  6-digit SAS on both with the same digits; both accept -> 2 members each; A's fake game appears on B as a remote tile, downloads and
+  has the identical sha256; peer online/direct; Network checks render; keys screen opens; My devices overlay lists the other device;
+  remove works on A; no page errors; no 8-digit code or token in either log; no emu-netd left after the servers stopped.
+- Found and fixed: `clockCheck` said "ok" when no clock data existed (`Number(null)` is 0); now `unknown` (S11 test added).
+- Not a defect: a wrong code returns `phase: "busy"` and the failure arrives later through the pair status, not in the POST reply.
+- Differs from the spec: after A removes B, B does **not** learn it was removed (it stays "in the group" with no members changing).
+  netd closes connections from removed devices with 403 by design (`net.rs`), so the removal op never reaches B. B simply stops
+  syncing. The owner should decide whether a removed device should be told (it would see the group's ops) or just use Leave on B.
+- Not tested: QR scan by a phone, real LAN mDNS between two machines, relays or Tailscale, pad-only navigation, the keyboard pass,
+  wrong-code x3 re-roll in the UI, the SAS cancel path in the UI.
