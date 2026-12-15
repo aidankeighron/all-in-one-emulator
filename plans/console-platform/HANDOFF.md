@@ -131,7 +131,7 @@ Execution plan: [`plans/round3/`](../round3/HANDOFF.md) (planned 2026-12-11).
 ## Round 4: S8, S9 (+ S11 slice 4)
 
 - [x] Owner answers README Q1 (platform) and Q2 (Wii games on phone): answered 2026-12-15, Android only, Dolphin on Android; Q4: Tailscale is not "home" for streaming
-- [ ] Research R-SUNSHINE, R-MOBILE, R-DOLPHIN-ANDROID (R-IOS-BG dropped: Android only)
+- [x] Research R-SUNSHINE, R-MOBILE, R-DOLPHIN-ANDROID (R-IOS-BG dropped: Android only) -> `research.md` Round 4: Sunshine LAN-only via upnp off + web UI `pc` + `bind_address` + firewall (its "lan" includes 100.64/10); Kotlin+Compose over UniFFI with an emu-netd lib split, UIDT downloads, targetSdk 37 `ACCESS_LOCAL_NETWORK`; Dolphin via explicit intent to MainActivity with a content URI + read grant; 4 owner questions
 - [ ] S8 [LAN streaming](S8-lan-streaming.md); commit
 - [ ] S9 [Native mobile app](S9-native-mobile-app.md) (**[opus]** core/FFI/service/daemon input); commit
 - [ ] S11 slice 4: Sunshine install/check, mobile build notes; commit

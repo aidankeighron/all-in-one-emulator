@@ -393,3 +393,304 @@ the auto-send then delivers the keys to it with no further step. Recommendation 
 client is the supervisor): before S7 ships on multi-user machines, require the per-run page secret from M1 on
 `POST /api/devices/pair/*` and `POST /api/keys/*`, and keep "Ask me before sending keys" as the owner's own extra lock
 (default off per the owner). Status: **open, owner decision** (same as M1).
+
+---
+
+# Round 4 research (2026-12-15, planner session)
+
+Scope follows the owner answers of 2026-12-15 (README): **Android only**, Wii games are **played locally with Dolphin on
+Android**, and **Tailscale is not "home"**: streaming is strictly a LAN direct path. Checked live: LizardByte Sunshine
+docs, Sunshine `master` source (`src/confighttp.cpp`, `src/network.cpp`, `src/nvhttp.cpp`, `src/stream.cpp`,
+`src/entry_handler.cpp`, `src/config.cpp` via raw.githubusercontent.com), Moonlight Android `master` source (manifest,
+`ShortcutTrampoline.java`, `AppView.java`, `Game.java`, `app/build.gradle`), Dolphin `master` Android source (manifest,
+`StartupHandler.kt`, `EmulationActivity.kt`, `app/build.gradle.kts`), Dolphin's update API, Android developer docs
+(local network permission, foreground service types and timeouts, UIDT jobs, developer verification), iroh Kotlin docs,
+UniFFI docs, crates.io API. **Not reachable:** api.github.com (session not bound to those repos), so Sunshine's exact
+latest release tag and which release first has the `pairing_id` PIN API were not confirmed. "(memory)" = not re-checked.
+
+**R-IOS-BG: dropped** (owner answer Q1, Android only). No iOS research or work in Round 4.
+
+## R-SUNSHINE: install on Windows and Linux, API and pairing, LAN-only enforcement, Moonlight launch on Android
+
+**Question.** How does the menu install and detect Sunshine on Windows and Linux, which config keys and API calls it
+uses for app entries and Moonlight pairing, how it keeps Sunshine strictly LAN (Tailscale excluded), and how the
+Android app opens Moonlight on a given host and app.
+
+**Findings.**
+- **Versions.** Sunshine uses date versions (`vYYYY.MDD.HHMMSS`). 2026 releases include v2026.413 (Vulkan encode),
+  **v2026.516.143833** (critical security fixes, new Windows MSI/WiX installer, Linux XDG portal/PipeWire/KWin capture,
+  "bind to a specific network interface"), and v2026.817.185037 ("critical security updates"); a later release
+  mentions Virtual HID Driver 2026.914. NVD lists about 11 CVEs for the package. The exact latest tag was not
+  confirmed (api.github.com blocked).
+- **Windows install.** MSI (x64, ARM64) is the recommended installer and runs Sunshine **as a service** by default
+  (install logs in `%TEMP%\Sunshine\logs\install\`). A "lite" zip exists (unsupported; firewall and service scripts in
+  `scripts\` must be run as admin). winget id **`LizardByte.Sunshine`** (community repo; can lag the GitHub release).
+  Config and `apps.json` live in `%ProgramFiles%\Sunshine\config`. ViGEmBus is listed as end of life; the new Virtual
+  HID Driver is a paid add-on (Sunshine docs).
+- **Linux install.** Distro packages (deb/rpm from LizardByte's Cloudsmith repo or GitHub releases, Fedora Copr, Arch
+  pacman repo) are recommended. **Flatpak `dev.lizardbyte.app.Sunshine`** and **AppImage** (`--install`, glibc 2.35+)
+  **do not support KMS capture** (Flatpak uses NVFBC on X11 or the XDG portal on Wayland; HDR capture needs KMS).
+  Flatpak needs `additional-install.sh` re-run after each install/update to sync privileged udev rules. User service:
+  `systemctl --user --now enable app-dev.lizardbyte.app.Sunshine` (alias `sunshine.service`). Input problems: add the
+  user to the `input` group. Config in `~/.config/sunshine`. KMS capture on a distro package needs
+  `setcap cap_sys_admin+p` on the binary (memory; not on the docs page read). Flatpak app commands must be wrapped in
+  `flatpak-spawn --host` to start host programs (memory).
+- **Credentials.** The web UI (`https://localhost:47990`, self-signed cert) asks for a username/password on first run.
+  The CLI has `sunshine --creds <user> <pass>` (source: `entry_handler.cpp` `creds()` -> `save_user_creds`), which
+  overwrites the stored credentials.
+- **Config keys (docs + `config.cpp`).** `origin_web_ui_allowed` = `pc` | `lan` (default) | `wan`; `upnp` (default
+  off); `address_family` = `ipv4` (default) | `both`; `port` (base 47989; others derive from it); **`bind_address`**
+  (empty = all interfaces; e.g. `192.168.1.100`; `127.0.0.1` = loopback only); `lan_encryption_mode` 0/1/2 (default 0),
+  `wan_encryption_mode` (default 1); `external_ip`; `file_apps` (`apps.json`); `credentials_file`
+  (`sunshine_state.json`). Streaming ports (memory): TCP 47984/47989/47990/48010, UDP 47998-48000.
+- **Sunshine's "lan" includes Tailscale.** `src/network.cpp` `lan_ips_v4` = 192.168/16, 172.16/12, 10/8,
+  **100.64.0.0/10** (RFC 6598, i.e. Tailscale/CGNAT), 169.254/16; v6 fc00::/7, fe80::/64. So
+  `origin_web_ui_allowed = lan` and `lan_encryption_mode` treat a tailnet peer as LAN. This differs from S8's rule.
+- **No address gate on streaming.** `nvhttp.cpp` (pairing/serverinfo/launch, ports 47984/47989) only binds to
+  `get_bind_address()`; `stream.cpp`/`rtsp.cpp` use the address only to choose the encryption mode. There is **no
+  setting that refuses a WAN or tailnet client for streaming**. LAN-only has to come from binding, firewall and no
+  port forwarding.
+- **API (`confighttp.cpp` master, docs "latest").** Basic auth with the web UI credentials on every call except
+  `GET /api/configLocale`. CSRF: browsers need `X-CSRF-Token` for cross-origin POST/DELETE; **non-browser requests
+  without Origin/Referer are exempt**. Routes: `GET/POST /api/apps` (POST with `index: -1` creates, current index
+  updates), `DELETE /api/apps/{i}`, `POST /api/apps/close`, `GET /api/clients/list`, `POST /api/clients/unpair`,
+  `unpair-all`, `update`, `GET/POST /api/config` (POST saves non-default values), `POST /api/restart`, `GET /api/logs`,
+  `POST /api/password`, `GET /api/virtual-input/status`, `GET/POST /api/permissions*`, and **PIN pairing**:
+  `GET /api/pin` lists pending pairing requests, `POST /api/pin {pairing_id (32 hex), pin, name}` completes one
+  (blocks up to `ping_timeout`; `{"status":false}` on wrong PIN/timeout), `DELETE /api/pin {pairing_id}` cancels.
+  Older releases and mirrored docs show `POST /api/pin {pin, name}` without `pairing_id`; which release switched is
+  **unverified**.
+- **Moonlight Android** (master, versionName 12.2, minSdk 21, targetSdk 36, package **`com.limelight`**; root build
+  `com.limelight.root`). Exported **`com.limelight.ShortcutTrampoline`** (noHistory) takes string extras **`UUID`**
+  (host uniqueid) or **`Name`** (host name as stored in Moonlight), and **`AppId`** or **`AppName`**, optional boolean
+  `HDR`. It looks the host up in Moonlight's own database, so the **host must already be paired in Moonlight**;
+  without an app extra it opens the host's app list. There is no intent to pair or add a host. `PcView` is the launcher.
+
+**Recommendation (what the code must do).**
+- **Install (S11 slice 4).** Windows: if `winget` exists, offer `winget install -e --id LizardByte.Sunshine`;
+  otherwise open the official GitHub release page for the MSI (never bundle or mirror it). Linux: detect the distro and
+  show the matching official command (deb/rpm/pacman repo), Flatpak as the fallback with a "no KMS capture, run
+  additional-install.sh" note; never run sudo for the owner. Fix-it check: Sunshine version older than the newest
+  security release the menu knows of -> "update Sunshine" (the menu stores a minimum version, bumped by hand).
+- **Detect.** Windows: `%ProgramFiles%\Sunshine\sunshine.exe` and the service (service name from memory:
+  `SunshineService`, confirm on a real install). Linux: `sunshine` on PATH, `flatpak info dev.lizardbyte.app.Sunshine`,
+  the systemd user unit. Then `GET https://127.0.0.1:47990/api/config` (TLS accepted for loopback only).
+- **Credentials.** Ask the owner once for the Sunshine web UI username/password and store them with the S5 wrap key
+  (same as other netd secrets). **Do not** use `sunshine --creds` (it silently replaces the owner's password).
+- **LAN-only, enforced by the menu (S8 [opus] item), in this order:**
+  1. `upnp = disabled` (check and patch).
+  2. **`origin_web_ui_allowed = pc`** (not `lan`, because Sunshine's `lan` includes 100.64.0.0/10). The menu and the
+     phone app never need the web UI from another device: the phone sends PINs through the menu.
+  3. **`bind_address` = the host's current LAN IPv4** (`address_family = ipv4`). This keeps nvhttp/stream off the
+     Tailscale interface address. Re-check at every menu start; if the LAN address changed, patch and
+     `POST /api/restart`. Tell the owner to use a DHCP reservation. Caveat: a Tailscale **subnet router or exit node**
+     that advertises the home subnet can still route to the LAN IP; Fix-it warns when `tailscale status --json` shows
+     advertised routes (detection **unverified**).
+  4. Firewall: Windows rule for Sunshine's ports with `remoteip` limited to `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,
+     169.254.0.0/16,fe80::/10,fc00::/7` (needs an elevation prompt; check only if the owner says no). Do not use
+     `LocalSubnet`: whether it covers the Tailscale adapter's subnet is **unverified**. Linux: check only and show a
+     ufw/nft example; no automatic firewall changes.
+  5. `lan_encryption_mode = 1` (encrypt when the client supports it).
+  Apply config through `POST /api/config` while Sunshine runs; when it is stopped, patch `sunshine.conf` directly with
+  a `.emulator-menu.bak` backup (`test/sunshine-config.test.js` on fixtures). Never suggest port forwarding.
+- **App entries.** Use `POST /api/apps` (index -1 to add; find ours by name to update). Entry "Emulator Menu" runs the
+  menu in console mode; per-game entries later call the menu's launch API. On Flatpak Sunshine wrap commands in
+  `flatpak-spawn --host`. apps.json field names (`name`, `cmd`, `detached`, `prep-cmd`, `auto-detach`, `wait-all`,
+  `image-path`) are from memory: read `GET /api/apps` output on a real install before writing.
+- **Pairing Moonlight.** The phone (or TV) shows Moonlight's 4-digit PIN; the owner types it in our phone app or on
+  the menu's on-screen keypad; the menu calls `GET /api/pin`, picks the single pending request (or asks which), and
+  posts `{pairing_id, pin, name}`. If `GET /api/pin` is missing (older Sunshine), fall back to `{pin, name}`; if both
+  fail, open `https://localhost:47990/pin`. Only from member devices on the LAN (S8 rule).
+- **Launch Moonlight from the phone app.** Explicit intent to `com.limelight/com.limelight.ShortcutTrampoline` with
+  `UUID` = Sunshine's uniqueid (read from `sunshine_state.json` on the host and sent in the device record; **field
+  location unverified**) or `Name` = the host name, plus `AppName` = our Sunshine app name. Declare
+  `<queries><package android:name="com.limelight"/></queries>`. If Moonlight is missing, open its Play Store page; if
+  the host is not paired in Moonlight, show "Pair Moonlight first" and the PIN flow above. Before launching, the phone
+  checks the S8 LAN rule itself (Wi-Fi, private address, direct path) so a refusal is explained before Moonlight opens.
+
+**Not verified.** Latest Sunshine release tag and the release that introduced `pairing_id`; silent MSI flags; Windows
+service name; whether `bind_address` fully avoids the Tailscale adapter on Windows; `sunshine_state.json` uniqueid
+field; apps.json field names in current releases; the setcap and flatpak-spawn notes (memory).
+
+**Sources.** https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2configuration.html ·
+https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2api.html ·
+https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2getting__started.html ·
+Sunshine master source `src/{confighttp,network,nvhttp,stream,rtsp,config,entry_handler}.cpp` (raw.githubusercontent.com,
+2026-12-15) · https://github.com/LizardByte/Sunshine/releases (via search) ·
+https://www.gamingonlinux.com/2026/05/sunshine-game-streaming-tool-adds-vulkan-encoding-plus-xdg-pipewire-and-kwin-direct-screencast-capture/ ·
+https://winstall.app/apps/LizardByte.Sunshine · Moonlight Android master `app/src/main/AndroidManifest.xml`,
+`ShortcutTrampoline.java`, `AppView.java`, `Game.java`, `app/build.gradle`.
+
+## R-MOBILE: Android app framework, shared Rust core, background transfers, local network, QR, touch controller
+
+**Question.** Which framework for an Android-only app that must reuse the Rust protocol code (emu-core plus the iroh
+networking now in emu-netd); how to run long downloads in the background within current Android limits; what Android
+17's local network permission means for mDNS, iroh direct paths and the LAN-only rule; QR scanning; and the input path
+from a phone touch pad to the desktop's controller daemon.
+
+**Findings.**
+- **Shared code today.** `crates/emu-core` is explicitly "no networking, no tokio" (identity, group, pairing, catalog,
+  transfer, vault, wire). iroh (`1.7`, `tls-ring`), `mdns-sd 0.22`, `iroh-mdns-address-lookup 0.6`, `if-addrs` and the
+  mesh/blob/vault protocol handlers live in the **`emu-netd` binary crate** (`main.rs`, no `lib.rs`). A phone build
+  cannot reuse them without a library split.
+- **Bindings.** `uniffi` **0.33.0** (2026-11-25). Kotlin bindings use JNA (`net.java.dev.jna:jna` >= 5.12 as `@aar`)
+  and kotlinx-coroutines >= 1.6 for async (Rust `async fn` -> Kotlin `suspend`). Rust threads calling back into Kotlin
+  should attach once (`jni` crate) to avoid per-call attach cost. `cargo-ndk` 4.1.2 builds `jniLibs` per ABI.
+  `jni` 0.22.5 is the hand-written JNI alternative.
+- **iroh on Android.** n0 publishes Kotlin bindings (`computer.iroh:iroh` 1.0.0, from iroh-ffi via UniFFI) but the
+  Maven artifact is single-platform; **Android requires a source build** (ABIs aarch64, armv7, i686, x86_64, NDK via
+  `.cargo/config.toml`). n0's advice: **run iroh in a foreground service**, Android suspends background sockets; on
+  backgrounding call `shutdown()`, keep the secret key, re-bind on return. Community reports (iroh-kmp, jffi):
+  JNA-based UniFFI skips `JNI_OnLoad`, and **hickory-resolver (used by iroh) needs the Android context
+  (`ndk-context`) or the app crashes with "android context was not initialized"**; one project reports UniFFI async
+  calls never completing on Android with the n0 artifact (iroh-kmp uses Gobley, iroh 1.5.0, NDK 28.2). Our netd turns
+  off n0 DNS publishing, but whether hickory is still initialised on that path is **unverified**.
+- **Other frameworks** (memory): Flutter + flutter_rust_bridge, React Native + uniffi-bindgen-react-native, KMP +
+  Gobley. All add a second UI runtime or plugin layer, while every hard part here (foreground services, UIDT jobs,
+  SAF, explicit intents to Dolphin/Moonlight, Media3, permissions) is a plain Android/Kotlin API.
+- **Background transfers.**
+  - `dataSync` foreground service: Android 15+ allows **6 hours per 24 h** (shared by all dataSync services of the app),
+    then `onTimeout()`; must `stopSelf()` within seconds or the app crashes; cannot start from `BOOT_COMPLETED`;
+    the limit resets when the user brings the app to the foreground.
+  - **User-initiated data transfer (UIDT) jobs** (Android 14+, API 34): `JobInfo.Builder.setUserInitiated(true)`,
+    `RUN_USER_INITIATED_JOBS` permission, required network constraint, `setEstimatedNetworkBytes`, notification via
+    `setNotification()`; may run "for an extended period as system conditions allow"; not subject to standby-bucket
+    quotas; scheduled only while the app is visible; can be stopped by the system (constraint lost, thermal, memory)
+    and retried, so state must be persisted; no Jetpack wrapper; below API 34 use WorkManager long-running worker
+    (a dataSync foreground service). Google's own example is "download a file".
+  - `connectedDevice` FGS: for talking to a local device over a network connection; needs
+    `CHANGE_WIFI_MULTICAST_STATE` (or similar) declared. `mediaPlayback` for background playback.
+- **Local network permission (Android 17, API 37).** Apps **targeting SDK 37** have the local network **blocked by
+  default** and must declare and request **`ACCESS_LOCAL_NETWORK`** (runtime, `NEARBY_DEVICES` group; already granted
+  if another group permission is). It applies to **all** sockets: outgoing/incoming TCP, UDP unicast/multicast/
+  broadcast, mDNS, `.local` resolution. Denied: TCP times out, UDP gets `EPERM`. Exception: addresses picked through
+  `NsdManager` with `FLAG_SHOW_PICKER` (one device, chosen in a system dialog). Apps targeting < 37 keep implicit
+  access through `INTERNET` and must not request it. (Dolphin master already declares `ACCESS_LOCAL_NETWORK`.)
+- **Distribution.** Google developer verification starts on certified devices from 2026-09-30 in some regions,
+  globally in 2027. **ADB installs are exempt**; a free **limited-distribution account (up to 20 devices, no ID)** and
+  an "advanced flow" for unverified apps exist. Play policy also expects 16 KB page-size support for apps targeting
+  Android 15+ (memory; NDK r28+ aligns by default).
+- **QR scanning** (R-QRLIB, unchanged): Google code scanner (`play-services-code-scanner`) scans without the camera
+  permission; ML Kit for a custom view; ZXing/zxing-cpp for phones without Play services.
+
+**Recommendation (what the code must do).**
+- **Framework: native Kotlin + Jetpack Compose, Rust core through UniFFI 0.33 (proc-macro / library mode, not UDL).**
+  No Flutter/React Native/KMP: Android only, and all platform-deep parts are Kotlin APIs.
+- **Rust layout (S9 [opus], first step).** Split `emu-netd` into a library (new crate `crates/emu-net`, or
+  `emu-netd/src/lib.rs` + thin `main.rs`) holding the iroh endpoint, mesh, blob/stream/input/control handlers and the
+  LAN rule; `emu-netd` (desktop sidecar, control socket) and `crates/emu-mobile-ffi` (UniFFI facade, `cdylib`) both
+  depend on it. One protocol implementation, as S9 requires. The FFI owns a tokio runtime; Kotlin sees a small API:
+  `start(dataDir, wrapKey)`, `stop()`, `pairApprove(qr)`, `catalog()`, `download(contentKey, destFd/uri)`,
+  `streamUrl(contentKey)` (localhost proxy per S8), `sendPad(frame)`, `sendText(...)`, and **one callback interface
+  for events** (progress, peers, path changes). Initialise `ndk-context` from Kotlin (`Application.onCreate`, a tiny
+  JNI init exported by the FFI crate) before `start`. Build arm64-v8a + x86_64 (emulator) with cargo-ndk and NDK r28+.
+  Device secrets: Android Keystore AES key wraps the netd secrets file (the Android counterpart of R-SAFESTORAGE).
+- **Process model.** Endpoint up while the app is visible; **downloads = UIDT jobs** (minSdk below 34 falls back to a
+  WorkManager dataSync worker), resumable from the S6 per-chunk state so a stopped job continues. Touch-pad / remote
+  sessions = `connectedDevice` FGS only while a session is open. Movie playback = Media3 `MediaSessionService`
+  (`mediaPlayback`). No always-on service and no boot start.
+- **Local network.** **Target SDK 37** and request `ACCESS_LOCAL_NETWORK` during onboarding with a plain rationale
+  ("find and reach your own devices at home"). Without it the app still works away from home through relays, but S8
+  streaming and the touch pad are refused (relay path) - say so in the UI. Hold a `WifiManager.MulticastLock` while
+  mDNS discovery runs (declare `CHANGE_WIFI_MULTICAST_STATE`). Keep Rust mDNS (`mdns-sd`, iroh mDNS lookup) for
+  parity with the desktop; switch to `NsdManager` only if raw multicast proves unreliable on real phones (unverified).
+- **minSdk 29 (Android 10) / targetSdk 37** (owner question below). **Distribution:** signed APK from the S13 release
+  workflow, installed by `adb install` or the owner's limited-distribution account; Play Store not needed.
+- **QR:** Google code scanner, ZXing fallback (as R-QRLIB).
+- **Touch-controller path.** Compose touch pad (and any Bluetooth pad held by the phone, read via Android `InputDevice`)
+  -> `sendPad(RemotePadFrame)` at 60-120 Hz (cheap JNA call) -> Rust sends a **QUIC datagram** on `emumenu/input/1`
+  (latest frame wins, no retries; LAN rule checked when the session opens and on every path change) -> desktop netd.
+  **Recommend netd forwards frames straight to the daemon's localhost control socket** (`AttachRemotePad` /
+  `RemotePadState` / `DetachRemotePad`, S9) instead of through Node, to save a hop; Node only gets "phone pad attached"
+  events for the UI chip. Fallback when the daemon is not running: netd -> Node -> page as menu navigation only.
+- **Test harness.** `cargo test -p emu-mobile-ffi` on the host; Android instrumented test on an x86_64 emulator
+  talking to a desktop netd on the host at `10.0.2.2` with an explicit address (mDNS does not cross the emulator NAT).
+
+**Not verified.** Exact iroh 1.7 datagram API names; whether hickory/`ndk-context` is touched with n0 DNS off;
+`if-addrs`/netwatch behaviour under Android's netlink restrictions; UniFFI async hang report (seen with the n0 artifact,
+not with our own crate); 16 KB page rule details; real touch-pad latency on Wi-Fi.
+
+**Sources.** https://developer.android.com/privacy-and-security/local-network-permission ·
+https://developer.android.com/develop/background-work/services/fgs/service-types ·
+https://developer.android.com/develop/background-work/services/fgs/timeout ·
+https://developer.android.com/develop/background-work/background-tasks/data-transfer-options ·
+https://developer.android.com/develop/background-work/background-tasks/uidt ·
+https://developer.android.com/developer-verification/guides/faq · https://docs.iroh.computer/languages/kotlin ·
+https://github.com/Tlaster/iroh-kmp/wiki · https://docs.rs/crate/jffi/0.4.22 ·
+https://mozilla.github.io/uniffi-rs/latest/kotlin/gradle.html · https://developers.google.com/ml-kit/code-scanner ·
+crates.io API (uniffi, cargo-ndk, jni, iroh; 2026-12-15) · repo `crates/emu-core/Cargo.toml`, `crates/emu-netd/Cargo.toml`.
+
+## R-DOLPHIN-ANDROID: installing Dolphin, opening a game from our storage, versions, input
+
+**Question.** How the phone app gets Dolphin installed, how it hands a downloaded Wii/GameCube file to Dolphin and
+starts it, which storage location works for both apps, what Dolphin requires, and how the owner controls the game.
+
+**Findings (Dolphin master source unless noted).**
+- **Package `org.dolphinemu.dolphinemu`**, minSdk **24** (Android 7.0), targetSdk 37, **ABIs arm64-v8a and x86_64
+  only** (no 32-bit), requires **OpenGL ES 3.0** (`uses-feature glEsVersion 0x00030000`); Vulkan is the other backend
+  (memory). Latest release from Dolphin's update API: **2609b** (2026-11-08, hotfix of release 2609). Official
+  distribution: Google Play and APKs on dolphin-emu.org/download (memory for Play).
+- **Exported activities:** `.ui.main.MainActivity` (MAIN/LAUNCHER, no data filter), `.ui.main.TvMainActivity`,
+  `.activities.AppLinkActivity` (VIEW on Dolphin's own scheme). There is **no VIEW/mime filter for game files**, so
+  generic "Open with" does not work: use an **explicit intent to MainActivity**.
+- **Intent contract** (`utils/StartupHandler.kt` `getGamesFromIntent`, called from `MainActivity.onCreate`), priority:
+  1. `intent.clipData` with several content URIs (multi-disc), 2. **`intent.data` = one content URI**,
+  3. extra `AutoStartFiles` (String[] raw paths), 4. extra `AutoStartFile` (String raw path). Source comment: content
+  URIs are for scoped storage and win over raw paths; raw paths are for old Dolphin versions. MainActivity then calls
+  `EmulationActivity.launch(..., fromIntent = true)`, which finishes MainActivity and starts `EmulationActivity` with
+  `SelectedGames`. A 2023 bug where intent launches crashed in >50% of cases was fixed in 5.0-19459.
+- **Storage.** Dolphin opens content URIs through the ContentResolver (scoped storage). Its own data (saves, NAND,
+  settings) stays in Dolphin's directory, so the game file can be read-only.
+- **Input** (memory, not re-checked): on-screen touch overlay for GameCube pad and emulated Wii Remote (with Nunchuk /
+  Classic Controller layouts), Wii Remote pointer from touch or the gyroscope, and physical Bluetooth/USB gamepads
+  mapped in Dolphin's controller settings. Real Wii Remote passthrough is not available on Android. Another app cannot
+  inject input into Dolphin without accessibility or root.
+
+**Recommendation (what the code must do).**
+- **Install.** The phone app checks `PackageManager` for `org.dolphinemu.dolphinemu` (declare it in `<queries>`); if
+  missing, open its Play Store page, with the dolphin-emu.org download page as the link for phones without Play. No
+  `REQUEST_INSTALL_PACKAGES`, no mirrored APK. Show "needs a 64-bit phone with OpenGL ES 3.0" when the phone is 32-bit
+  only (`Build.SUPPORTED_64_BIT_ABIS` empty).
+- **Where games go.** Default `dest: 'app'` = app-specific storage (`getExternalFilesDir("games/wii")`), served to
+  Dolphin through our **FileProvider**. Optional `dest: 'saf-folder'` = a folder the owner picks once
+  (`ACTION_OPEN_DOCUMENT_TREE`, persisted permission), which the owner can also add to Dolphin's own game list so games
+  show up inside Dolphin. Downloads write straight into the destination (temp name, rename after the S6 sha256 check).
+  Warn that app-specific storage is removed when our app is uninstalled.
+- **Launch.** `Intent(ACTION_MAIN)` with component `org.dolphinemu.dolphinemu/.ui.main.MainActivity`, `data` = the
+  content URI (FileProvider or SAF document URI), **`FLAG_GRANT_READ_URI_PERMISSION`**, `FLAG_ACTIVITY_NEW_TASK`; for
+  multi-disc games also set `ClipData` with every disc URI (the grant flag covers ClipData items). Do **not** use the
+  raw-path extras (scoped storage on the phone, and they are the legacy path). Catch `ActivityNotFoundException` ->
+  "Install Dolphin".
+- **Risk to test on a device first:** the temporary URI grant is tied to the receiving activity, and MainActivity
+  finishes itself right after starting EmulationActivity. It should survive because both run in the same task, but this
+  is **unverified**; if the grant is lost, use `Context.grantUriPermission("org.dolphinemu.dolphinemu", uri,
+  READ)` before launching (revoke on our app's next start) or the SAF-folder route.
+- **Formats.** Hand over the file exactly as stored (ISO, GCM, WBFS, RVZ, CISO, GCZ, WAD, DOL/ELF are Dolphin's usual
+  formats, memory); no conversion on the phone (compression tier dropped).
+- **Input.** Local play uses Dolphin's own touch overlay or a Bluetooth pad paired to the phone; our app does not try
+  to drive Dolphin. Our touch pad (R-MOBILE) is only for the desktop/console over the LAN. Show a one-line tip after
+  launch: "Controls: Dolphin menu -> Controller settings".
+- **Version check.** Fix-it on the phone shows Dolphin's installed `versionName`; optionally compare with
+  `https://dolphin-emu.org/update/latest/beta/` (JSON `shortrev`, `date`; returned `2609b` on 2026-12-15). Nothing
+  depends on a minimum beyond "a release with content-URI intent support" (scoped-storage era, 2021+; exact first
+  version **unverified**).
+
+**Not verified.** URI grant lifetime after MainActivity finishes; the first Dolphin release that accepts content URIs
+in the intent; Play Store availability by region; overlay/controller details (memory); behaviour with SAF URIs from
+removable SD cards.
+
+**Sources.** Dolphin master `Source/Android/app/src/main/AndroidManifest.xml`,
+`.../utils/StartupHandler.kt`, `.../activities/EmulationActivity.kt`, `Source/Android/app/build.gradle.kts`
+(raw.githubusercontent.com, 2026-12-15) · https://dolphin-emu.org/update/latest/beta/ ·
+https://bugs.dolphin-emu.org/issues/13237 · https://forums.dolphin-emu.org/Thread-launching-wii-game-through-dolphinemu-with-intent
+
+## Round 4 open questions for the owner
+
+1. **Phone model / Android version?** Recommended: minSdk 29 (Android 10), targetSdk 37. Older phones need a lower
+   minSdk and the WorkManager download path only.
+2. **Sunshine web UI password:** may the menu store it (encrypted like device keys) so PINs and app entries are handled
+   from the menu/phone? Recommended: yes. Alternative: the owner types the PIN in Sunshine's own web page each time.
+3. **Windows firewall rule:** may the menu ask once for admin rights to limit Sunshine's ports to private ranges?
+   Recommended: yes (Sunshine itself has no LAN-only streaming switch and counts Tailscale as LAN).
+4. **Tailscale subnet routing:** does any tailnet device advertise the home subnet or act as an exit node? If yes,
+   tailnet clients can reach Sunshine's LAN address; the recommendation is to turn that off or accept a Fix-it warning.
