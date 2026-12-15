@@ -145,6 +145,12 @@ New code locations: `crates/emu-core`, `crates/emu-netd`, `crates/emu-mobile-ffi
 - **Cloud key sync** (Google Drive or any cloud) — dropped.
 - Custom game streaming client (only if Moonlight is not enough), custom OS image, profiles, skip intro.
 
+## Owner answers (2026-12-15)
+
+- **Q1 Phone platform: Android only.** No iOS work (drop the iOS rows of S9 and R-IOS-BG).
+- **Q2 Wii games on the phone: Dolphin on Android**, stored and played locally.
+- **Q4 Tailscale does not count as "home" for streaming**: streaming stays LAN-only (private-network, direct path).
+
 ## Open questions for the owner
 
 Recommended answer first. None blocks Round 1.
