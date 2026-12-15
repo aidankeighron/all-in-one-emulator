@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup 2 · Switch-inspired</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  /* Switch-inspired: dark theme, square icons, a recent strip on top of a dense "All software" grid, round system
+     buttons, a hint bar under a thin rule at bottom right. Our fix for the Switch's weakness: everything is on one
+     screen instead of one long strip. */
+  [data-theme="dark"] { --c-bg: #2d2d2d; --c-bg-2: #262626; --c-bg-texture: none; --c-surface: #3a3a3a; --c-surface-2: #333; --c-surface-sunk: #232323; --c-rim: #474747;
+    --c-accent: #00c3e3; --c-accent-2: #5fe0f5; --c-accent-soft: rgba(0,195,227,.18); --r-md: .5rem; --r-lg: 1rem;
+    --focus-ring: 0 0 0 .25rem #2d2d2d, 0 0 0 .5rem #00c3e3, 0 0 1.5rem rgba(0,195,227,.6); }
+  .sw-top { display: flex; align-items: center; gap: var(--sp-5); }
+  .avatar { width: 4rem; height: 4rem; border-radius: 50%; background: linear-gradient(135deg, #e85d4f, #f2a03d); border: .25rem solid #555; }
+  .sw-strip { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-4); }
+  .sq { position: relative; cursor: pointer; min-width: 0; }
+  .sq__art { aspect-ratio: 1; border-radius: var(--r-md); display: grid; place-items: end start; padding: var(--sp-3); color: #fff; font-weight: 800; font-size: var(--fs-label); line-height: 1.1; text-shadow: 0 .1rem .4rem rgba(0,0,0,.5); position: relative; overflow: hidden; box-shadow: var(--sh-1); }
+  .sq__title { font-size: var(--fs-caption); font-weight: 700; margin-top: var(--sp-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sq__sub { font-size: var(--fs-caption); color: var(--c-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sq .c-tile__badges { top: var(--sp-2); right: var(--sp-2); } .sq .c-tile__system { top: var(--sp-2); left: var(--sp-2); }
+  .sq.is-focused .sq__art { box-shadow: var(--focus-ring); } .sq.is-focused { transform: none; }
+  .sw-all { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--sp-3); }
+  .sw-all .sq__art { font-size: var(--fs-caption); padding: var(--sp-2); place-items: end start; }
+  .sw-all .sq__title { font-size: calc(var(--fs-caption) * .9); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; min-height: 2.3em; }
+  .sw-round { display: flex; justify-content: center; gap: var(--sp-4); }
+  .sw-round .c-round { width: 5rem; height: 5rem; background: #3d3d3d; border-color: #4a4a4a; color: #ddd; box-shadow: none; }
+  .sw-round .c-round.is-focused { box-shadow: var(--focus-ring); }
+  .sw-label { display: flex; align-items: baseline; gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-3); }
+  .sw-label h2 { font-size: var(--fs-label); margin: 0; }
+  .sw-foot { border-top: var(--bw) solid #555; margin: 0 calc(var(--safe-x) * -1); padding: 0 var(--safe-x); }
+  .sw-main { display: flex; flex-direction: column; min-height: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="c-app" data-theme="dark" data-pad="nintendo">
+<div class="c-screen">
+  <div class="c-topbar"><div class="avatar"></div><div class="c-tabs" id="tabs"></div><span class="c-topbar__spacer"></span><div class="sw-round"></div><span class="c-meta" style="font-size:var(--fs-label)">20:41</span><span class="c-meta">▮▮▮ 80%</span></div>
+  <div class="sw-main" id="main"></div>
+  <div class="sw-foot"><div class="c-hintbar" id="hints"></div></div>
+</div>
+<script src="shared/mock.js"></script>
+<script src="shared/screens.js"></script>
+<script>
+const M = Mock, I = M.I, $ = id => document.getElementById(id);
+const CATS = [['Games', M.games], ['Movies', M.movies], ['TV', M.shows]];
+let cat = 0, sort = 0; const SORTS = ['Recent', 'A–Z', 'Most played', 'Favorites first'];
+function sq(it, small) {
+  return `<div class="sq c-focusable" data-id="${it.id}"><div class="sq__art" style="background:${M.art(it, 'dark')}">${it.kind === 'game' ? `<span class="c-tile__system c-system">${M.SYS[it.system]}</span>` : ''}${small ? '' : it.title}${it.progress ? `<div class="c-tile__progress"><i style="width:${it.progress * 100}%"></i></div>` : ''}</div>
+    <div class="c-tile__badges">${M.marksOf(it)}</div><div class="sq__title">${it.title}</div>${small ? '' : `<div class="sq__sub">${M.sub(it)}</div>`}</div>`;
+}
+function sorted(list) { const l = list.slice();
+  if (sort === 0) return l.sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || a.title.localeCompare(b.title));
+  if (sort === 1) return l.sort((a, b) => a.title.localeCompare(b.title));
+  if (sort === 2) return l.sort((a, b) => (b.plays || 0) - (a.plays || 0));
+  return l.sort((a, b) => (b.mark === 'fav') - (a.mark === 'fav') || a.title.localeCompare(b.title)); }
+function tabs(sel) { $('tabs').innerHTML = `<span class="c-glyph c-glyph--shoulder">L</span>` + ['Games', 'Movies', 'TV', 'Settings', 'Import'].map((n, i) => `<button class="c-tab ${i === sel ? 'is-on' : ''}" data-t="${i}">${n}</button>`).join('') + `<span class="c-glyph c-glyph--shoulder">R</span>`;
+  $('tabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => go(+b.dataset.t)); }
+function go(i) { if (i < 3) { cat = i; location.hash = 'home'; route(); } else location.hash = i === 3 ? 'settings' : 'import'; }
+function round() { document.querySelector('.sw-round').innerHTML = [I.mail, I.download, I.pad, I.power].map((ic, i) => `<div class="c-round c-focusable" title="${['Import', 'Downloads', 'Controllers', 'Sleep'][i]}">${ic}</div>`).join(''); }
+round();
+function drawHome() {
+  tabs(cat); const list = CATS[cat][1], recent = M.recents(list, 8);
+  $('main').innerHTML = `<div class="sw-label"><h2>Jump back in</h2><span class="c-meta">most recent first</span></div><div class="sw-strip">${recent.map(i => sq(i)).join('')}</div>
+    <div class="sw-label"><h2>All ${CATS[cat][0].toLowerCase()} · ${list.length}</h2><div class="c-chips">${SORTS.map((s, i) => `<span class="c-chip ${i === sort ? 'is-on' : ''}" data-s="${i}">${s}</span>`).join('')}</div></div>
+    <div class="sw-all">${sorted(list).map(i => sq(i, true)).join('')}</div>
+`;
+  $('main').querySelectorAll('[data-s]').forEach(c => c.onclick = () => { sort = +c.dataset.s; drawHome(); });
+  M.scope(document.querySelector('.c-screen'));
+  M.hints($('hints'), [{ btn: 'a', label: 'Start', act: () => M.toast('Starting ' + (M.focused && M.focused.querySelector('.sq__title') || {}).textContent) }, { btn: 'x', label: 'Favorite', act: () => M.toast('Favorite') },
+    { btn: 'y', label: 'Search', act: () => M.toast('Search') }, { btn: 'select', glyph: '−', label: `Sort: ${SORTS[sort]}`, act: () => { sort = (sort + 1) % 4; drawHome(); } }, { btn: 'rb', glyph: 'R', label: 'Next tab', act: () => go((cat + 1) % 5) }]);
+}
+function drawSettings(v) {
+  tabs(v === 'settings' ? 3 : 4);
+  $('main').innerHTML = `<div style="flex:1;min-height:0;padding-top:var(--sp-3)" id="pane"></div>`;
+  if (v === 'settings') Screens.settings($('pane'), { section: 'library' }); else Screens.importer($('pane'));
+  M.scope($('main'));
+  M.hints($('hints'), v === 'settings' ? [{ btn: 'a', label: 'OK', act: () => M.toast('Open') }, { btn: 'b', label: 'Back', act: () => go(cat) }, { btn: 'rb', glyph: 'R', label: 'Next tab', act: () => go(4) }]
+    : [{ btn: 'a', label: 'Open folder', act: () => M.toast('Shows what it found') }, { btn: 'x', label: 'Stop watching', act: () => M.toast('Asks first') }, { btn: 'y', label: 'Scan now', act: () => M.toast('Scanning') }, { btn: 'b', label: 'Back', act: () => go(cat) }]);
+}
+function route() { const v = M.view(); if (v === 'home') drawHome(); else drawSettings(v); }
+addEventListener('hashchange', route); route();
+M.rationale(`<h2>2 · Switch-inspired</h2><p>Switch HOME's calm dark look, square icons, round system buttons and bottom-right hint bar under a rule. The Switch's weak point for a 60-title library is the single strip (the owner's "long Switch-like strip"); its own fix is the "All Software" grid sorted by recent / play time / title. Here both are on the home screen: a 7-wide <b>Jump back in</b> strip (8 most recently played) and the whole category as a 10×2 grid underneath, so all 20 titles are visible without scrolling.</p>
+<h3>Controller map</h3><table><tr><td>D-pad / stick</td><td>Move; down from the strip enters the grid; up from the tabs row reaches the round system buttons (top right)</td></tr><tr><td>A / B</td><td>Start / back</td></tr><tr><td>X</td><td>Favorite → Backlog → none</td></tr><tr><td>Y</td><td>Search</td></tr><tr><td>− (Select)</td><td>Cycle sort: Recent, A–Z, Most played, Favorites first</td></tr><tr><td>L / R</td><td>Tabs: Games, Movies, TV, Settings, Import</td></tr><tr><td>ZL / ZR</td><td>Jump to previous / next letter in the grid</td></tr></table>
+<h3>Recently played</h3><p>The strip IS the recents row (lastPlayedAt desc, 7 items). Favourites are a sort, not a separate page; with recents + A–Z the owner may not need Backlog at all (open question Q5).</p>
+<h3>Trade-offs</h3><p>Grid icons are small (≈ 160 px at 1080p): fine for box art, weak for text-only tiles. Settings and Import become tabs, which makes them one bumper press away.</p>`);
+</script>
+</body>
+</html>

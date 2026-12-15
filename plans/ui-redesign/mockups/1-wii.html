@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup 1 · Wii-faithful baseline</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  /* Wii-faithful theme: values from reference/wii-reference.md (tile 16:9, 4x3 per page, footer from 74% height,
+     grey text, white glossy tiles with thin rim, blue focus glow, curved footer with round buttons and clock). */
+  :root { --c-text: #4f575f; --c-accent: #34beed; --c-accent-2: #1a9ad0; --c-rim: #c9d2da; --r-md: 1.25rem; --focus-scale: 1.04; }
+  .wii { position: fixed; inset: 0; }
+  .wii-top { position: absolute; top: var(--safe-y); left: var(--safe-x); right: var(--safe-x); display: flex; align-items: center; gap: var(--sp-4); }
+  .wii-grid { position: absolute; left: calc(var(--safe-x) + 3.5rem); right: calc(var(--safe-x) + 3.5rem); top: 9rem; height: calc(74vh - 9rem - var(--sp-5));
+    display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); gap: var(--sp-5) var(--sp-5); }
+  .ch { border-radius: var(--r-md); background: linear-gradient(180deg, #fff, #eef2f5); border: var(--bw) solid var(--c-rim); box-shadow: var(--sh-1); padding: .5rem; display: flex; flex-direction: column; gap: .375rem; position: relative; min-height: 0; }
+  .ch__art { flex: 1; border-radius: calc(var(--r-md) - .4rem); min-height: 0; display: grid; place-items: center; text-align: center; color: #fff; font-weight: 800; font-size: var(--fs-label); text-shadow: 0 .1rem .4rem rgba(0,0,0,.35); padding: var(--sp-2); position: relative; overflow: hidden; }
+  .ch__art .c-tile__progress { border-radius: 0; }
+  .ch__title { font-size: var(--fs-caption); font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--c-text); }
+  .ch .c-tile__badges { top: .9rem; right: .9rem; } .ch .c-tile__system { top: .9rem; left: .9rem; }
+  .ch.is-focused { box-shadow: 0 0 0 .25rem var(--c-accent), 0 0 2.2rem rgba(52,190,237,.65), var(--sh-2); transform: scale(var(--focus-scale)); border-color: var(--c-accent); }
+  .ch--empty { background: repeating-linear-gradient(0deg, rgba(150,165,180,.08) 0 2px, transparent 2px 5px), #f3f6f8; box-shadow: var(--sh-inset); }
+  .ch--recent::after { content: "Last played"; position: absolute; left: 50%; top: -.9rem; transform: translateX(-50%); background: var(--c-accent); color: #fff; font-size: calc(var(--fs-caption) * .85); font-weight: 800; padding: .1rem .7rem; border-radius: var(--r-pill); }
+  .wii-arrow { position: absolute; top: calc(9rem + (74vh - 9rem) / 2 - 2.25rem); }
+  .wii-arrow.l { left: calc(var(--safe-x) - 2rem); } .wii-arrow.r { right: calc(var(--safe-x) - 2rem); }
+  .dock { position: absolute; left: 0; right: 0; bottom: 0; height: 26vh; }
+  .dock svg.shape { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .dock__clock { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); text-align: center; color: #8a939b; }
+  .dock__clock .c-clock { font-weight: 300; font-size: 5rem; color: #8a939b; }
+  .dock__date { font-size: var(--fs-label); font-weight: 700; margin-top: var(--sp-1); }
+  .dock__btn { position: absolute; bottom: calc(var(--safe-y) + 1rem); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+  .dock__btn .c-round { width: 7.5rem; height: 7.5rem; }
+  .dock__btn span.cap { font-size: var(--fs-caption); font-weight: 800; color: #7d868e; letter-spacing: .08em; text-transform: uppercase; }
+  .dock__btn.l { left: calc(var(--safe-x) + 1rem); } .dock__btn.r { right: calc(var(--safe-x) + 1rem); }
+  .badge-new { position: absolute; top: -.2rem; right: -.2rem; background: var(--c-danger); color: #fff; font-size: var(--fs-caption); font-weight: 800; border-radius: var(--r-pill); padding: 0 .6rem; }
+  .wii-hints { position: absolute; bottom: calc(var(--safe-y) - .5rem); left: 50%; transform: translateX(-50%); display: flex; gap: var(--sp-1); }
+  .wii-hints .c-hint { color: #7d868e; }
+  /* Settings (Wii System Settings model: one page per section, big buttons, page arrows) */
+  .ws { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; padding: var(--safe-y) calc(var(--safe-x) + 6rem); }
+  .ws__bar { display: flex; align-items: center; justify-content: space-between; border-bottom: .3rem solid var(--c-accent); padding-bottom: var(--sp-3); margin-bottom: var(--sp-6); }
+  .ws__bar .c-title { color: #6b747c; font-weight: 700; }
+  .ws__page { font-size: var(--fs-title); color: #8a939b; font-weight: 700; }
+  .ws__btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5) var(--sp-6); align-content: start; }
+  .ws .c-btn--big { justify-content: space-between; color: #5b646c; font-weight: 700; background: linear-gradient(180deg, #fff 0%, #f1f4f6 100%); border-color: #cdd5dc; }
+  .ws .c-btn--big small { font-size: var(--fs-label); color: var(--c-accent-2); font-weight: 700; }
+  .ws .c-btn--big.is-focused { border-color: var(--c-accent); }
+  .ws__foot { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-5); }
+  .ws__arrow { position: fixed; top: 46%; } .ws__arrow.l { left: var(--safe-x); } .ws__arrow.r { right: var(--safe-x); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="c-app" data-pad="nintendo">
+<div class="wii" id="home">
+  <div class="wii-top"><div class="c-tabs" id="cats"></div><span class="c-meta" id="pageinfo"></span><span class="c-topbar__spacer"></span><span class="c-meta">● 2 controllers</span></div>
+  <div class="c-arrow c-focusable wii-arrow l" id="prev"></div>
+  <div class="wii-grid" id="grid"></div>
+  <div class="c-arrow c-focusable wii-arrow r" id="next"></div>
+  <div class="dock">
+    <svg class="shape" viewBox="0 0 1440 280" preserveAspectRatio="none"><defs><linearGradient id="dg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f7fafd"/><stop offset="1" stop-color="#dbe3eb"/></linearGradient></defs>
+      <path d="M0,40 L300,40 C400,40 430,96 540,96 L900,96 C1010,96 1040,40 1140,40 L1440,40 L1440,280 L0,280Z" fill="url(#dg)"/><path d="M0,40 L300,40 C400,40 430,96 540,96 L900,96 C1010,96 1040,40 1140,40 L1440,40" fill="none" stroke="#77c7f5" stroke-width="4"/></svg>
+    <div class="dock__clock"><div class="c-clock">20:41</div><div class="dock__date">Tue 12/15</div></div>
+    <div class="dock__btn l"><div class="c-round c-focusable" id="bset"></div><span class="cap">Settings</span></div>
+    <div class="dock__btn r"><div class="c-round c-focusable" id="bimp" style="position:relative"></div><span class="cap">Import</span></div>
+    <div class="wii-hints" id="hints"></div>
+  </div>
+</div>
+<div class="ws" id="settings" hidden>
+  <div class="ws__bar"><h1 class="c-title">Settings</h1><span class="ws__page" id="wspage"></span></div>
+  <div class="ws__btns" id="wsbtns"></div>
+  <div class="ws__foot"><button class="c-btn c-focusable" id="wsback" style="min-width:14rem">Back</button><div class="c-dots" id="wsdots"></div><div class="c-hintbar" style="padding:0;min-height:0" id="wshints"></div></div>
+  <div class="c-arrow c-focusable ws__arrow l" id="wsprev"></div><div class="c-arrow c-focusable ws__arrow r" id="wsnext"></div>
+</div>
+<script src="shared/mock.js"></script>
+<script src="shared/screens.js"></script>
+<script>
+const M = Mock, I = M.I, $ = id => document.getElementById(id);
+const CATS = [['games', 'Games', M.games], ['movies', 'Movies', M.movies], ['shows', 'TV', M.shows]];
+let cat = 0, page = 0, dense = false;
+$('prev').innerHTML = I.left; $('next').innerHTML = I.right; $('wsprev').innerHTML = I.left; $('wsnext').innerHTML = I.right;
+$('bset').innerHTML = I.gear; $('bimp').innerHTML = I.mail + '<span class="badge-new">3</span>';
+const order = list => { const r = M.recents(list, 1); return [...r, ...list.filter(i => !r.includes(i)).sort((a, b) => (b.mark === 'fav') - (a.mark === 'fav') || a.title.localeCompare(b.title))]; };
+function drawHome() {
+  const cols = dense ? 5 : 4, rows = 3, per = cols * rows; document.documentElement.style.setProperty('--cols', cols); document.documentElement.style.setProperty('--rows', rows);
+  const list = order(CATS[cat][2]), pages = Math.ceil(list.length / per); page = Math.min(page, pages - 1);
+  $('cats').innerHTML = `<span class="c-glyph c-glyph--shoulder">ZL</span>` + CATS.map(([id, n, l], i) => `<button class="c-tab ${i === cat ? 'is-on' : ''}" data-c="${i}">${n} <span class="c-count">${l.length}</span></button>`).join('') + `<span class="c-glyph c-glyph--shoulder">ZR</span>`;
+  $('cats').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { cat = +b.dataset.c; page = 0; drawHome(); });
+  $('pageinfo').textContent = `Page ${page + 1} of ${pages}`;
+  $('grid').innerHTML = Array.from({ length: per }, (_, i) => { const it = list[page * per + i];
+    if (!it) return `<div class="ch ch--empty"></div>`;
+    const recent = page === 0 && i === 0 && it.lastPlayed;
+    return `<div class="ch c-focusable ${recent ? 'ch--recent' : ''}" data-id="${it.id}"><div class="ch__art" style="background:${M.art(it)}">${it.kind === 'game' ? `<span class="c-tile__system c-system">${M.SYS[it.system]}</span>` : ''}${it.title}${it.progress ? `<div class="c-tile__progress"><i style="width:${it.progress * 100}%"></i></div>` : ''}</div><div class="c-tile__badges">${M.marksOf(it)}</div><div class="ch__title">${it.title}</div></div>`; }).join('');
+  $('prev').style.visibility = page ? 'visible' : 'hidden'; $('next').style.visibility = page < pages - 1 ? 'visible' : 'hidden';
+  M.scope($('home'), el => { const it = M.all.find(x => x.id === el.dataset.id); homeHints(it); });
+  homeHints(null);
+}
+function homeHints(it) {
+  M.hints($('hints'), [{ btn: 'a', label: it ? (it.kind === 'game' ? 'Play' : 'Watch') : 'Open', act: () => act() },
+    { btn: 'x', label: 'Favorite', act: () => M.toast('Favorite toggled') }, { btn: 'y', label: 'Search', act: () => M.toast('Search: full-screen keyboard') },
+    { btn: 'lb', glyph: 'L', label: 'Page', act: () => goPage(-1) }, { btn: 'rb', glyph: 'R', label: 'Page', act: () => goPage(1) },
+    { btn: 'rt', glyph: 'ZR', label: 'Category', act: () => { cat = (cat + 1) % 3; page = 0; drawHome(); } }, { btn: 'lt', glyph: 'ZL', label: '', act: () => { cat = (cat + 2) % 3; page = 0; drawHome(); } },
+    { btn: 'start', glyph: '+', label: 'Settings', act: () => show('settings') }]);
+  $('hints').lastElementChild.previousElementSibling.hidden = true;
+}
+function goPage(d) { const per = (dense ? 5 : 4) * 3, pages = Math.ceil(CATS[cat][2].length / per); const n = page + d; if (n >= 0 && n < pages) { page = n; drawHome(); } }
+function act() { const f = M.focused; if (!f) return; if (f.id === 'bset') return show('settings'); if (f.id === 'bimp') return show('import'); if (f.id === 'prev') return goPage(-1); if (f.id === 'next') return goPage(1);
+  const it = M.all.find(x => x.id === f.dataset.id); if (it) M.toast(`${it.kind === 'game' ? 'Starting' : 'Opening'} ${it.title}`); }
+$('prev').onclick = () => goPage(-1); $('next').onclick = () => goPage(1);
+
+// ---- Settings / Import in the Wii System Settings model ----
+let sp = 0;
+function pages(mode) { if (mode === 'import') return [{ name: 'Import', rows: [['Downloads', '6 new'], ['USB drive', '14 movies'], ['Old ROMs', '9 games'], ['Add a folder…', '+'], ['Needs you', '1 file'], ['Scan now', '']] }];
+  return Screens.SECTIONS.map(s => ({ name: s.name, rows: s.groups.flatMap(g => g[1]).slice(0, 6).map(([l, v]) => [l, v.startsWith('toggle:') ? (v.endsWith('on') ? 'On' : 'Off') : v.replace(/^(slider|steps):/, '')]) })); }
+function drawSettings(mode) {
+  const ps = pages(mode), p = ps[sp];
+  $('wspage').textContent = mode === 'import' ? 'Watched folders' : `${p.name} · ${sp + 1} / ${ps.length}`;
+  $('settings').querySelector('.c-title').textContent = mode === 'import' ? 'Import' : 'Settings';
+  $('wsbtns').innerHTML = p.rows.map(([l, v]) => `<button class="c-btn c-btn--big c-focusable"><span>${l}</span><small>${v}</small></button>`).join('');
+  $('wsdots').innerHTML = ps.length > 1 ? ps.map((_, i) => `<i class="${i === sp ? 'is-on' : ''}"></i>`).join('') : '';
+  $('wsprev').hidden = $('wsnext').hidden = ps.length < 2;
+  M.scope($('settings'));
+  M.hints($('wshints'), [{ btn: 'a', label: 'Choose', act: () => M.toast('Opens a one-question page') }, ...(mode === 'import' ? [{ btn: 'x', label: 'Remove folder', act: () => M.toast('Asks first') }] : [{ btn: 'lb', glyph: 'L', label: '', act: () => turn(-1) }, { btn: 'rb', glyph: 'R', label: 'Page', act: () => turn(1) }]), { btn: 'b', label: 'Back', act: () => show('home') }]);
+}
+function turn(d) { const n = pages().length; sp = (sp + d + n) % n; drawSettings(); }
+$('wsprev').onclick = () => turn(-1); $('wsnext').onclick = () => turn(1); $('wsback').onclick = () => show('home');
+function show(v) { location.hash = v; }
+function route() { const v = M.view(); $('home').hidden = v !== 'home'; $('settings').hidden = v === 'home'; if (v === 'home') drawHome(); else { sp = v === 'settings' ? 1 : 0; drawSettings(v); } }
+addEventListener('hashchange', route); route();
+
+M.rationale(`<h2>1 · Wii-faithful baseline</h2>
+<p>The refined Wii direction, built from measured references (reference/wii-reference.md): 16:9 channel tiles in a 4×3 page (optional 5×3 dense), white glossy tiles with a thin rim and blue glow on focus, grey text, curved footer from 74% height with a centred thin clock and two round buttons, page arrows at the screen edges. Settings copy the Wii System Settings model: one page per section, big rounded buttons showing their current value, page arrows and dots, a Back pill bottom-left.</p>
+<h3>What changed from today's app</h3><p>Titles printed under every tile (the real Wii hides them until hover; we never hide). Category tabs top-left with counts. Slot 1 of page 1 is always <b>Last played</b> (like the Wii's fixed Disc Channel slot). Hints sit under the clock and are clickable. One type scale and one border width (tokens.css).</p>
+<h3>Controller map</h3><table><tr><th>Input</th><th>Does</th></tr><tr><td>D-pad / stick</td><td>Move between tiles; off the bottom row reaches Settings / Import buttons</td></tr><tr><td>A</td><td>Play / watch (movies open Continue / Start over / Episodes)</td></tr><tr><td>B</td><td>Back</td></tr><tr><td>X</td><td>Favorite (X again: Backlog, again: none)</td></tr><tr><td>Y</td><td>Search (keyboard opens at once)</td></tr><tr><td>L / R (LB/RB)</td><td>Previous / next page (Wii − / +)</td></tr><tr><td>ZL / ZR (LT/RT)</td><td>Previous / next category: Games, Movies, TV</td></tr><tr><td>+ (Start)</td><td>Settings</td></tr></table>
+<h3>Finding a title among 60</h3><p>Category = one trigger pull; 20 titles = 2 pages of 12 (or 4 with dense 5×3 = 15). Worst case 3 presses to the right page. Last played first, then favourites, then A–Z, so a title's page is stable and learnable. Search covers the rest.</p>
+<h3>Trade-offs</h3><p>Lowest density of the seven (12 per screen). Most faithful, least novel. Paged settings need more presses than a rail when sections have &gt; 6 items; "More…" button leads to the rest.</p>`);
+</script>
+</body>
+</html>

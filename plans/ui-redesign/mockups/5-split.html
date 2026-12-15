@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup 5 · Games and Media as two different homes (PS5-inspired)</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  /* PS5 puts "Games" and "Media" side by side at the top of home, and each has its own home. Here the two modes
+     differ in layout AND styling: Games = cool, dense box-art grid with play stats; Media = warm, poster wall with a
+     backdrop and "Continue watching" first. View/Select (or the switch at the top) flips between them. */
+  body[data-mode="games"] { --c-bg: #0e1a2b; --c-bg-2: #0a1220; --c-bg-texture: none; --c-surface: #17263b; --c-surface-2: #13202f; --c-rim: #23364f; --c-text: #eaf2fb; --c-text-2: #9fb3c9;
+    --c-accent: #3d8bff; --c-accent-2: #8fbaff; --c-accent-soft: rgba(61,139,255,.2); --r-md: .5rem; --focus-ring: 0 0 0 .2rem #fff, 0 0 2rem rgba(61,139,255,.7); }
+  body[data-mode="media"] { --c-bg: #1a1210; --c-bg-2: #0c0807; --c-bg-texture: none; --c-surface: #2a1f1b; --c-surface-2: #221915; --c-rim: #3a2c26; --c-text: #fbefe8; --c-text-2: #c9ab9c;
+    --c-accent: #ffb547; --c-accent-2: #ffd08a; --c-accent-soft: rgba(255,181,71,.2); --r-md: .75rem; --focus-ring: 0 0 0 .2rem #ffb547, 0 1rem 2.5rem rgba(0,0,0,.8); --focus-scale: 1.07; }
+  body[data-mode="media"] .c-screen::before { content: ""; position: fixed; inset: 0 0 45% 0; background: var(--backdrop); opacity: .35; mask-image: linear-gradient(180deg, #000, transparent); z-index: -1; }
+  .mode { display: inline-flex; gap: var(--sp-1); padding: var(--sp-1); background: rgba(255,255,255,.08); border-radius: var(--r-pill); }
+  .mode button { border: 0; background: transparent; color: var(--c-text-2); font-size: var(--fs-title); font-weight: 800; padding: var(--sp-1) var(--sp-6); border-radius: var(--r-pill); cursor: pointer; }
+  .mode button.is-on { background: var(--c-text); color: var(--c-bg); }
+  .split-main { display: grid; min-height: 0; gap: var(--sp-5); }
+  /* Games layout: left "last played" card + dense 3:4 grid */
+  .g-wrap { grid-template-columns: 24rem 1fr; }
+  .g-last { display: flex; flex-direction: column; gap: var(--sp-3); }
+  .g-last .big { aspect-ratio: 3/4; border-radius: var(--r-md); display: grid; place-items: end start; padding: var(--sp-4); color: #fff; font-size: var(--fs-title); font-weight: 800; text-shadow: 0 .1rem .5rem #000; }
+  .g-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--c-text-2); }
+  .g-stats b { display: block; color: var(--c-text); font-size: var(--fs-label); }
+  .g-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-3); align-content: start; }
+  .g-grid .c-tile__title { font-size: calc(var(--fs-caption) * .9); padding: var(--sp-1) var(--sp-2); }
+  .g-grid .c-tile__sub { font-size: calc(var(--fs-caption) * .85); padding: 0 var(--sp-2) var(--sp-1); }
+  .g-grid .c-tile__art { font-size: var(--fs-caption); place-items: end start; }
+  /* Media layout: continue row of wide cards + poster wall */
+  .m-wrap { grid-template-rows: auto auto minmax(0, 1fr); }
+  .m-cont { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); }
+  .m-card { display: grid; grid-template-columns: 9rem 1fr; gap: var(--sp-3); align-items: center; padding: var(--sp-2); border-radius: var(--r-md); background: var(--c-surface); cursor: pointer; }
+  .m-card .p { aspect-ratio: 16/9; border-radius: calc(var(--r-md) - .25rem); position: relative; overflow: hidden; }
+  .m-card b { font-size: var(--fs-label); display: block; line-height: 1.1; } .m-card span { font-size: var(--fs-caption); color: var(--c-text-2); }
+  .m-wall { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); grid-auto-rows: max-content; gap: var(--sp-2) var(--sp-3); align-content: start; }
+  .m-wall .c-tile { background: transparent; border: 0; box-shadow: none; }
+  .m-wall .c-tile__art { border-radius: var(--r-md); font-size: var(--fs-caption); }
+  .m-wall .c-tile__title { padding: var(--sp-1) 0 0; font-size: calc(var(--fs-caption) * .9); }
+  .m-wall .c-tile__sub { display: none; }
+  .m-wall .c-tile.is-focused { box-shadow: none; } .m-wall .c-tile.is-focused .c-tile__art { box-shadow: var(--focus-ring); }
+  .sub-head { display: flex; align-items: center; gap: var(--sp-4); }
+  .sub-head h2 { font-size: var(--fs-label); margin: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="c-app" data-theme="dark" data-mode="games">
+<div class="c-screen">
+  <div class="c-topbar"><span class="c-glyph">⧉</span><div class="mode" id="mode"></div><div class="c-tabs" id="tabs"></div><span class="c-topbar__spacer"></span><div class="c-round c-focusable" id="bimp" style="width:4.25rem;height:4.25rem" title="Import"></div><div class="c-round c-focusable" id="bset" style="width:4.25rem;height:4.25rem" title="Settings"></div><span class="c-meta">20:41</span></div>
+  <div class="split-main" id="main"></div>
+  <div class="c-hintbar" id="hints"></div>
+</div>
+<script src="shared/mock.js"></script>
+<script src="shared/screens.js"></script>
+<script>
+const M = Mock, I = M.I, $ = id => document.getElementById(id);
+$('bimp').innerHTML = I.folder; $('bset').innerHTML = I.gear;
+let mode = 'games', sub = 0;
+const GT = [['All', () => M.games], ['Wii', () => M.games.filter(g => g.system === 'wii')], ['GameCube', () => M.games.filter(g => g.system === 'gamecube')], ['Switch', () => M.games.filter(g => g.system === 'switch')]];
+const MT = [['All', () => [...M.movies, ...M.shows]], ['Movies', () => M.movies], ['TV', () => M.shows], ['Unwatched', () => [...M.movies, ...M.shows].filter(i => !i.done && !i.progress)]];
+function header() {
+  $('mode').innerHTML = ['games', 'media'].map(m => `<button class="${m === mode ? 'is-on' : ''}" data-m="${m}">${m === 'games' ? 'Games' : 'Media'}</button>`).join('');
+  $('mode').querySelectorAll('[data-m]').forEach(b => b.onclick = () => setMode(b.dataset.m));
+  const T = mode === 'games' ? GT : MT;
+  $('tabs').innerHTML = `<span class="c-glyph c-glyph--shoulder">LB</span>` + T.map(([n, f], i) => `<button class="c-tab ${i === sub ? 'is-on' : ''}" data-t="${i}">${n} <span class="c-count">${f().length}</span></button>`).join('') + `<span class="c-glyph c-glyph--shoulder">RB</span>`;
+  $('tabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { sub = +b.dataset.t; draw(); });
+}
+function setMode(m) { mode = m; sub = 0; document.body.dataset.mode = m; location.hash = m === 'games' ? 'home' : 'media'; }
+function draw() {
+  document.body.dataset.mode = mode; header();
+  if (mode === 'games') {
+    const list = GT[sub][1]().slice().sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || a.title.localeCompare(b.title)), last = list[0];
+    $('main').className = 'split-main g-wrap';
+    $('main').innerHTML = `<div class="g-last"><div class="c-eyebrow">Last played · ${M.ago(last.lastPlayed)}</div><div class="big c-focusable" data-id="${last.id}" data-first style="background:${M.art(last, 'dark')}">${last.title}</div>
+      <div class="g-stats"><div><b>${last.hours} h</b>played</div><div><b>${last.plays}</b>sessions</div><div><b>${M.SYS[last.system]}</b>console</div><div><b>Slot 2</b>save</div></div></div>
+      <div><div class="sub-head" style="margin-bottom:var(--sp-3)"><h2>${GT[sub][0]} games · recent first</h2><div class="c-chips"><span class="c-chip is-on">Recent</span><span class="c-chip">A–Z</span><span class="c-chip">Most played</span></div></div>
+      <div class="g-grid">${list.slice(1).map(g => M.tile(g, { cls: 'c-tile--box', artStyle: 'dark' })).join('')}</div></div>`;
+  } else {
+    const all = MT[sub][1](), cont = [...M.movies, ...M.shows].filter(i => i.progress || i.unwatched).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 4);
+    document.body.style.setProperty('--backdrop', M.art(cont[0], 'dark'));
+    $('main').className = 'split-main m-wrap';
+    $('main').innerHTML = `<div class="sub-head"><h2>Continue watching</h2><span class="c-meta">movies and the next episode of each show</span></div>
+      <div class="m-cont">${cont.map((i, k) => `<div class="m-card c-focusable" data-id="${i.id}" ${k ? '' : 'data-first'}><div class="p" style="background:${M.art(i, 'dark')}">${i.progress ? `<div class="c-tile__progress"><i style="width:${i.progress * 100}%"></i></div>` : ''}</div><div><b>${i.title}</b><span>${i.kind === 'show' ? 'Next ' + i.next : Math.round(i.progress * 100) + '% · ' + Math.round(i.runtime * (1 - i.progress)) + ' min left'}</span></div></div>`).join('')}</div>
+      <div style="min-height:0;display:flex;flex-direction:column;gap:var(--sp-3)"><div class="sub-head"><h2>${MT[sub][0]} · A–Z</h2><div class="c-chips"><span class="c-chip is-on">A–Z</span><span class="c-chip">Recently added</span><span class="c-chip">Rewatch</span></div></div>
+      <div class="m-wall">${all.slice().sort((a, b) => a.title.localeCompare(b.title)).map(i => M.tile(i, { cls: 'c-tile--poster', artStyle: 'dark' })).join('')}</div></div>`;
+  }
+  M.scope(document.querySelector('.c-screen'));
+  M.hints($('hints'), [{ btn: 'a', label: mode === 'games' ? 'Play' : 'Watch', act: () => M.toast('Open') }, { btn: 'x', label: mode === 'games' ? 'Favorite' : 'Mark done', act: () => M.toast(mode === 'games' ? 'Favorite' : 'Marked Done') },
+    { btn: 'y', label: 'Search', act: () => M.toast('Search') }, { btn: 'rb', glyph: 'RB', label: 'Filter', act: () => { sub = (sub + 1) % 4; draw(); } }, { btn: 'lb', act: () => { sub = (sub + 3) % 4; draw(); }, hide: true },
+    { btn: 'select', glyph: '⧉', label: mode === 'games' ? 'Media' : 'Games', act: () => setMode(mode === 'games' ? 'media' : 'games') }]);
+}
+function drawOther(v) {
+  header(); $('main').className = 'split-main'; $('main').innerHTML = `<div style="min-height:0" id="pane"></div>`;
+  if (v === 'settings') Screens.settings($('pane'), { section: 'library' }); else Screens.importer($('pane'));
+  M.scope(document.querySelector('.c-screen'));
+  M.hints($('hints'), [{ btn: 'a', label: 'Open', act: () => M.toast('Open') }, ...(v === 'import' ? [{ btn: 'y', label: 'Scan now', act: () => M.toast('Scanning') }] : []), { btn: 'b', label: 'Back', act: () => setMode(mode) }]);
+}
+$('bset').onclick = () => location.hash = 'settings'; $('bimp').onclick = () => location.hash = 'import';
+function route() { const v = M.view(); if (v === 'media') { mode = 'media'; draw(); } else if (v === 'home') { mode = 'games'; draw(); } else drawOther(v); }
+addEventListener('hashchange', route); route();
+M.rationale(`<h2>5 · Two homes: Games and Media (PS5-inspired)</h2><p>The PS5 splits home into <b>Games</b> and <b>Media</b> at the top. Here the split goes further: switching mode changes the whole layout and theme, because people browse the two differently. <b>Games</b> (cool blue): the last-played game large with real stats (hours, sessions, console), then an 8-wide 3:4 box-art grid sorted recent-first; filters by console. <b>Media</b> (warm, backdrop from what you were watching): Continue watching first as wide cards with time left / next episode, then a 14-wide poster wall A–Z (all 40 titles on one screen); filters Movies / TV / Unwatched; X = Mark done.</p>
+<h3>Overlap</h3><p>"Continue" and "recent" exist in both: games show it as "Last played" + recent-first order; media as Continue watching. One shared data model (S-recents: <code>lastPlayedAt</code>, <code>playCount</code>, watch positions) feeds both. Favorite / Backlog / Done marks are shared; Done only shows on media. Search (Y) searches both modes and says which one a result is in.</p>
+<h3>Controller map</h3><table><tr><td>View / Select (⧉)</td><td>Games ⇄ Media (also click the switch at the top)</td></tr><tr><td>LB / RB</td><td>Filter tabs: All · Wii · GameCube · Switch, or All · Movies · TV · Unwatched</td></tr><tr><td>D-pad</td><td>Move; up from the grid reaches the filters and the Import / Settings buttons</td></tr><tr><td>A / B</td><td>Play or watch / back</td></tr><tr><td>X</td><td>Games: Favorite. Media: Mark done</td></tr><tr><td>Y</td><td>Search</td></tr><tr><td>LT / RT</td><td>Jump a letter (A–Z wall) or a row</td></tr></table>
+<h3>Trade-offs</h3><p>Two layouts to build and test. A user who mostly plays games never sees media clutter, and vice versa. Box art (3:4) needs the cover service to return box art; today GameTDB gives covers for disc games, Switch art is spottier.</p>`);
+</script>
+</body>
+</html>

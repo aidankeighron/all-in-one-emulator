@@ -1,0 +1,157 @@
+/* =====================================================================================================
+   Console design tokens  (plans/ui-redesign/design-system/tokens.css)
+   One source of truth for type, spacing, radii, borders, shadows, focus, colour, motion and sizes.
+   Rules:
+     - Components use ONLY these variables. No raw px / hex in components.css or screens.
+     - Sizes are in rem. The root size scales with the viewport so 1280x720 and 1920x1080 look identical:
+       1rem = 16px at 1920x1080, 10.67px at 1280x720 (1rem = 8 "effective px" of the 960x540 TV grid).
+     - Themes override colour/shape tokens only, never the size scale (so every theme stays legible).
+   ===================================================================================================== */
+
+html { font-size: min(calc(100vh / 67.5), calc(100vw / 120)); }
+
+:root {
+  /* ---------- Type ---------- */
+  /* Rodin (the Wii font) cannot be shipped. M PLUS 1p (SIL OFL) is the recommended bundled face. */
+  --font-ui: "M PLUS 1p", "Nunito", "Inter", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  --font-display: var(--font-ui);
+  --font-mono: "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+
+  /* Scale at 1080p: 22 / 26 / 28 / 36 / 48 / 72 px. Nothing smaller than --fs-caption anywhere. */
+  --fs-caption: 1.375rem;   /* 22px  secondary text, badges, hint labels */
+  --fs-body: 1.625rem;      /* 26px  help text, list secondary line */
+  --fs-label: 1.75rem;      /* 28px  row labels, buttons, tile titles */
+  --fs-title: 2.25rem;      /* 36px  section headings, dialog titles */
+  --fs-heading: 3rem;       /* 48px  screen title */
+  --fs-display: 4.5rem;     /* 72px  clock, hero numbers */
+
+  --fw-regular: 500;
+  --fw-bold: 700;
+  --fw-heavy: 800;
+  --lh-tight: 1.15;
+  --lh-body: 1.35;
+  --tracking-caps: 0.12em;  /* only for --fs-caption uppercase eyebrows */
+
+  /* ---------- Spacing (4px base at 1080p) ---------- */
+  --sp-1: 0.25rem;  /* 4  */
+  --sp-2: 0.5rem;   /* 8  */
+  --sp-3: 0.75rem;  /* 12 */
+  --sp-4: 1rem;     /* 16 */
+  --sp-5: 1.5rem;   /* 24 */
+  --sp-6: 2rem;     /* 32 */
+  --sp-7: 3rem;     /* 48 */
+  --sp-8: 4rem;     /* 64 */
+  --sp-9: 6rem;     /* 96 */
+
+  /* Safe area (5% rule: Xbox 48/27 epx, Android TV 48/27 dp, Apple 80/60 pt, Roku 90/60 px) */
+  --safe-x: 5.5rem;   /* 88px at 1080p */
+  --safe-y: 3.25rem;  /* 52px at 1080p */
+
+  /* ---------- Sizes ---------- */
+  --hit-min: 4rem;          /* 64px: smallest focusable/clickable thing (MS: 32 epx) */
+  --btn-h: 4rem;            /* 64px */
+  --row-h: 4.5rem;          /* 72px list/settings row */
+  --hint-h: 3.25rem;        /* 52px hint chip */
+  --glyph: 2.25rem;         /* 36px button glyph circle */
+  --topbar-h: 6rem;         /* 96px */
+  --footer-h: 8.5rem;       /* 136px (Wii dock) */
+  --tile-ratio: 16 / 9;     /* Wii channel thumbnail 170x96 */
+  --poster-ratio: 2 / 3;
+  --boxart-ratio: 3 / 4;
+  --rail-w: 22rem;          /* settings section rail */
+
+  /* ---------- Radii ---------- */
+  --r-xs: 0.375rem;   /* 6  glyph keys, small badges */
+  --r-sm: 0.625rem;   /* 10 chips inner, inputs */
+  --r-md: 1rem;       /* 16 tiles, rows, buttons */
+  --r-lg: 1.5rem;     /* 24 panels, dialogs */
+  --r-xl: 2.5rem;     /* 40 big Wii-style settings buttons */
+  --r-pill: 999rem;
+
+  /* ---------- Borders ---------- */
+  --bw-hair: 0.0625rem;   /* 1px */
+  --bw: 0.125rem;         /* 2px: the ONE border width for rims, rows, inputs */
+  --bw-focus: 0.25rem;    /* 4px focus ring */
+
+  /* ---------- Colour (light "Wii" theme is the default) ---------- */
+  --c-bg: #eef2f5;
+  --c-bg-2: #e3e9ee;
+  --c-bg-texture: repeating-linear-gradient(0deg, rgba(120, 140, 160, .03) 0 1px, transparent 1px 3px);
+  --c-surface: #ffffff;
+  --c-surface-2: #f4f7f9;
+  --c-surface-sunk: #e6ecf1;
+  --c-rim: #cdd6de;
+  --c-rim-strong: #aebbc6;
+  --c-text: #2d343b;
+  --c-text-2: #5a6570;     /* secondary: still >= 4.5:1 on surface */
+  --c-text-3: #7b8792;     /* disabled / placeholders only */
+  --c-on-accent: #ffffff;
+  --c-accent: #2aa7e6;     /* Wii blue, focus + primary */
+  --c-accent-2: #1683c4;
+  --c-accent-soft: rgba(42, 167, 230, .14);
+  --c-danger: #d8443a;
+  --c-ok: #2f9e57;
+  --c-scrim: rgba(20, 30, 40, .45);
+
+  /* Item status (the three marks) */
+  --c-fav: #f2b01e;        /* Favorite: gold star */
+  --c-backlog: #22a85a;    /* Backlog: green square */
+  --c-done: #7a64d8;       /* Done: violet check (distinct from accent and backlog for colour-blind users: shape differs too) */
+
+  /* Button glyph colours (Xbox layout by default; Nintendo/PS overrides below) */
+  --g-a: #3aa83a; --g-b: #d8443a; --g-x: #2a7de1; --g-y: #e0a800;
+  --g-fg: #ffffff;
+  --g-neutral: #48525c;    /* bumpers, triggers, Start, D-pad */
+
+  /* ---------- Elevation ---------- */
+  --sh-1: 0 0.125rem 0.375rem rgba(40, 60, 80, .12);
+  --sh-2: 0 0.375rem 1.25rem rgba(40, 60, 80, .16);
+  --sh-3: 0 1rem 3rem rgba(20, 35, 50, .28);
+  --sh-inset: inset 0 0.1875rem 0.5rem rgba(0, 0, 0, .07);
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 52%);
+
+  /* ---------- Focus (one recipe everywhere) ---------- */
+  --focus-ring: 0 0 0 var(--bw-focus) var(--c-accent), 0 0 0 calc(var(--bw-focus) * 2) rgba(255,255,255,.85), 0 0 2rem var(--c-accent-soft);
+  --focus-scale: 1.05;
+  --focus-lift: -0.25rem;
+
+  /* ---------- Motion ---------- */
+  --dur-focus: 120ms;
+  --dur-swap: 240ms;
+  --dur-zoom: 320ms;
+  --dur-page: 420ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-spring: cubic-bezier(.3, 1.4, .5, 1);
+}
+
+/* ---------- Pad glyph layouts ---------- */
+[data-pad="nintendo"] { --g-a: #5b6670; --g-b: #5b6670; --g-x: #5b6670; --g-y: #5b6670; }
+[data-pad="ps"] { --g-a: #3e7bd6; --g-b: #e0554d; --g-x: #c86fb5; --g-y: #2fa58f; }
+
+/* ---------- Dark theme (same shapes, colour only) ---------- */
+[data-theme="dark"] {
+  --c-bg: #10151c;
+  --c-bg-2: #0b0f14;
+  --c-bg-texture: repeating-linear-gradient(0deg, rgba(160, 190, 220, .025) 0 1px, transparent 1px 3px);
+  --c-surface: #1a222d;
+  --c-surface-2: #151c25;
+  --c-surface-sunk: #0d1218;
+  --c-rim: #2b3847;
+  --c-rim-strong: #3d4d60;
+  --c-text: #e8eef4;
+  --c-text-2: #a6b3c1;
+  --c-text-3: #6f7d8c;
+  --c-accent: #45b9f2;
+  --c-accent-2: #7fd0f8;
+  --c-accent-soft: rgba(69, 185, 242, .18);
+  --c-scrim: rgba(0, 0, 0, .6);
+  --sh-1: 0 0.125rem 0.375rem rgba(0, 0, 0, .4);
+  --sh-2: 0 0.5rem 1.5rem rgba(0, 0, 0, .45);
+  --sh-3: 0 1rem 3rem rgba(0, 0, 0, .6);
+  --gloss: linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,0) 50%);
+  --focus-ring: 0 0 0 var(--bw-focus) var(--c-accent), 0 0 0 calc(var(--bw-focus) * 2) rgba(0,0,0,.6), 0 0 2rem var(--c-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-focus: 0ms; --dur-swap: 0ms; --dur-zoom: 0ms; --dur-page: 0ms; --focus-scale: 1; }
+}
