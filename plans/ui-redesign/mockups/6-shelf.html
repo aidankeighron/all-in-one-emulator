@@ -11,30 +11,31 @@
      No category switching at all: the categories are the shelves. */
   :root { --c-bg: #f3ece2; --c-bg-2: #e6dccd; --c-bg-texture: none; --c-surface: #fffaf3; --c-rim: #d8cbb8; --c-text: #3b2f25; --c-text-2: #7a6a5b; --c-accent: #e2672b; --c-accent-2: #b84a14; --c-accent-soft: rgba(226,103,43,.15);
     --focus-ring: 0 0 0 .25rem #e2672b, 0 .75rem 2rem rgba(60,40,20,.35); }
-  .shelves { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; }
+  .shelves { display: flex; flex-direction: column; gap: var(--sp-5); min-height: 0; padding-top: var(--sp-5); }
   .shelf { display: grid; grid-template-columns: 9rem 1fr; gap: var(--sp-4); align-items: end; }
   .shelf__label { align-self: center; } .shelf__label b { display: block; font-size: var(--fs-title); line-height: 1; } .shelf__label span { font-size: var(--fs-caption); color: var(--c-text-2); }
-  .shelf__row { display: flex; align-items: flex-end; gap: .1875rem; height: 15.5rem; padding: 0 var(--sp-3); position: relative; border-bottom: 1rem solid #b98a5c; box-shadow: 0 .6rem 0 -.1rem #8e6440, 0 1.2rem 1.5rem -.6rem rgba(60,40,20,.4); }
-  .spine { width: 2.75rem; height: 14.5rem; border-radius: .25rem .25rem 0 0; position: relative; cursor: pointer; flex: none; display: flex; flex-direction: column; align-items: center; padding: var(--sp-2) 0; color: #fff; box-shadow: inset -.2rem 0 0 rgba(0,0,0,.18), inset .15rem 0 0 rgba(255,255,255,.18); transition: width var(--dur-swap) var(--ease-out), transform var(--dur-swap) var(--ease-out); }
+  .shelf__row { display: flex; align-items: flex-end; gap: .1875rem; height: 14.5rem; padding: 0 var(--sp-3); position: relative; border-bottom: 1rem solid #b98a5c; box-shadow: 0 .6rem 0 -.1rem #8e6440, 0 1.2rem 1.5rem -.6rem rgba(60,40,20,.4); }
+  .spine { width: 2.75rem; height: 13.5rem; border-radius: .25rem .25rem 0 0; position: relative; cursor: pointer; flex: none; display: flex; flex-direction: column; align-items: center; padding: var(--sp-2) 0; color: #fff; box-shadow: inset -.2rem 0 0 rgba(0,0,0,.18), inset .15rem 0 0 rgba(255,255,255,.18); transition: width var(--dur-swap) var(--ease-out), transform var(--dur-swap) var(--ease-out); }
   .spine .t { writing-mode: vertical-rl; transform: rotate(180deg); font-size: var(--fs-caption); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 10.5rem; text-shadow: 0 .1rem .2rem rgba(0,0,0,.4); }
   .spine .sys { margin-top: auto; font-size: calc(var(--fs-caption) * .7); font-weight: 800; background: rgba(0,0,0,.4); border-radius: .2rem; padding: .05rem .2rem; }
   .spine .mk { display: flex; flex-direction: column; gap: .2rem; margin-bottom: var(--sp-2); } .spine .c-mark { width: 1.5rem; height: 1.5rem; }
-  .spine.tall { height: 15.25rem; } .spine.short { height: 13.25rem; }
-  .spine.is-focused { width: 26rem; border-radius: var(--r-md) var(--r-md) 0 0; transform: translateY(-.5rem); box-shadow: var(--focus-ring); flex-direction: row; align-items: stretch; padding: 0; overflow: hidden; z-index: 3; }
+  .spine.tall { height: 14.25rem; } .spine.short { height: 12.5rem; }
+  .spine[data-l]::after { content: attr(data-l); position: absolute; bottom: -1.05rem; left: 0; font-size: calc(var(--fs-caption)*.8); font-weight: 800; color: #fff6e8; line-height: 1; }
+  .spine.is-focused { width: 26rem; border-radius: var(--r-md) var(--r-md) 0 0; height: 14.25rem; box-shadow: var(--focus-ring); flex-direction: row; align-items: stretch; padding: 0; overflow: hidden; z-index: 3; }
   .spine.is-focused .t, .spine.is-focused .sys, .spine.is-focused .mk { display: none; }
   .spine .open { display: none; }
   .spine.is-focused .open { display: grid; grid-template-columns: 9.5rem 1fr; width: 100%; background: var(--c-surface); color: var(--c-text); }
   .open .cover { display: grid; place-items: center; text-align: center; padding: var(--sp-2); color: #fff; font-weight: 800; font-size: var(--fs-label); text-shadow: 0 .1rem .4rem rgba(0,0,0,.4); }
   .open .info { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
   .open .info b { font-size: var(--fs-label); line-height: 1.1; } .open .info span { font-size: var(--fs-caption); color: var(--c-text-2); }
-  .divider { align-self: stretch; width: .25rem; margin: 2rem var(--sp-2) 0; border-radius: var(--r-pill); background: rgba(120,90,60,.35); position: relative; flex: none; }
-  .divider span { position: absolute; top: -1.9rem; left: 50%; transform: translateX(-50%); font-size: calc(var(--fs-caption) * .85); font-weight: 800; white-space: nowrap; color: var(--c-text-2); }
+  .divider { align-self: stretch; width: .25rem; margin: 1rem var(--sp-2) 0; border-radius: var(--r-pill); background: rgba(120,90,60,.35); position: relative; flex: none; }
+  .divider span { position: absolute; bottom: -1.05rem; color: #fff6e8 !important; line-height: 1; left: 50%; transform: translateX(-50%); font-size: calc(var(--fs-caption) * .85); font-weight: 800; white-space: nowrap; color: var(--c-text-2); }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body class="c-app" data-pad="xbox">
 <div class="c-screen">
-  <div class="c-topbar"><h1 class="c-title">Library</h1><span class="c-meta" style="margin-left:var(--sp-4)">60 titles · recently played at the left of each shelf, then A–Z</span><span class="c-topbar__spacer"></span>
+  <div class="c-topbar"><h1 class="c-title">Library</h1><span class="c-meta" id="meta" style="margin-left:var(--sp-4)">60 titles · recently played at the left of each shelf, then A–Z</span><span class="c-topbar__spacer"></span>
     <div class="c-round c-focusable" id="bimp" style="width:4.25rem;height:4.25rem" title="Import"></div><div class="c-round c-focusable" id="bset" style="width:4.25rem;height:4.25rem" title="Settings"></div><span class="c-meta" style="font-size:var(--fs-label)">20:41</span></div>
   <div id="main" style="min-height:0"></div>
   <div class="c-hintbar" id="hints"></div>
@@ -46,15 +47,15 @@ const M = Mock, I = M.I, $ = id => document.getElementById(id);
 $('bimp').innerHTML = I.folder; $('bset').innerHTML = I.gear;
 $('bset').onclick = () => location.hash = 'settings'; $('bimp').onclick = () => location.hash = 'import';
 const SHELVES = [['Games', M.games], ['Movies', M.movies], ['TV', M.shows]];
-function spine(it, first) {
+function spine(it, first, L) {
   const h = (it.title.length % 3), cls = h === 0 ? 'tall' : h === 1 ? '' : 'short';
-  return `<div class="spine c-focusable ${cls}" data-id="${it.id}" ${first ? 'data-first' : ''} style="background:${M.art(it)}"><div class="mk">${M.marksOf(it)}</div><span class="t">${it.title}</span>${it.kind === 'game' ? `<span class="sys">${M.SYS[it.system]}</span>` : ''}
+  return `<div class="spine c-focusable ${cls}" data-id="${it.id}" ${first ? 'data-first' : ''} ${L ? `data-l="${L}"` : ''} style="background:${M.art(it)}"><div class="mk">${M.marksOf(it)}</div><span class="t">${it.title}</span>${it.kind === 'game' ? `<span class="sys">${M.SYS[it.system]}</span>` : ''}
     <div class="open"><div class="cover" style="background:${M.art(it)}">${it.title}</div><div class="info"><b>${it.title}</b><span>${M.sub(it)}</span>${it.kind === 'game' ? `<span>${M.SYS[it.system]} · ${it.plays} plays · ${it.hours} h</span>` : ''}<div style="display:flex;gap:var(--sp-1)">${M.marksOf(it)}</div><span style="margin-top:auto">Ⓐ ${it.kind === 'game' ? 'Play' : 'Watch'}</span></div></div></div>`;
 }
 function drawHome() {
-  $('main').innerHTML = `<div class="shelves">${SHELVES.map(([n, list], si) => { const rec = M.recents(list, 4), rest = list.filter(i => !rec.includes(i)).sort((a, b) => a.title.localeCompare(b.title));
-    let lastL = '', html = rec.map((i, k) => spine(i, si === 0 && k === 0)).join('') + `<div class="divider"><span>A–Z</span></div>`;
-    rest.forEach(i => { const L = i.title[0]; if (L !== lastL && /[A-Z]/.test(L)) { html += `<div style="flex:none;align-self:flex-start;margin-top:-.25rem;font-size:calc(var(--fs-caption)*.8);font-weight:800;color:var(--c-text-2);width:0;overflow:visible">${L}</div>`; lastL = L; } html += spine(i); });
+  $('main').innerHTML = `<div class="shelves">${SHELVES.map(([n, list], si) => { const rec = M.recents(list, 4), rest = list.filter(i => !rec.includes(i)).sort((a, b) => a.title.replace(/^The /,'').localeCompare(b.title.replace(/^The /,'')));
+    let lastL = '', html = rec.map((i, k) => spine(i, si === 0 && k === 0)).join('') + `<div class="divider"></div>`;
+    rest.forEach(i => { const L = i.title.replace(/^The /,'')[0]; html += spine(i, false, L !== lastL ? L : ''); lastL = L; });
     return `<div class="shelf"><div class="shelf__label"><b>${n}</b><span>${list.length} · ${rec.length} recent</span></div><div class="shelf__row">${html}</div></div>`; }).join('')}</div>`;
   M.scope(document.querySelector('.c-screen'));
   M.hints($('hints'), [{ btn: 'a', label: 'Play', act: () => M.toast('Play') }, { btn: 'x', label: 'Favorite', act: () => M.toast('Favorite') }, { btn: 'y', label: 'Search', act: () => M.toast('Search') },
@@ -68,9 +69,9 @@ function drawOther(v) {
   M.scope(document.querySelector('.c-screen'));
   M.hints($('hints'), [{ btn: 'a', label: 'Open', act: () => M.toast('Open') }, ...(v === 'import' ? [{ btn: 'x', label: 'Stop watching', act: () => M.toast('Asks first') }, { btn: 'y', label: 'Scan now', act: () => M.toast('Scanning') }] : [{ btn: 'rb', glyph: 'RB', label: 'Section', act: () => M.toast('Next section') }]), { btn: 'b', label: 'Back', act: () => location.hash = 'home' }]);
 }
-function route() { const v = M.view(); document.querySelector('.c-title').textContent = 'Library'; if (v === 'home') drawHome(); else drawOther(v); }
+function route() { const v = M.view(); document.querySelector('.c-title').textContent = 'Library'; $('meta').hidden = v !== 'home'; if (v === 'home') drawHome(); else drawOther(v); }
 addEventListener('hashchange', route); route();
-M.rationale(`<h2>6 · Shelf (bespoke)</h2><p>A console that looks like the cabinet under the TV. Each title is a case spine (≈ 44 px wide at 1080p, name printed vertically at full caption size), so <b>all 60 titles and all three categories are on one screen</b>: there is nothing to switch. The focused case slides out and opens sideways to show cover, last played, play count and marks. Each shelf starts with the 4 most recently played, a divider, then A–Z with small letter markers.</p>
+M.rationale(`<h2>6 · Shelf (bespoke)</h2><p>A console that looks like the cabinet under the TV. Each title is a case spine (≈ 44 px wide at 1080p, name printed vertically at full caption size), so <b>all 60 titles and all three categories are on one screen</b>: there is nothing to switch. The focused case slides out and opens sideways to show cover, last played, play count and marks. Each shelf starts with the 4 most recently played, a divider, then A–Z (ignoring “The”) with letter markers printed on the shelf edge.</p>
 <h3>Controller map</h3><table><tr><td>◀ ▶</td><td>Along the shelf</td></tr><tr><td>▲ ▼ or LB / RB</td><td>Shelf: Games · Movies · TV (focus keeps the same x position)</td></tr><tr><td>LT / RT</td><td>Previous / next letter on this shelf</td></tr><tr><td>A / B / X / Y</td><td>Play / back / favorite / search</td></tr><tr><td>Up from Games</td><td>Import and Settings buttons</td></tr></table>
 <h3>Why it answers the brief</h3><p>Switching categories: zero presses (it's ▲▼). Seeing more: 60 on screen. Finding: recents first, then alphabetical spines read like a real shelf; LT/RT jumps letters. Favourites show as marks on the spine top, so a favourites page is unnecessary.</p>
 <h3>Trade-offs</h3><p>Vertical text is slower to read than horizontal; long titles truncate on the spine (full title shows when focused). Above ~35 titles per category the spines no longer fit and the shelf has to scroll. Cover art is only seen on focus.</p>`);
