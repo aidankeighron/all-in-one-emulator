@@ -1082,6 +1082,7 @@
         <div class="wii-grid" id="channel-grid">
             <!-- channels or controller cards rendered here -->
         </div>
+        <div class="media-home" id="media-home" style="display:none"></div>
 
         <div class="page-arrow right" id="next-page" onclick="goPage(page + 1)" title="Next page (RB)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
@@ -1597,6 +1598,7 @@
     <script src="/assets/audio.js"></script>
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
+    <script src="/assets/mediahome.js"></script>
     <script src="/assets/importui.js"></script>
     <script src="/assets/devicesui.js"></script>
     <script src="/assets/downloadsui.js"></script>
@@ -1665,7 +1667,17 @@
         // ================= PAGES =================
         // Games you have fill the first pages; the ones only on the other computer start on a page of their own
         function gamePages() {
+            if (homeMode === 'media') return mediaBuilt().pages;
             return Nav.pagesFor(Nav.itemsForMode(homeMode, categories, allGames), CHANNELS_PER_PAGE);
+        }
+        // Media page: rows (Continue watching first) or shelves. See assets/mediahome.js
+        const mediaLayout = () => ((window.mediaPrefs || {}).layout === 'shelf' ? 'shelf' : 'rows');
+        function mediaBuilt() { return MediaHome.build(Nav.itemsForMode('media', categories, allGames), mediaLayout(), COLUMNS, CHANNELS_PER_PAGE); }
+        async function setMediaLayout(layout) {
+            window.mediaPrefs = { ...(window.mediaPrefs || {}), layout };
+            try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { layout } }) }); } catch { /* shown next time */ }
+            gridKey = null; page = 0; selectedIndex = 0;
+            if (homeMode === 'media') renderPage();
         }
         function pageCount() { return Math.max(1, gamePages().length); }
         function currentGame() { const p = gamePages()[page]; return p && p[selectedIndex]; }
@@ -1846,7 +1858,7 @@
         // seconds) and after other changes: when the tiles would be the same, they are kept. Rebuilt under a resting mouse,
         // the tile there lost its hover look and got it back a moment later: the flicker on the home screen.
         let gridKey = null;
-        const tilesKey = () => (onControllers() ? null : JSON.stringify([page, pageCount(), COLUMNS, CHANNELS_PER_PAGE,
+        const tilesKey = () => (onControllers() ? null : JSON.stringify([page, pageCount(), COLUMNS, CHANNELS_PER_PAGE, homeMode === 'media' ? mediaLayout() : '',
             (gamePages()[page] || []).map(g => [
                 g.path,
                 g.title,
@@ -1857,6 +1869,7 @@
                 g.lastPlayed || 0,
                 !!g.remote,
                 g.size || 0,
+                homeMode === 'media' ? [g.art, g.watched, g.unwatched, g.progress, g.resumeLabel] : 0,
                 g.validation ? `${g.validation.status}:${g.validation.code || ''}:${g.validation.reason || ''}` : ''
             ])]));
 
@@ -1878,15 +1891,32 @@
 
         function renderPage() {
             const grid = document.getElementById('channel-grid');
+            const mh = document.getElementById('media-home');
+            const media = homeMode === 'media' && !onControllers();
+            grid.style.display = media ? 'none' : '';
+            mh.style.display = media ? '' : 'none';
             const key = tilesKey();
-            if (key !== null && key === gridKey && grid.querySelector('.wii-channel')) {
+            if (key !== null && key === gridKey && !media && grid.querySelector('.wii-channel')) {
                 patchArt(grid);
                 ensureValidFocus();
                 renderFocus();
                 return;
             }
+            if (media && key === gridKey && mh.firstChild) { ensureValidFocus(); renderFocus(); return; }
             gridKey = key;
             grid.innerHTML = '';
+            if (media) {
+                mh.innerHTML = '';
+                renderMedia(mh);
+                syncModeHeader();
+                document.getElementById('page-sub').textContent = pageCount() > 1 ? `page ${page + 1} of ${pageCount()}` : '';
+                document.getElementById('prev-page').classList.toggle('hidden', !hasLeft());
+                document.getElementById('next-page').classList.toggle('hidden', !hasRight());
+                centerPills();
+                ensureValidFocus();
+                renderFocus();
+                return;
+            }
             grid.classList.toggle('pads', onControllers());
             if (onControllers()) { grid.style.gridTemplateColumns = grid.style.gridTemplateRows = grid.style.maxWidth = grid.style.maxHeight = ''; }
             else {
@@ -1904,6 +1934,84 @@
             centerPills();
             ensureValidFocus();
             renderFocus();
+        }
+
+        // ---- Media page: rows of posters (Continue watching first) or a bookshelf ----
+        function mediaCardHtml(g) {
+            return `${starHtml(g)}
+                ${g.art ? `<img class="channel-art" src="${g.art}" alt="" draggable="false">` : ''}
+                ${g.resumeLabel ? `<span class="mh-ep">${escapeHtml(g.resumeLabel)}</span>` : ''}
+                ${g.unwatched && !g.resumeLabel ? `<span class="unwatched-badge" title="Unwatched episodes">${g.unwatched}</span>` : ''}
+                ${MediaHome.backlogOf(g) ? '<span class="mh-bl" title="Backlog"></span>' : ''}
+                ${g.progress ? `<div class="tile-progress"><i style="width:${Math.round(g.progress * 100)}%"></i></div>` : ''}
+                <div class="channel-title">${escapeHtml(g.title)}</div>`;
+        }
+        function wireMedia(el, g, idx) {
+            el.dataset.i = idx;
+            el.addEventListener('mouseenter', () => {
+                if (sheet.open || (window.PlayerUI && PlayerUI.open)) return;
+                if (zone !== 'grid' || selectedIndex !== idx) Sfx.play('move');
+                zone = 'grid'; selectedIndex = idx; renderFocus();
+            });
+            el.addEventListener('click', () => { zone = 'grid'; selectedIndex = idx; renderFocus(); openGame(allGames.find(x => x.path === g.path) || g); });
+            const star = el.querySelector('.fav-star');
+            if (star) star.addEventListener('click', e => { e.stopPropagation(); toggleFavorite(allGames.find(x => x.path === g.path) || g); });
+        }
+        function renderMedia(mh) {
+            const built = mediaBuilt();
+            const rows = built.rows[page] || [];
+            const layout = mediaLayout();
+            mh.className = `media-home ${layout}`;
+            if (!rows.length) {
+                mh.innerHTML = `<div class="empty-hint"><div>No movies or shows yet.<br>Put them in your Movies and Series folders, or watch a folder with Import.</div><button type="button" class="mh-import" id="mh-import">Import…</button></div>`;
+                document.getElementById('mh-import').addEventListener('click', () => { if (window.ImportUI) ImportUI.show(); });
+                return;
+            }
+            let idx = 0;
+            if (layout === 'rows') {
+                mh.style.setProperty('--mh-rows', CHANNELS_PER_PAGE / COLUMNS);
+                for (const r of rows) {
+                    const sec = document.createElement('div');
+                    sec.className = 'mh-sec';
+                    sec.innerHTML = `<div class="mh-label">${escapeHtml(r.label || '')}</div><div class="mh-row" style="grid-template-columns:repeat(${COLUMNS},1fr)"></div>`;
+                    const row = sec.querySelector('.mh-row');
+                    for (const g of r.items) {
+                        const el = document.createElement('div');
+                        el.className = `wii-channel mh-card st-${MediaHome.statusOf(g)} ${g.art ? 'has-art' : ''}`;
+                        el.dataset.path = g.path;
+                        el.innerHTML = mediaCardHtml(g);
+                        const img = el.querySelector('img.channel-art');
+                        if (img) img.addEventListener('error', () => { img.remove(); el.classList.remove('has-art'); });
+                        wireMedia(el, g, idx++);
+                        row.appendChild(el);
+                    }
+                    mh.appendChild(sec);
+                }
+            } else {
+                for (const label of ['Movies', 'Series']) {
+                    const r = rows.find(x => x.label === label);
+                    const sh = document.createElement('div');
+                    sh.className = 'mh-shelf';
+                    sh.innerHTML = `<div class="mh-label">${label}</div><div class="mh-books"></div><div class="shelf-board"></div>`;
+                    const books = sh.querySelector('.mh-books');
+                    if (!r) books.innerHTML = `<div class="mh-none">No ${label === 'Movies' ? 'movies' : 'shows'} yet</div>`;
+                    for (const g of (r ? r.items : [])) {
+                        const t = MediaHome.tone(g);
+                        const el = document.createElement('div');
+                        el.className = `mh-book st-${MediaHome.statusOf(g)}`;
+                        el.dataset.path = g.path;
+                        el.style.setProperty('--j', t.height); el.style.setProperty('--hue', t.hue);
+                        el.innerHTML = `<span class="b-spine">${escapeHtml(g.title)}</span>
+                            <span class="b-face">${g.art ? `<img class="b-cover" src="${g.art}" alt="" draggable="false">` : ''}<span class="b-name">${escapeHtml(g.title)}</span></span>
+                            ${starHtml(g)}${MediaHome.backlogOf(g) ? '<span class="mh-bl" title="Backlog"></span>' : ''}${g.progress ? `<div class="tile-progress"><i style="width:${Math.round(g.progress * 100)}%"></i></div>` : ''}`;
+                        const img = el.querySelector('img.b-cover');
+                        if (img) img.addEventListener('error', () => img.remove());
+                        wireMedia(el, g, idx++);
+                        books.appendChild(el);
+                    }
+                    mh.appendChild(sh);
+                }
+            }
         }
 
         function renderGames(grid) {
@@ -2214,7 +2322,7 @@
                 const opts = g.items.map(it => optionHtml(it.value, it.label, it.value === current, it.off)).join('');
                 return g.head ? `<optgroup label="${escapeHtml(g.head)}">${opts}</optgroup>` : opts;
             }).join('');
-            const tile = document.querySelector('#channel-grid .wii-channel.selected') || document.getElementById('channel-grid');
+            const tile = document.querySelector('#channel-grid .wii-channel.selected, #media-home .selected') || document.getElementById('channel-grid');
             const r = tile.getBoundingClientRect();
             Object.assign(sel.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
             sel.onchange = () => { sel.onchange = null; onPick(sel.value); };
@@ -2650,8 +2758,10 @@
         }
 
         function renderFocus() {
-            const tiles = document.querySelectorAll('#channel-grid .wii-channel:not(.channel-empty)');
+            const mediaOn = homeMode === 'media' && !onControllers();
+            const tiles = document.querySelectorAll(mediaOn ? '#media-home [data-i]' : '#channel-grid .wii-channel:not(.channel-empty)');
             tiles.forEach((el, idx) => el.classList.toggle('selected', zone === 'grid' && idx === selectedIndex));
+            if (mediaOn && zone === 'grid' && tiles[selectedIndex] && mediaLayout() === 'shelf') tiles[selectedIndex].scrollIntoView({ block: 'nearest', inline: 'nearest' });
             document.querySelectorAll('.page-arrow, .round-button, #mode-bubble').forEach(el => el.classList.remove('pad-focus'));
             if (zone === 'mode') document.getElementById('mode-bubble').classList.add('pad-focus');
             if (zone === 'arrow-left') document.getElementById('prev-page').classList.add('pad-focus');
@@ -2685,7 +2795,45 @@
             return best;
         }
 
+        // Media page: rows of different lengths (or two shelves); selectedIndex counts across them in order
+        function mediaMove(dir) {
+            const L = ((mediaBuilt().rows[page]) || []).map(r => r.items.length);
+            const n = itemCount();
+            const rowOf = i => { let c = i, r = 0; for (; r < L.length - 1 && c >= L[r]; r++) c -= L[r]; return r; };
+            const colOf = i => { let c = i; for (const l of L) { if (c < l) return c; c -= l; } return 0; };
+            const startOf = r => L.slice(0, r).reduce((a, b) => a + b, 0);
+            const toBottom = col => { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; };
+            if (zone === 'grid' && n) {
+                const res = MediaHome.move(L, selectedIndex, dir, mediaLayout() === 'shelf');
+                selectedIndex = res.idx;
+                if (res.out === 'up') zone = 'mode';
+                else if (res.out === 'down') toBottom(colOf(selectedIndex));
+                else if (res.out === 'right' && hasRight()) zone = 'arrow-right';
+                else if (res.out === 'left' && hasLeft()) zone = 'arrow-left';
+            } else if (zone === 'mode') {
+                if (dir === 'down' && n) { zone = 'grid'; selectedIndex = MediaHome.entry(L, 'top', colOf(selectedIndex)); }
+            } else if (zone === 'arrow-left' || zone === 'arrow-right') {
+                if (dir === 'down') { bottomIndex = zone === 'arrow-left' ? 0 : BOTTOM_BUTTONS.length - 1; zone = 'bottom'; }
+                else if ((dir === 'right' && zone === 'arrow-left') || (dir === 'left' && zone === 'arrow-right')) {
+                    zone = 'grid';
+                    const r = rowOf(selectedIndex);
+                    selectedIndex = startOf(r) + (dir === 'right' ? 0 : L[r] - 1);
+                }
+            } else if (zone === 'bottom') {
+                if (dir === 'left') bottomIndex = Math.max(0, bottomIndex - 1);
+                else if (dir === 'right') bottomIndex = Math.min(BOTTOM_BUTTONS.length - 1, bottomIndex + 1);
+                else if (dir === 'up') {
+                    if (n > 0) { zone = 'grid'; selectedIndex = MediaHome.entry(L, 'bottom', bottomColumn(bottomIndex)); }
+                    else if (hasRight()) zone = 'arrow-right';
+                    else if (hasLeft()) zone = 'arrow-left';
+                }
+            }
+            ensureValidFocus();
+            renderFocus();
+        }
+
         function moveWithinMenu(dir) {
+            if (homeMode === 'media' && !onControllers()) return mediaMove(dir);
             if (onControllers() && zone === 'grid' && padList.length && selectedIndex < padList.length) {
                 const cells = padCells();
                 const cell = cells[selectedIndex];
@@ -2949,7 +3097,7 @@
         let gridShift = 0;
         // Slides the grid up so the selected game stays above the sheet (and back down when it closes)
         function setSheetHeight() {
-            const grid = document.getElementById('channel-grid');
+            const grid = document.getElementById(homeMode === 'media' && !onControllers() ? 'media-home' : 'channel-grid');
             let shift = 0;
             const openSheet = document.querySelector('.sheet.open');      // the save sheet, or the movie/show start sheet (playerui.js)
             if (openSheet) {

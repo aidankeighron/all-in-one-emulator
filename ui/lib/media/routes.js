@@ -56,6 +56,11 @@ function createMedia({ items, itemState, tmdb = null, config = null, onPlaying =
             const touched = s.seasons.flatMap(se => se.episodes).filter(e => e.watch);
             const tile = { id: s.id, itemId: s.id, kind: 'show', categoryId: 'series', path: s.folder, title: s.title, console: 'series', installed: true, remote: false, art: artUrl(s.id), lastPlayed: 0, unwatched: unwatchedCount(s), nextItemId: next && next.itemId, ...markOf(s.id) };
             if (touched.length && next) tile.resume = { updatedAt: Math.max(...touched.map(e => e.watch.updatedAt || 0)), itemId: next.itemId };
+            if (touched.length && next) {
+                tile.resumeLabel = `S${next.season} · E${next.episode}`;
+                const w = next.watch;
+                if (w && w.positionSec > 0 && !w.watched && w.durationSec > 0) tile.progress = Math.min(1, w.positionSec / w.durationSec);
+            }
             out.push(tile);
         }
         return out;

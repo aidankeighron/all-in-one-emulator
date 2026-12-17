@@ -74,6 +74,11 @@ test('media tiles, file range, progress, rename, marks, settings', async () => {
         await api(port, 'POST', '/api/media/watched', { itemIds: [e1.itemId], watched: true });
         r = await api(port, 'GET', `/api/media/show/${shows[0].id}`);
         assert.strictEqual(r.body.next, e2.itemId);
+        await api(port, 'POST', `/api/media/${e2.itemId}/progress`, { positionSec: 30, durationSec: 100, playing: false });
+        r = await api(port, 'GET', '/api/games');
+        const st = r.body.games.find(g => g.kind === 'show');
+        assert.strictEqual(st.resumeLabel, 'S1 · E2');
+        assert.ok(Math.abs(st.progress - 0.3) < 1e-6);
 
         // marks: star a movie; config.json favourites do not change
         const readCfg = () => { try { return fs.readFileSync(path.join(cfgDir, 'config.json'), 'utf8'); } catch { return ''; } };
@@ -117,7 +122,7 @@ test('settings never expose a TMDB key; with no key the fetch route is refused w
         let r = await api(port, 'GET', '/api/settings');
         assert.strictEqual(r.body.tmdb.hasKey, false);
         assert.ok(!JSON.stringify(r.body).toLowerCase().includes('"key"'));
-        assert.deepStrictEqual(r.body.media, { autoplayNext: true });
+        assert.deepStrictEqual(r.body.media, { autoplayNext: true, layout: 'rows', autoDone: true });
         r = await api(port, 'POST', '/api/settings', { media: { autoplayNext: false } });
         r = await api(port, 'GET', '/api/settings');
         assert.strictEqual(r.body.media.autoplayNext, false);
