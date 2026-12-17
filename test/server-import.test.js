@@ -116,3 +116,45 @@ test('import: undo puts a moved file back', async () => {
         assert.ok(!fs.existsSync(dest));
     } finally { srv.close(); }
 });
+
+test('import: the automatic sort moves what is sure, only that, and can be turned off', async () => {
+    const dir = tmp('watched3');
+    const sure = path.join(dir, 'Auto.Sorted.Movie.2010.mkv');
+    const keep = path.join(dir, 'Auto.Sorted.Other.2011.mkv');
+    const fresh = path.join(dir, 'Still.Copying.2012.mkv');
+    for (const f of [sure, keep, fresh]) fs.writeFileSync(f, 'bytes ' + path.basename(f));
+    old(sure); old(keep);
+    const { server: srv, port } = await server.start({ port: 0 });
+    try {
+        await api(port, 'POST', '/api/import/watched/add', { path: dir });
+        let r = await api(port, 'POST', '/api/settings', { import: { autoSort: false } });
+        assert.strictEqual(r.status, 200);
+        assert.strictEqual((await api(port, 'GET', '/api/settings')).body.import.autoSort, false);
+        r = await api(port, 'POST', '/api/import/scan', { auto: true });
+        assert.ok(!r.body.sorting);                                   // off: nothing moves by itself
+        assert.ok(fs.existsSync(sure));
+        await api(port, 'POST', '/api/settings', { import: { autoSort: true } });
+        r = await api(port, 'POST', '/api/import/scan', { auto: true });
+        assert.ok(r.body.sorting >= 2);                                // (earlier tests may have left sure files in the queue too)
+        for (let i = 0; i < 50 && fs.existsSync(sure); i++) await new Promise(res => setTimeout(res, 100));
+        assert.ok(!fs.existsSync(sure));
+        assert.ok(fs.existsSync(path.join(media, 'Movies', 'Auto Sorted Movie (2010)', 'Auto.Sorted.Movie.2010.mkv')));
+        assert.ok(fs.existsSync(fresh));                              // still being copied: left alone
+    } finally { srv.close(); }
+});
+
+test('import: committing with ids moves only those files', async () => {
+    const dir = tmp('watched4');
+    const a = path.join(dir, 'Only.This.One.2005.mkv'), b = path.join(dir, 'Not.This.One.2006.mkv');
+    fs.writeFileSync(a, 'a'); fs.writeFileSync(b, 'b'); old(a); old(b);
+    const { server: srv, port } = await server.start({ port: 0 });
+    try {
+        await api(port, 'POST', '/api/import/watched/add', { path: dir });
+        await api(port, 'POST', '/api/import/scan');
+        const cands = (await api(port, 'GET', '/api/import/review')).body.candidates.filter(c => c.source.startsWith(dir));
+        const first = cands.find(c => c.source === a);
+        await api(port, 'POST', '/api/import/review/commit', { wait: true, ids: [first.id] });
+        assert.ok(!fs.existsSync(a));
+        assert.ok(fs.existsSync(b));
+    } finally { srv.close(); }
+});

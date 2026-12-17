@@ -88,3 +88,26 @@ kbd.kc[hidden] { display: none; }
 #guide-overlay{z-index:58}
 #settings-overlay.maps-only .settings-head .tabs,#settings-overlay.maps-only .maps-hide{display:none}
 :root[data-theme="dark"] .r2.info{background:rgba(255,255,255,.04)}
+
+/* ---------- import screen ---------- */
+#imp-overlay{position:fixed;inset:0;z-index:59;display:none;flex-direction:column;background:radial-gradient(ellipse 80% 55% at 50% 0%,var(--bg-ffffff) 0%,transparent 70%),linear-gradient(to bottom,var(--bg-f7fafc) 0%,var(--bg-e6edf2) 100%)}
+#imp-overlay.open{display:flex}
+.imp-wrap{flex:1;min-height:0;display:flex;justify-content:center;padding:18px 0 22px;overflow:hidden}
+.imp-panel2{width:min(1100px,94vw);display:flex;flex-direction:column;background:linear-gradient(to bottom,var(--bg-ffffff) 0%,var(--bg-f3f6f8) 100%);border:2px solid var(--wii-edge);border-radius:20px;box-shadow:0 10px 30px rgba(80,100,120,.25);overflow:hidden;position:relative}
+.imp-inner{flex:1;min-height:0;overflow:auto;padding:22px 28px}
+.imp-inner::-webkit-scrollbar{width:0}
+.imp-use{margin-bottom:6px}
+.add-folder{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;font:inherit;font-size:19px;font-weight:800;color:#fff;border:2px solid #2c9fe0;border-radius:26px;background:linear-gradient(to bottom,#5cc6fa,#2c9fe0);box-shadow:0 3px 8px rgba(44,159,224,.35);cursor:pointer}
+.add-folder:hover,.add-folder.pf{box-shadow:0 0 0 3px rgba(58,180,242,.4),0 0 18px var(--wii-blue-glow)}
+.imp-head2{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--wii-gray);margin:24px 4px 8px}
+.frow{display:flex;gap:14px;align-items:center;padding:12px 16px;margin-bottom:8px;border:2px solid var(--wii-edge);border-radius:16px;background:linear-gradient(to bottom,var(--bg-ffffff),var(--bg-f3f6f8))}
+.frow .ico{width:34px;height:34px;flex:none;color:#2c9fe0}
+.frow .main{flex:1;min-width:0}
+.frow .t{font-size:18px;font-weight:800;color:var(--tx-4a5258);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow .s{font-size:13px;color:var(--tx-8a9199);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow.nav{cursor:pointer}
+.frow.nav:hover,.frow.pf{border-color:var(--wii-blue)}
+.frow .btn{display:inline-flex;align-items:center;gap:8px;flex:none;cursor:pointer;font-size:15px;padding:9px 18px}
+.frow .btn.pf{background:linear-gradient(to bottom,#5cc6fa,#2c9fe0);color:#fff;border-color:#2c9fe0}
+.empty2{text-align:center;color:var(--tx-8a9199);font-weight:700;padding:28px}
+#imp-overlay .kbov{position:absolute;inset:0;background:rgba(10,20,32,.55);display:flex;align-items:center;justify-content:center;z-index:5}

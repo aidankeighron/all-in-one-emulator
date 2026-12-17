@@ -268,9 +268,11 @@ function createImporter({
     }
 
     // Runs every candidate whose decision is 'move' or 'trash', one at a time. Safe to call while a run is going (returns it).
-    function commit() {
-        if (running) return running;
-        const todo = candidates.filter(c => (c.decision === 'move' && c.dest) || c.decision === 'trash');
+    // opts.ids: only these candidates; opts.noTrash: never trash (what the automatic sort uses: it only moves what is sure)
+    function commit(opts = {}) {
+        if (running) return Array.isArray(opts.ids) ? running.then(() => commit(opts)) : running;   // a run is going: a single file waits its turn
+        const ids = Array.isArray(opts.ids) ? new Set(opts.ids) : null;
+        const todo = candidates.filter(c => (!ids || ids.has(c.id)) && ((c.decision === 'move' && c.dest && c.duplicateOf == null) || (c.decision === 'trash' && !opts.noTrash)));
         cancelled = false;
         progress = { total: todo.length, done: 0, current: null, failed: [] };
         running = (async () => {

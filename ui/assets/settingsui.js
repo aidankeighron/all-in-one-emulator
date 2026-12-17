@@ -222,7 +222,8 @@
             link('Switch keys and firmware', "Switch games need your console's keys and firmware.", { to: 'keys', value: fixText(FIX_IDS.keys, 'Ready', 'Not set up'), warn: fixWorst(FIX_IDS.keys) !== 'ok' }),
             btns('ROMs folder', `${safe(() => romsDir, '')}   ·   Console folders: ${T('folder-list') || '…'}`, [B('Open folder', () => openDataFolder('roms')), B('Change folder…', () => browseRomsDir())]),
             link('Emulators', safe(() => settingsData.emulators.map(e => e.name).join(' and '), ''), { to: 'emulators', value: safe(() => { const n = settingsData.emulators.filter(e => !e.installed).length; return n ? `${n} not installed` : 'All installed'; }, '…'), warn: safe(() => settingsData.emulators.some(e => !e.installed), false) }),
-            link('Import…', 'Watched folders, what is waiting to be imported, and recent imports', { act: () => openImportFromSettings() })
+            link('Import…', 'The folders the menu watches for new games and movies', { act: () => openImportFromSettings() }),
+            tog('Sort recognised files automatically', 'Games and movies found in a watched folder go into your library by themselves. Anything it is not sure about waits for you in Import.', safe(() => settingsData.import.autoSort !== false, true), async () => { const on = !safe(() => settingsData.import.autoSort !== false, true); await saveApi('/api/settings', { import: { autoSort: on } }); Sfx.play('toggle'); refreshSettings(); })
         ],
         keys: () => [
             { k: 'note', text: "Switch games need your console's keys and firmware. Add your own files, or get them from another of your devices." },
@@ -235,7 +236,7 @@
             const hasKey = safe(() => moviesHasKey, false);
             const rows = [
                 btns('Movies and shows folder', safe(() => savedMediaDir, ''), [B('Open folder', () => openDataFolder('media')), B('Change folder…', () => browseMediaDir())]),
-                link('Import…', 'Watched folders, what is waiting to be imported, and recent imports', { act: () => openImportFromSettings() }),
+                link('Import…', 'The folders the menu watches for new games and movies', { act: () => openImportFromSettings() }),
                 btns('TMDB key', T('tmdb-state'), [B(hasKey ? 'Key saved' : 'Not set', () => tmdbEnterKey(), { field: true, ph: !hasKey }), ...(hasKey ? [B('Remove key', () => tmdbRemoveKey())] : [])]),
                 btns('Posters and episode names', T('tmdb-progress') || 'Looks up each movie and show once and keeps the answer on this computer.', [B('Fetch posters now', () => tmdbFetch()), B('Fix matches', () => PlayerUI.matches())]),
                 tog('Autoplay next episode', 'After an episode ends, the next one starts after 10 seconds. B cancels.', safe(() => (mediaPrefs || { autoplayNext: true }).autoplayNext !== false, true), () => toggleAutoplay())
