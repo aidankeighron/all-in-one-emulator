@@ -4,19 +4,34 @@
 //! fields match the op kind, canonical size <= 4 KB, HLC well-formed and signed by `by`, not more than 24 h ahead,
 //! Ed25519 signature over the canonical op without `sig`, every `prev` known (else the op waits in `pending`, at most
 //! 256), exactly one `create`, and the signer has a `create`/`add` in the op's causal past ("unknown signer" otherwise).
-//! Log limit 1 MB.
+//! Size limits for received ops (a safety valve, not part of the membership rules): each signer may put at most
+//! `MAX_SIGNER_BYTES` of create/add/rename ops and `MAX_SIGNER_REMOVE_BYTES` of removes into the log; all signers
+//! together `MAX_LOG_BYTES` of create/add/rename ops plus a separate `MAX_REMOVE_BYTES` reserve for removes, so one
+//! misbehaving member can never fill the log and removing it always stays possible.
 //!
-//! Membership (derived; the log is the truth):
-//! - An op is *effective* when it is not voided and its signer is a member in the op's causal past (ancestors via
-//!   `prev`), counting only effective ops there. The `create` is always effective.
-//! - A device is a member when it has an effective, non-voided `create`/`add` and no effective `remove` targets it
-//!   anywhere in the log. Removes win and are permanent.
-//! - A `remove` with `cutoffHlc` voids the target's `add` ops with `hlc >= cutoffHlc`; anything that only those adds
-//!   made valid stops being effective too (effectiveness is evaluated again with the voids applied). Cutoff removes are
-//!   applied greedily in (hlc, hash) order, and only while every applied remove stays effective under all applied
-//!   voids; a self-defeating one (its signer exists only through adds it or another applied remove voids) still removes
-//!   its target but voids nothing. Deterministic for a given set of ops, whatever the arrival order.
-//! - Renames (device name or group name) are last-writer-wins by HLC among effective renames.
+//! Membership (derived; the log is the truth; the same set of ops gives the same result on every device):
+//! - An op is *ignored* if its HLC is not later than every HLC in its causal past (backdated).
+//! - An op is *effective* when it is not voided or ignored and its signer has an effective `create`/`add` in the op's
+//!   causal past. The `create` is always effective.
+//! - A `remove` R of T by another device (once applied, below) voids every op signed by T that is not in R's causal
+//!   past (whatever T did that the remover had not seen: adds, removes, renames, on any branch), and with `cutoffHlc`
+//!   also T's ops at or after the cutoff that the remover had seen. Anything that only voided ops made valid stops
+//!   being effective too. T is removed for good (it must pair again with new keys).
+//! - A `remove` whose target is its signer is *leaving*: it voids the leaver's ops that are not in its causal past and
+//!   that no later `add` of the leaver vouches for. A device that left is a member again once an effective `add` of it
+//!   has the leave in its causal past (it paired again).
+//! - Removes are applied one by one in a fixed order: senior signers first (depth in the add tree, then the time of
+//!   the signer's first add), then (hlc, hash). A remove is applied only if it is still effective under the voids of
+//!   those applied before it, so when two devices remove each other at the same time exactly one remove takes effect
+//!   and the group never empties. An applied remove whose cutoff would void its own signer removes its target but
+//!   voids nothing by cutoff. If a later remove's voids make an earlier applied one ineffective, the computation
+//!   starts again without that one (deterministic, at most `MAX_ROUNDS` times).
+//! - A device is a member when it has an effective `create`/`add`, no applied remove by another device targets it, and
+//!   every applied leave of it is followed by an effective `add` of it. At most `MAX_MEMBERS`: if concurrent adds go
+//!   over, the most senior are kept. Its record comes from its latest effective add (by hlc, hash), so two members
+//!   adding the same device at the same moment end with the same record everywhere.
+//! - Renames (device name or group name) are last-writer-wins by (hlc, hash) among effective renames; a device rename
+//!   older than the device's chosen add does not apply.
 
 use crate::hlc::{check_skew, Clock, Hlc};
 use crate::identity::{self, Identity};
@@ -27,7 +42,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 pub const MAX_MEMBERS: usize = 32;
 /// Distinct devices that may ever be added to one log (members + removed).
 pub const MAX_DEVICES_EVER: usize = 64;
+/// All create/add/rename ops together.
 pub const MAX_LOG_BYTES: usize = 1 << 20;
+/// Create/add/rename ops of one signer (an honest device uses a few KB).
+pub const MAX_SIGNER_BYTES: usize = 64 << 10;
+/// All removes together (a reserve the other ops cannot use up).
+pub const MAX_REMOVE_BYTES: usize = 512 << 10;
+/// Removes of one signer.
+pub const MAX_SIGNER_REMOVE_BYTES: usize = 32 << 10;
+/// Restarts of the remove ordering (see the module doc) before the last result is used as it is.
+const MAX_ROUNDS: usize = 64;
 pub const MAX_OP_BYTES: usize = 4096;
 pub const MAX_PENDING: usize = 256;
 pub const MAX_PREV: usize = 64;
@@ -281,14 +305,19 @@ impl BitSet {
 #[derive(Clone, Debug, Default)]
 struct View {
     members: BTreeMap<String, DeviceRecord>,
+    /// Not members because of an applied remove (by others, or a leave not followed by a new add).
     removed: BTreeSet<String>,
+    /// Removed by another device: never a member again with these keys.
+    banned: BTreeSet<String>,
     group_name: String,
     heads: Vec<String>,
-    effective: Vec<bool>,
     #[cfg_attr(not(test), allow(dead_code))]
-    voided: Vec<bool>,
+    effective: Vec<bool>,
+    /// Applied removes that are effective (what removes a device).
+    applied: Vec<bool>,
 }
 
+#[derive(Clone)]
 pub struct Group {
     group_id: String,
     ops: Vec<GroupOp>,     // accepted, topological order
@@ -296,8 +325,15 @@ pub struct Group {
     hlcs: Vec<Hlc>,        // parsed hlc of ops[i]
     index: HashMap<String, usize>,
     anc: Vec<BitSet>,      // strict ancestors of ops[i]
+    /// Index of the op with the largest HLC among ops[i] and its ancestors.
+    top: Vec<usize>,
+    /// ops[i] is backdated: its HLC is not later than every HLC in its causal past.
+    backdated: Vec<bool>,
     pending: HashMap<String, GroupOp>,
+    /// Bytes of create/add/rename ops, and of removes; per signer: (other, removes).
     bytes: usize,
+    remove_bytes: usize,
+    signer_bytes: HashMap<String, (usize, usize)>,
     view: View,
 }
 
@@ -321,8 +357,12 @@ impl Group {
             hlcs: vec![],
             index: HashMap::new(),
             anc: vec![],
+            top: vec![],
+            backdated: vec![],
             pending: HashMap::new(),
             bytes: 0,
+            remove_bytes: 0,
+            signer_bytes: HashMap::new(),
             view: View::default(),
         }
     }
@@ -401,7 +441,8 @@ impl Group {
             self.pending.insert(h, op);
             return Ok(false);
         }
-        self.accept(op, h, size)?;
+        let enforce = now_ms.is_some();
+        self.accept(op, h, size, enforce)?;
         // Unblock pending ops.
         loop {
             let ready: Vec<String> = self
@@ -417,7 +458,7 @@ impl Group {
                 let o = self.pending.remove(&h).unwrap();
                 let size = o.canonical()?.len();
                 // A pending op that turns out invalid is dropped, not fatal for the op that unblocked it.
-                let _ = self.accept(o, h, size);
+                let _ = self.accept(o, h, size, enforce);
             }
         }
         Ok(true)
@@ -438,9 +479,26 @@ impl Group {
         (self.ops.len() - before, refused)
     }
 
-    fn accept(&mut self, op: GroupOp, h: String, size: usize) -> Result<()> {
-        if self.bytes + size > MAX_LOG_BYTES {
-            return Err(Error::Limit("op log larger than 1 MB".into()));
+    /// `enforce`: apply the size limits (received ops; a log loaded from disk was checked when it was received).
+    fn accept(&mut self, op: GroupOp, h: String, size: usize, enforce: bool) -> Result<()> {
+        let is_remove = op.op == OpKind::Remove;
+        let (mine, mine_rm) = self.signer_bytes.get(&op.by).copied().unwrap_or((0, 0));
+        if enforce {
+            if is_remove {
+                if self.remove_bytes + size > MAX_REMOVE_BYTES {
+                    return Err(Error::Limit("too many remove ops in the log".into()));
+                }
+                if mine_rm + size > MAX_SIGNER_REMOVE_BYTES {
+                    return Err(Error::Limit("this device signed too many removes".into()));
+                }
+            } else {
+                if self.bytes + size > MAX_LOG_BYTES {
+                    return Err(Error::Limit("op log larger than 1 MB".into()));
+                }
+                if mine + size > MAX_SIGNER_BYTES {
+                    return Err(Error::Limit("this device used up its share of the op log".into()));
+                }
+            }
         }
         let mut anc = BitSet::with_len(self.ops.len() + 1);
         for p in &op.prev {
@@ -473,119 +531,222 @@ impl Group {
             }
         }
         let hlc = Hlc::parse(&op.hlc)?;
-        self.index.insert(h.clone(), self.ops.len());
+        // Latest HLC in the causal past (the parents' `top` cover their own pasts).
+        let top_past = op.prev.iter().map(|p| self.top[self.index[p]]).max_by(|&a, &b| self.hlcs[a].cmp(&self.hlcs[b]));
+        let backdated = top_past.is_some_and(|t| hlc <= self.hlcs[t]);
+        let i = self.ops.len();
+        self.top.push(match top_past {
+            Some(t) if backdated => t,
+            _ => i,
+        });
+        self.backdated.push(backdated);
+        self.index.insert(h.clone(), i);
         self.hashes.push(h);
         self.hlcs.push(hlc);
         self.anc.push(anc);
+        let e = self.signer_bytes.entry(op.by.clone()).or_default();
+        if is_remove {
+            e.1 = mine_rm + size;
+            self.remove_bytes += size;
+        } else {
+            e.0 = mine + size;
+            self.bytes += size;
+        }
         self.ops.push(op);
-        self.bytes += size;
         Ok(())
     }
 
-    /// Effective flags for a given void set.
-    fn effective(&self, voided: &[bool]) -> Vec<bool> {
+    /// Effective flags for a given void set (see the module doc). One pass in log (topological) order.
+    fn effective(&self, voided: &[bool], adds: &HashMap<&str, Vec<usize>>) -> Vec<bool> {
         let n = self.ops.len();
         let mut eff = vec![false; n];
-        // Per device: indices of its create/add ops and of removes that target it.
-        let mut adds: HashMap<&str, Vec<usize>> = HashMap::new();
-        let mut removes: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (i, op) in self.ops.iter().enumerate() {
-            if let Some(d) = added_device(op) {
-                adds.entry(d).or_default().push(i);
-            }
-            if op.op == OpKind::Remove {
-                removes.entry(op.target.as_deref().unwrap()).or_default().push(i);
-            }
-        }
         for i in 0..n {
             let op = &self.ops[i];
             if op.op == OpKind::Create {
                 eff[i] = true;
                 continue;
             }
-            if voided[i] {
+            if voided[i] || self.backdated[i] {
                 continue;
             }
             let anc = &self.anc[i];
-            let by = op.by.as_str();
-            let added = adds.get(by).is_some_and(|v| v.iter().any(|&j| anc.get(j) && eff[j] && !voided[j]));
-            let removed = removes.get(by).is_some_and(|v| v.iter().any(|&j| anc.get(j) && eff[j]));
-            eff[i] = added && !removed;
+            eff[i] = adds.get(op.by.as_str()).is_some_and(|v| v.iter().any(|&j| anc.get(j) && eff[j]));
         }
         eff
     }
 
-    /// Voids produced by the given cutoff removes.
-    fn voids_for(&self, removes: &[usize]) -> Vec<bool> {
-        let mut v = vec![false; self.ops.len()];
-        for &j in removes {
-            let op = &self.ops[j];
-            let Some(cut) = op.cutoff_hlc.as_deref().and_then(|c| Hlc::parse(c).ok()) else { continue };
-            let target = op.target.as_deref().unwrap();
-            for (i, a) in self.ops.iter().enumerate() {
-                if a.op == OpKind::Add && a.by == target && self.hlcs[i] >= cut {
-                    v[i] = true;
+    /// Ops that remove `r` voids (see the module doc). `with_cutoff` = false ignores its cutoff.
+    fn voids_of(&self, r: usize, eff: &[bool], with_cutoff: bool, by_signer: &HashMap<&str, Vec<usize>>, adds: &HashMap<&str, Vec<usize>>) -> Vec<usize> {
+        let op = &self.ops[r];
+        let target = op.target.as_deref().unwrap();
+        let ranc = &self.anc[r];
+        let mut out = vec![];
+        let Some(theirs) = by_signer.get(target) else { return out };
+        if op.by == target {
+            // Leaving: void what the leaver did that the leave does not cover, unless a later add of it vouches for it.
+            let readds: Vec<usize> = adds.get(target).map(|v| v.iter().copied().filter(|&a| eff[a] && self.anc[a].get(r)).collect()).unwrap_or_default();
+            for &x in theirs {
+                if x != r && !ranc.get(x) && !readds.iter().any(|&a| self.anc[x].get(a)) {
+                    out.push(x);
+                }
+            }
+        } else {
+            let cut = if with_cutoff { op.cutoff_hlc.as_deref().and_then(|c| Hlc::parse(c).ok()) } else { None };
+            for &x in theirs {
+                if self.ops[x].op != OpKind::Create && (!ranc.get(x) || cut.as_ref().is_some_and(|c| self.hlcs[x] >= *c)) {
+                    out.push(x);
                 }
             }
         }
-        v
+        out
     }
 
-    /// Choose which cutoff removes apply. Greedy in (hlc, hash) order: a remove is applied only if, with its voids
-    /// added to those already applied, every applied remove is still effective (a remove whose own signer would be
-    /// voided by it, or by another applied remove, is self-defeating and only removes its target). Depends only on the
-    /// set of ops, never on arrival order.
-    fn choose_voids(&self) -> (Vec<bool>, Vec<bool>) {
-        let n = self.ops.len();
-        let mut applied: Vec<usize> = vec![];
-        let mut voided = vec![false; n];
-        let mut eff = self.effective(&voided);
-        loop {
-            let mut cands: Vec<usize> = (0..n)
-                .filter(|&j| eff[j] && self.ops[j].op == OpKind::Remove && self.ops[j].cutoff_hlc.is_some() && !applied.contains(&j))
-                .collect();
-            cands.sort_by(|&a, &b| (&self.hlcs[a], &self.hashes[a]).cmp(&(&self.hlcs[b], &self.hashes[b])));
-            let mut progressed = false;
-            for j in cands {
-                let mut trial = applied.clone();
-                trial.push(j);
-                let v = self.voids_for(&trial);
-                let e = self.effective(&v);
-                if trial.iter().all(|&r| e[r]) {
-                    applied = trial;
-                    voided = v;
-                    eff = e;
-                    progressed = true;
-                    break;
-                }
+    /// Seniority of each device: (depth in the add tree, hlc, hash) of its earliest non-backdated create/add. Devices
+    /// whose adder has no seniority yet sort last.
+    fn seniority(&self) -> HashMap<&str, (u32, &Hlc, &str)> {
+        let mut first: BTreeMap<(&Hlc, &str), usize> = BTreeMap::new();
+        let mut seen: HashMap<&str, (&Hlc, &str)> = HashMap::new();
+        for (i, op) in self.ops.iter().enumerate() {
+            let Some(d) = added_device(op) else { continue };
+            if self.backdated[i] {
+                continue;
             }
-            if !progressed {
-                return (eff, voided);
+            let key = (&self.hlcs[i], self.hashes[i].as_str());
+            if seen.get(d).is_none_or(|k| key < *k) {
+                if let Some(old) = seen.insert(d, key) {
+                    first.remove(&old);
+                }
+                first.insert(key, i);
+            }
+        }
+        let mut out: HashMap<&str, (u32, &Hlc, &str)> = HashMap::new();
+        for (key, i) in first {
+            let op = &self.ops[i];
+            let depth = if op.op == OpKind::Create { 0 } else { out.get(op.by.as_str()).map(|s| s.0.saturating_add(1)).unwrap_or(u32::MAX) };
+            out.insert(added_device(op).unwrap(), (depth, key.0, key.1));
+        }
+        out
+    }
+
+    /// Apply removes in priority order (see the module doc). Returns (effective, applied-and-effective).
+    fn evaluate(&self) -> (Vec<bool>, Vec<bool>) {
+        let n = self.ops.len();
+        let mut adds: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_signer: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, op) in self.ops.iter().enumerate() {
+            if let Some(d) = added_device(op) {
+                adds.entry(d).or_default().push(i);
+            }
+            by_signer.entry(op.by.as_str()).or_default().push(i);
+        }
+        let sen = self.seniority();
+        let last = (u32::MAX, None, "");
+        let mut order: Vec<usize> = (0..n).filter(|&i| self.ops[i].op == OpKind::Remove && !self.backdated[i]).collect();
+        order.sort_by_cached_key(|&i| {
+            let s = sen.get(self.ops[i].by.as_str()).map(|s| (s.0, Some(s.1), s.2)).unwrap_or(last);
+            (s, &self.hlcs[i], self.hashes[i].as_str())
+        });
+        let mut excluded = vec![false; n];
+        let mut round = 0;
+        loop {
+            round += 1;
+            let mut voided = vec![false; n];
+            let mut eff = self.effective(&voided, &adds);
+            let mut applied: Vec<usize> = vec![];
+            for &r in &order {
+                if excluded[r] || !eff[r] {
+                    continue;
+                }
+                // With its cutoff, then (if that would void its own signer) without, then (same) voiding nothing.
+                for with_cutoff in [true, false] {
+                    let new: Vec<usize> = self.voids_of(r, &eff, with_cutoff, &by_signer, &adds).into_iter().filter(|&x| !voided[x]).collect();
+                    if new.is_empty() {
+                        break;
+                    }
+                    for &x in &new {
+                        voided[x] = true;
+                    }
+                    let e = self.effective(&voided, &adds);
+                    if e[r] {
+                        eff = e;
+                        break;
+                    }
+                    for &x in &new {
+                        voided[x] = false;
+                    }
+                }
+                applied.push(r);
+            }
+            let broken: Vec<usize> = applied.iter().copied().filter(|&r| !eff[r]).collect();
+            if broken.is_empty() || round >= MAX_ROUNDS {
+                let mut out = vec![false; n];
+                for r in applied {
+                    out[r] = eff[r];
+                }
+                return (eff, out);
+            }
+            for r in broken {
+                excluded[r] = true;
             }
         }
     }
 
     fn recompute(&mut self) {
-        let (eff, voided) = self.choose_voids();
-        let mut removed = BTreeSet::new();
+        let (eff, applied) = self.evaluate();
+        let mut banned = BTreeSet::new();
+        let mut leaves: HashMap<&str, Vec<usize>> = HashMap::new();
         for (i, op) in self.ops.iter().enumerate() {
-            if eff[i] && op.op == OpKind::Remove {
-                removed.insert(op.target.clone().unwrap());
-            }
-        }
-        let mut members: BTreeMap<String, DeviceRecord> = BTreeMap::new();
-        for (i, op) in self.ops.iter().enumerate() {
-            if eff[i] && !voided[i] && matches!(op.op, OpKind::Create | OpKind::Add) {
-                let d = op.device.as_ref().unwrap();
-                if !removed.contains(&d.device_id) {
-                    members.entry(d.device_id.clone()).or_insert_with(|| d.clone());
+            if applied[i] {
+                let t = op.target.as_deref().unwrap();
+                if t == op.by {
+                    leaves.entry(t).or_default().push(i);
+                } else {
+                    banned.insert(t.to_string());
                 }
             }
         }
-        // Renames: LWW by (hlc, hash).
+        // Candidates: effective adds; a device that left needs an add after each of its leaves.
+        let mut chosen: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut removed = banned.clone();
+        let mut adds: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, op) in self.ops.iter().enumerate() {
+            if let Some(d) = added_device(op) {
+                if eff[i] {
+                    adds.entry(d).or_default().push(i);
+                }
+            }
+        }
+        for (d, v) in &adds {
+            if banned.contains(*d) {
+                continue;
+            }
+            let ls = leaves.get(d).map(|v| v.as_slice()).unwrap_or(&[]);
+            if !ls.iter().all(|&l| v.iter().any(|&a| self.anc[a].get(l))) {
+                removed.insert(d.to_string());
+                continue;
+            }
+            let best = *v.iter().max_by(|&&a, &&b| (&self.hlcs[a], &self.hashes[a]).cmp(&(&self.hlcs[b], &self.hashes[b]))).unwrap();
+            chosen.insert(d, best);
+        }
+        for d in leaves.keys() {
+            if !chosen.contains_key(d) {
+                removed.insert(d.to_string());
+            }
+        }
+        // Over the member limit (concurrent adds): keep the most senior.
+        if chosen.len() > MAX_MEMBERS {
+            let sen = self.seniority();
+            let mut v: Vec<(&str, usize)> = chosen.iter().map(|(d, i)| (*d, *i)).collect();
+            v.sort_by_key(|(d, i)| (sen.get(d).map(|s| (s.0, Some(s.1), s.2)).unwrap_or((u32::MAX, None, "")), &self.hlcs[*i], self.hashes[*i].as_str()));
+            chosen = v.into_iter().take(MAX_MEMBERS).collect();
+        }
+        // Renames: LWW by (hlc, hash); a device rename must be later than the add its record comes from.
         let mut group_name = String::new();
         let mut gn_key: Option<(&Hlc, &str)> = None;
-        let mut dn: HashMap<String, ((&Hlc, &str), String)> = HashMap::new();
+        let mut dn: HashMap<&str, ((&Hlc, &str), &str)> = HashMap::new();
+        for (d, &i) in &chosen {
+            dn.insert(d, ((&self.hlcs[i], self.hashes[i].as_str()), self.ops[i].device.as_ref().unwrap().name.as_str()));
+        }
         for (i, op) in self.ops.iter().enumerate() {
             if !eff[i] {
                 continue;
@@ -606,19 +767,21 @@ impl Group {
                         }
                     }
                     if let Some(d) = &op.device {
-                        let e = dn.entry(d.device_id.clone()).or_insert((key, d.name.clone()));
-                        if key >= e.0 {
-                            *e = (key, d.name.clone());
+                        if let Some(e) = dn.get_mut(d.device_id.as_str()) {
+                            if key > e.0 {
+                                *e = (key, d.name.as_str());
+                            }
                         }
                     }
                 }
                 _ => {}
             }
         }
-        for (id, (_, name)) in dn {
-            if let Some(m) = members.get_mut(&id) {
-                m.name = name;
-            }
+        let mut members: BTreeMap<String, DeviceRecord> = BTreeMap::new();
+        for (d, &i) in &chosen {
+            let mut rec = self.ops[i].device.clone().unwrap();
+            rec.name = dn[d].1.to_string();
+            members.insert(d.to_string(), rec);
         }
         let mut referenced = BTreeSet::new();
         for op in &self.ops {
@@ -627,7 +790,7 @@ impl Group {
             }
         }
         let heads: Vec<String> = self.hashes.iter().filter(|h| !referenced.contains(*h)).cloned().collect::<BTreeSet<_>>().into_iter().collect();
-        self.view = View { members, removed, group_name, heads, effective: eff, voided };
+        self.view = View { members, removed, banned, group_name, heads, effective: eff, applied };
     }
 
     // ---- queries
@@ -653,6 +816,10 @@ impl Group {
     pub fn is_removed(&self, device_id: &str) -> bool {
         self.view.removed.contains(device_id)
     }
+    /// Removed by another device (not just left): it cannot be added again with the same keys.
+    pub fn is_banned(&self, device_id: &str) -> bool {
+        self.view.banned.contains(device_id)
+    }
     pub fn heads(&self) -> &[String] {
         &self.view.heads
     }
@@ -668,7 +835,7 @@ impl Group {
         }
         let mut keep = BitSet::with_len(self.ops.len());
         for (i, op) in self.ops.iter().enumerate() {
-            if op.op == OpKind::Remove && op.target.as_deref() == Some(device_id) && self.view.effective.get(i).copied().unwrap_or(false) {
+            if op.op == OpKind::Remove && op.target.as_deref() == Some(device_id) && self.view.applied.get(i).copied().unwrap_or(false) {
                 keep.set(i);
                 keep.union(&self.anc[i]);
             }
@@ -706,6 +873,10 @@ impl Group {
         if !self.is_member(&id.device_id()) {
             return Err(Error::Group("this device is not a member".into()));
         }
+        // The new op must be later than everything in its past (backdated ops are ignored).
+        if let Some(h) = self.max_hlc() {
+            let _ = clock.observe(h, u64::MAX / 2);
+        }
         let op = GroupOp::sign(id, &self.group_id, &clock.now(wall_ms), self.view.heads.clone(), body)?;
         self.insert(op.clone(), Some(wall_ms))?;
         Ok(op)
@@ -716,7 +887,7 @@ impl Group {
         if self.is_member(&device.device_id) {
             return Err(Error::Group("already a member".into()));
         }
-        if self.is_removed(&device.device_id) {
+        if self.is_banned(&device.device_id) {
             return Err(Error::Group("removed devices must pair again with new keys".into()));
         }
         if self.view.members.len() >= MAX_MEMBERS {
@@ -735,6 +906,12 @@ impl Group {
         self.make(id, clock, wall_ms, OpBody::Remove { target: target.to_string(), cutoff_hlc })
     }
 
+    /// This device leaves: signs a `remove` of itself (others drop it once they get the op; it may pair again later).
+    pub fn leave(&mut self, id: &Identity, clock: &mut Clock, wall_ms: u64) -> Result<GroupOp> {
+        let me = id.device_id();
+        self.remove(id, clock, wall_ms, &me, None)
+    }
+
     pub fn rename_device(&mut self, id: &Identity, clock: &mut Clock, wall_ms: u64, device: DeviceRecord) -> Result<GroupOp> {
         device.validate()?;
         if !self.is_member(&device.device_id) {
@@ -750,7 +927,7 @@ impl Group {
     #[cfg(test)]
     fn is_effective(&self, op: &GroupOp) -> bool {
         let i = self.index[&op.hash().unwrap()];
-        self.view.effective[i] && !self.view.voided[i]
+        self.view.effective[i]
     }
 }
 
@@ -769,14 +946,14 @@ mod tests {
     const T0: u64 = 1_765_000_000_000;
 
     struct Dev {
-        id: Identity,
+        id: std::rc::Rc<Identity>,
         clock: Clock,
         g: Option<Group>,
     }
 
     impl Dev {
         fn new() -> Dev {
-            let id = Identity::generate();
+            let id = std::rc::Rc::new(Identity::generate());
             let clock = Clock::new(&id.device_id());
             Dev { id, clock, g: None }
         }
@@ -1096,6 +1273,340 @@ mod tests {
         assert!(matches!(a.g.as_mut().unwrap().add(id, cl, T0 + 99, x.rec("X")), Err(Error::Limit(_))));
     }
 
+    impl Dev {
+        fn do_add(&mut self, rec: DeviceRecord, wall: u64) -> Result<GroupOp> {
+            let (id, cl) = (&self.id, &mut self.clock);
+            self.g.as_mut().unwrap().add(id, cl, wall, rec)
+        }
+        fn do_remove(&mut self, target: &str, cutoff: Option<String>, wall: u64) -> Result<GroupOp> {
+            let (id, cl) = (&self.id, &mut self.clock);
+            self.g.as_mut().unwrap().remove(id, cl, wall, target, cutoff)
+        }
+        fn do_rename_group(&mut self, name: &str, wall: u64) -> Result<GroupOp> {
+            let (id, cl) = (&self.id, &mut self.clock);
+            self.g.as_mut().unwrap().rename_group(id, cl, wall, name)
+        }
+        fn do_leave(&mut self, wall: u64) -> Result<GroupOp> {
+            let (id, cl) = (&self.id, &mut self.clock);
+            self.g.as_mut().unwrap().leave(id, cl, wall)
+        }
+    }
+
+    fn cutoff_at(ms: u64, dev: &str) -> String {
+        format!("{ms:013}.0000.{dev}")
+    }
+
+    /// Every device sees every op; all must agree.
+    fn sync_all(devs: &mut [&mut Dev]) {
+        let mut all = vec![];
+        for d in devs.iter() {
+            all.extend(d.g().ops().iter().cloned());
+        }
+        for d in devs.iter_mut() {
+            d.gm().merge(&all, None);
+        }
+        let first = summary(devs[0].g());
+        for d in devs.iter() {
+            assert_eq!(summary(d.g()), first);
+        }
+    }
+
+    #[test]
+    fn leave_is_seen_by_others_and_device_can_pair_again() {
+        let mut a = founder();
+        let mut b = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        let bid = b.did();
+        b.do_leave(T0 + 2).unwrap();
+        assert!(!b.g().is_member(&bid));
+        // The leave (plus its past) is all A needs.
+        let proof = b.g().removal_proof(&bid);
+        assert!(proof.iter().any(|o| o.op == OpKind::Remove && o.by == bid && o.target.as_deref() == Some(bid.as_str())));
+        a.gm().merge(&proof, Some(T0 + 3));
+        assert!(!a.g().is_member(&bid));
+        assert!(a.g().is_removed(&bid) && !a.g().is_banned(&bid));
+        assert_eq!(a.g().removal_proof(&bid).len(), proof.len());
+        // Pairing again works: A adds B (after the leave), B gets the log and is a member; its new ops count.
+        admit(&mut a, &mut b, T0 + 4);
+        assert!(a.g().is_member(&bid) && b.g().is_member(&bid));
+        assert!(!a.g().is_removed(&bid));
+        b.do_rename_group("After", T0 + 5).unwrap();
+        sync(&mut a, &mut b);
+        assert_eq!(a.g().group_name(), "After");
+        // A device removed by another one is different: it cannot be added again.
+        let mut c = Dev::new();
+        admit(&mut a, &mut c, T0 + 6);
+        let cid = c.did();
+        a.do_remove(&cid, None, T0 + 7).unwrap();
+        assert!(a.g().is_banned(&cid));
+        assert!(a.do_add(c.rec("C"), T0 + 8).is_err());
+    }
+
+    #[test]
+    fn concurrent_leave_and_ops_of_the_leaver() {
+        // B renames the group on one branch and leaves on another it never merged: the unseen rename is void.
+        let mut a = founder();
+        let mut b = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        let mut b2 = Dev { id: b.id.clone(), clock: b.clock.clone(), g: Some(b.g().clone()) };
+        b2.do_rename_group("Ghost", T0 + 2).unwrap();
+        b.do_leave(T0 + 3).unwrap();
+        sync_all(&mut [&mut a, &mut b, &mut b2]);
+        assert_eq!(a.g().group_name(), "My devices");
+        assert_eq!(a.g().members().len(), 1);
+    }
+
+    #[test]
+    fn removed_device_cannot_act_before_it_hears_of_removal() {
+        // A, B, S members. A removes S. S, not knowing, adds E, removes B and renames the group; E removes A.
+        let mut a = founder();
+        let mut b = Dev::new();
+        let mut s = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        admit(&mut a, &mut s, T0 + 2);
+        sync(&mut a, &mut b);
+        let (sid, bid, aid) = (s.did(), b.did(), a.did());
+        a.do_remove(&sid, None, T0 + 3).unwrap();
+        let mut e = Dev::new();
+        admit(&mut s, &mut e, T0 + 4);
+        s.do_remove(&bid, None, T0 + 5).unwrap();
+        s.do_rename_group("Stolen", T0 + 6).unwrap();
+        sync(&mut s, &mut e);
+        e.do_remove(&aid, None, T0 + 7).unwrap();
+        sync_all(&mut [&mut a, &mut b, &mut s, &mut e]);
+        let g = a.g();
+        assert!(g.is_member(&aid) && g.is_member(&bid));
+        assert!(!g.is_member(&sid) && !g.is_member(&e.did()));
+        assert_eq!(g.members().len(), 2);
+        assert_eq!(g.group_name(), "My devices");
+        assert!(g.is_banned(&sid));
+    }
+
+    #[test]
+    fn mutual_removal_keeps_exactly_one() {
+        // Two members remove each other at once: the senior (founder) stays, on every device, in any order.
+        let mut a = founder();
+        let mut b = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        let (aid, bid) = (a.did(), b.did());
+        a.do_remove(&bid, None, T0 + 2).unwrap();
+        b.do_remove(&aid, None, T0 + 3).unwrap();
+        sync_all(&mut [&mut a, &mut b]);
+        assert_eq!(ids(a.g().members()), vec![aid.clone()]);
+        // Among three: B and C remove each other; A is untouched; exactly one of B, C stays (the earlier added).
+        let mut a = founder();
+        let mut b = Dev::new();
+        let mut c = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        admit(&mut a, &mut c, T0 + 2);
+        sync(&mut a, &mut b);
+        let (bid, cid) = (b.did(), c.did());
+        // C's remove has the earlier HLC; seniority (B was added first) decides, not the self-reported time.
+        c.do_remove(&bid, None, T0 + 3).unwrap();
+        b.do_remove(&cid, None, T0 + 9).unwrap();
+        sync_all(&mut [&mut a, &mut b, &mut c]);
+        assert!(a.g().is_member(&a.did()) && a.g().is_member(&bid) && !a.g().is_member(&cid));
+    }
+
+    #[test]
+    fn cutoff_undoes_seen_removes_and_renames_of_a_stolen_device() {
+        // S is stolen at T0+50. The thief removes L and renames the group; A sees both, then removes S with a cutoff.
+        let mut a = founder();
+        let mut l = Dev::new();
+        let mut s = Dev::new();
+        admit(&mut a, &mut l, T0 + 10);
+        admit(&mut a, &mut s, T0 + 20);
+        let lid = l.did();
+        s.do_remove(&lid, None, T0 + 60).unwrap();
+        s.do_rename_group("Thief", T0 + 61).unwrap();
+        sync(&mut a, &mut s);
+        assert!(!a.g().is_member(&lid));
+        assert_eq!(a.g().group_name(), "Thief");
+        let sid = s.did();
+        a.do_remove(&sid, Some(cutoff_at(T0 + 50, &sid)), T0 + 100).unwrap();
+        sync_all(&mut [&mut a, &mut s, &mut l]);
+        assert!(a.g().is_member(&lid), "the thief's remove is undone");
+        assert!(!a.g().is_member(&sid));
+        assert_eq!(a.g().group_name(), "My devices");
+        assert_eq!(a.g().members().len(), 2);
+    }
+
+    #[test]
+    fn lost_device_with_unknown_time_voids_all_it_did() {
+        // The "Lost device -> Earlier" choice sends cutoff 0 (format of ui/assets/devicesui.js lostFlow).
+        let mut a = founder();
+        let mut s = Dev::new();
+        admit(&mut a, &mut s, T0 + 1);
+        let mut l = Dev::new();
+        admit(&mut s, &mut l, T0 + 2);
+        sync(&mut a, &mut s);
+        assert_eq!(a.g().members().len(), 3);
+        let sid = s.did();
+        a.do_remove(&sid, Some(format!("{}.0000.{sid}", "0".repeat(13))), T0 + 3).unwrap();
+        assert_eq!(ids(a.g().members()), vec![a.did()]);
+    }
+
+    #[test]
+    fn backdated_op_is_ignored() {
+        // S signs an add stamped before its parents (to slip under a cutoff): ignored everywhere.
+        let mut a = founder();
+        let mut s = Dev::new();
+        admit(&mut a, &mut s, T0 + 100);
+        let gid = a.g().group_id().to_string();
+        let heads = s.g().heads().to_vec();
+        let e = Dev::new();
+        let mut old = Clock::new(&s.did());
+        let op = GroupOp::sign(&s.id, &gid, &old.now(T0 + 5), heads, OpBody::Add { device: e.rec("E") }).unwrap();
+        a.gm().insert(op.clone(), Some(T0 + 200)).unwrap();
+        assert!(!a.g().is_effective(&op));
+        assert!(!a.g().is_member(&e.did()));
+        // The local API never backdates: even with a clock behind the log it signs after the heads.
+        let mut s2 = Dev { id: s.id.clone(), clock: Clock::new(&s.did()), g: Some(a.g().clone()) };
+        let op = s2.do_add(Dev::new().rec("F"), T0).unwrap();
+        assert!(s2.g().is_effective(&op));
+    }
+
+    #[test]
+    fn same_device_added_twice_at_once_converges() {
+        let mut a = founder();
+        let mut b = Dev::new();
+        let mut c = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        admit(&mut a, &mut c, T0 + 2);
+        sync(&mut a, &mut b);
+        let x = Dev::new();
+        let other = Dev::new();
+        let mut r1 = x.rec("From B");
+        let mut r2 = x.rec("From C");
+        r2.box_pub = other.id.box_pub();
+        r1.created_at = T0 + 1;
+        b.do_add(r1, T0 + 5).unwrap();
+        c.do_add(r2, T0 + 5).unwrap();
+        let ops: Vec<GroupOp> = [a.g().ops(), b.g().ops(), c.g().ops()].concat();
+        let gid = a.g().group_id().to_string();
+        let mut seen: Option<DeviceRecord> = None;
+        for k in 0..4 {
+            let mut v = ops.clone();
+            let len = v.len();
+            v.rotate_left(k * 3 % len);
+            if k % 2 == 1 {
+                v.reverse();
+            }
+            let g = Group::from_ops(&gid, &v, None).unwrap();
+            let rec = g.member(&x.did()).unwrap().clone();
+            assert_eq!(*seen.get_or_insert(rec.clone()), rec);
+        }
+    }
+
+    #[test]
+    fn member_limit_with_concurrent_adds() {
+        let mut a = founder();
+        let mut b = Dev::new();
+        let mut c = Dev::new();
+        admit(&mut a, &mut b, T0 + 1);
+        admit(&mut a, &mut c, T0 + 2);
+        for i in 0..(MAX_MEMBERS - 4) {
+            a.do_add(Dev::new().rec("X"), T0 + 3 + i as u64).unwrap();
+        }
+        sync(&mut a, &mut b);
+        sync(&mut a, &mut c);
+        assert_eq!(a.g().members().len(), MAX_MEMBERS - 1);
+        // B and C each add one more at the same time: 33 effective adds, 32 members everywhere.
+        let (x, y) = (Dev::new(), Dev::new());
+        b.do_add(x.rec("X"), T0 + 100).unwrap();
+        c.do_add(y.rec("Y"), T0 + 101).unwrap();
+        assert!(matches!(b.do_add(Dev::new().rec("Z"), T0 + 102), Err(Error::Limit(_))));
+        sync_all(&mut [&mut a, &mut b, &mut c]);
+        assert_eq!(a.g().members().len(), MAX_MEMBERS);
+        assert!(a.g().is_member(&x.did()), "the earlier add is kept");
+        assert!(!a.g().is_member(&y.did()));
+        assert!(matches!(a.do_add(Dev::new().rec("Z"), T0 + 103), Err(Error::Limit(_))));
+    }
+
+    /// `n` chained renames of the group signed by `d` on top of `g`'s heads (not inserted).
+    fn spam(d: &mut Dev, g: &Group, n: usize, wall: u64) -> Vec<GroupOp> {
+        let mut heads = g.heads().to_vec();
+        let mut out = vec![];
+        for i in 0..n {
+            let op = GroupOp::sign(&d.id, g.group_id(), &d.clock.now(wall + i as u64), heads, OpBody::RenameGroup { group_name: format!("Spam {i}") }).unwrap();
+            heads = vec![op.hash().unwrap()];
+            out.push(op);
+        }
+        out
+    }
+
+    #[test]
+    fn log_cap_cannot_be_used_up_by_one_member_and_removal_stays_possible() {
+        let mut a = founder();
+        let mut s = Dev::new();
+        admit(&mut a, &mut s, T0 + 1);
+        // 2,500 renames from one device: only its share is taken, the rest refused.
+        let ops = spam(&mut s, a.g(), 2_500, T0 + 10);
+        let (added, refused) = a.gm().merge(&ops, Some(T0 + 10_000));
+        assert!(added > 50 && added < 400, "{added}");
+        // The rest is refused (or waits on a refused op, up to the pending limit).
+        assert_eq!(added + refused + a.g().pending_count(), 2_500);
+        // Everyone else can still add, rename and remove; the spammer can be removed.
+        let b = Dev::new();
+        a.do_add(b.rec("B"), T0 + 10_001).unwrap();
+        a.do_rename_group("Fine", T0 + 10_002).unwrap();
+        a.do_remove(&s.did(), None, T0 + 10_003).unwrap();
+        assert!(!a.g().is_member(&s.did()));
+        assert_eq!(a.g().group_name(), "Fine");
+
+        // Fill the whole 1 MB with renames from many members: adds are refused, removes still fit (own reserve).
+        let mut a = founder();
+        let mut devs: Vec<Dev> = vec![];
+        for i in 0..(MAX_LOG_BYTES / MAX_SIGNER_BYTES + 2) {
+            let mut d = Dev::new();
+            admit(&mut a, &mut d, T0 + 1 + i as u64);
+            devs.push(d);
+        }
+        let mut wall = T0 + 1_000;
+        for d in devs.iter_mut() {
+            let ops = spam(d, a.g(), 400, wall);
+            wall += 1_000;
+            a.gm().merge(&ops, Some(wall));
+        }
+        assert!(matches!(a.do_add(Dev::new().rec("N"), wall), Err(Error::Limit(_))));
+        for d in &devs[..5] {
+            a.do_remove(&d.did(), None, wall + 1).unwrap();
+        }
+        assert_eq!(a.g().members().len(), devs.len() + 1 - 5);
+    }
+
+    #[test]
+    fn many_ops_and_removes_evaluate_quickly() {
+        let mut a = founder();
+        let mut devs: Vec<Dev> = vec![];
+        for i in 0..30 {
+            let mut d = Dev::new();
+            admit(&mut a, &mut d, T0 + 1 + i);
+            devs.push(d);
+        }
+        for d in devs.iter_mut() {
+            sync_all(&mut [&mut a, d]);
+        }
+        // Each of 30 devices removes the next one concurrently (a long chain of conflicts) plus 1,500 renames.
+        let ids: Vec<String> = devs.iter().map(|d| d.did()).collect();
+        for (i, d) in devs.iter_mut().enumerate() {
+            let t = &ids[(i + 1) % ids.len()];
+            d.do_remove(t, Some(cutoff_at(T0 + 20, t)), T0 + 100).unwrap();
+            let g = d.g().clone();
+            let ops = spam(d, &g, 50, T0 + 200);
+            d.gm().merge(&ops, Some(T0 + 1_000));
+        }
+        let mut all: Vec<GroupOp> = a.g().ops().to_vec();
+        for d in &devs {
+            all.extend(d.g().ops().iter().cloned());
+        }
+        let t = std::time::Instant::now();
+        let g = Group::from_ops(a.g().group_id(), &all, None).unwrap();
+        assert!(t.elapsed() < std::time::Duration::from_secs(5), "{:?}", t.elapsed());
+        assert!(g.is_member(&a.did()));
+        assert!(!g.members().is_empty());
+    }
+
     // ---- property tests: random histories converge regardless of delivery order.
 
     #[derive(Debug, Clone)]
@@ -1104,6 +1615,8 @@ mod tests {
         Remove { actor: usize, target: usize, cutoff_back: Option<u64> },
         Rename { actor: usize },
         Sync { a: usize, b: usize },
+        /// `actor` adds `target` again (only possible after `target` left: pairing again).
+        Readd { actor: usize, target: usize },
     }
 
     fn act() -> impl Strategy<Value = Act> {
@@ -1112,10 +1625,13 @@ mod tests {
             2 => (0usize..8, 0usize..8, proptest::option::of(0u64..40)).prop_map(|(actor, target, cutoff_back)| Act::Remove { actor, target, cutoff_back }),
             1 => (0usize..8).prop_map(|actor| Act::Rename { actor }),
             3 => (0usize..8, 0usize..8).prop_map(|(a, b)| Act::Sync { a, b }),
+            1 => (0usize..8, 0usize..8).prop_map(|(actor, target)| Act::Readd { actor, target }),
         ]
     }
 
-    fn run(acts: &[Act]) -> (String, Vec<GroupOp>, Vec<Dev>) {
+    /// Returns (groupId, every op, devices, whether any device left by itself).
+    fn run(acts: &[Act]) -> (String, Vec<GroupOp>, Vec<Dev>, bool) {
+        let mut left = false;
         let mut devs = vec![founder()];
         let gid = devs[0].g.as_ref().unwrap().group_id().to_string();
         let mut wall = T0;
@@ -1137,7 +1653,23 @@ mod tests {
                     let d = &mut devs[i];
                     let (id, cl) = (&d.id, &mut d.clock);
                     if let Some(g) = d.g.as_mut() {
-                        let _ = g.remove(id, cl, wall, &t, cutoff);
+                        if g.remove(id, cl, wall, &t, cutoff).is_ok() && t == id.device_id() {
+                            left = true;
+                        }
+                    }
+                }
+                Act::Readd { actor, target } => {
+                    let (i, t) = (actor % devs.len(), target % devs.len());
+                    let tid = devs[t].did();
+                    let ok = i != t && devs[i].g.as_ref().is_some_and(|g| g.is_member(&devs[i].did()) && !g.is_member(&tid) && g.is_removed(&tid) && !g.is_banned(&tid));
+                    if ok {
+                        let rec = devs[t].rec("Again");
+                        let d = &mut devs[i];
+                        let (id, cl) = (&d.id, &mut d.clock);
+                        if d.g.as_mut().unwrap().add(id, cl, wall, rec).is_ok() {
+                            let ops = d.g.as_ref().unwrap().ops().to_vec();
+                            devs[t].g.as_mut().unwrap().merge(&ops, None);
+                        }
                     }
                 }
                 Act::Rename { actor } => {
@@ -1165,7 +1697,7 @@ mod tests {
                 all.insert(op.hash().unwrap(), op.clone());
             }
         }
-        (gid, all.into_values().collect(), devs)
+        (gid, all.into_values().collect(), devs, left)
     }
 
     fn summary(g: &Group) -> (Vec<String>, Vec<String>, String, Vec<String>) {
@@ -1177,7 +1709,7 @@ mod tests {
 
         #[test]
         fn converges_in_any_order(acts in proptest::collection::vec(act(), 1..40), seed in any::<u64>()) {
-            let (gid, ops, _) = run(&acts);
+            let (gid, ops, _, _) = run(&acts);
             let reference = Group::from_ops(&gid, &ops, None).unwrap();
             // Shuffle deterministically with the seed and insert one by one (pending handles out-of-order prevs).
             let mut shuffled = ops.clone();
@@ -1196,11 +1728,13 @@ mod tests {
 
         #[test]
         fn removed_never_member_and_full_sync_agrees(acts in proptest::collection::vec(act(), 1..40)) {
-            let (gid, ops, mut devs) = run(&acts);
+            let (gid, ops, mut devs, left) = run(&acts);
             let reference = Group::from_ops(&gid, &ops, None).unwrap();
             for r in reference.removed() {
                 prop_assert!(!reference.is_member(&r));
             }
+            // Removes alone (also two devices removing each other at once) never empty the group.
+            prop_assert!(left || !reference.members().is_empty());
             prop_assert!(reference.members().len() <= MAX_MEMBERS);
             for d in devs.iter_mut() {
                 d.gm().merge(&ops, None);
