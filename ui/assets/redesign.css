@@ -1,0 +1,20 @@
+/* Redesign layer (v2 mockups) on top of wii-menu.css. */
+button { font-family: inherit; }
+.top-bar { height: 38px; margin-top: 8px; padding: 0 40px; flex: none; }
+.mode-bubble { position: relative; display: inline-flex; align-items: center; gap: 12px; height: 32px; padding: 0 6px 0 20px; border-radius: 999px; border: 2px solid var(--wii-edge); background: linear-gradient(to bottom, #fff 0%, #e9eef2 100%); box-shadow: 0 2px 6px rgba(80, 100, 120, .16), inset 0 -2px 4px rgba(0, 0, 0, .04); font-weight: 800; font-size: 15px; letter-spacing: 3px; text-transform: uppercase; color: var(--wii-gray); cursor: pointer; overflow: hidden; }
+.mode-bubble::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 50%; background: linear-gradient(to bottom, rgba(255, 255, 255, .95), rgba(255, 255, 255, .2)); pointer-events: none; }
+.mode-bubble span { position: relative; }
+.mode-bubble:hover, .mode-bubble.pad-focus { border-color: var(--wii-blue); color: var(--wii-blue-deep); box-shadow: 0 0 0 3px rgba(58, 180, 242, .3), 0 0 16px var(--wii-blue-glow); }
+.mode-bubble.inert { cursor: default; pointer-events: none; padding-right: 20px; }
+kbd.kc { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 22px; padding: 0 9px; box-sizing: border-box; border-radius: 11px; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: .5px; color: #fff; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); box-shadow: 0 2px 4px rgba(44, 159, 224, .35); text-transform: none; }
+kbd.kc[hidden] { display: none; }
+.grid-container { padding: 4px 92px 12px; }
+.wii-grid { max-width: none; max-height: none; width: 100%; height: 100%; gap: 14px; }
+.wii-grid .wii-channel { cursor: pointer; }
+.bottom-bar { height: 120px; }
+.bottom-bar .center-time { align-self: flex-end; padding-bottom: 17px; }
+.bottom-bar .time-display { line-height: 1.1; }
+.bottom-bar .dock-wing { margin-top: 6px; }
+.page-arrow { cursor: pointer; }
+:root[data-theme="dark"] .mode-bubble { background: linear-gradient(to bottom, #2c3640, #222a32); border-color: #3a4652; color: #cfd8e0; box-shadow: 0 2px 6px rgba(0, 0, 0, .4); }
+:root[data-theme="dark"] .mode-bubble::before { background: linear-gradient(to bottom, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0)); }
