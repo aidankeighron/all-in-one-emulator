@@ -1800,7 +1800,6 @@
             document.getElementById('mode-key').hidden = isPauseWindow || onControllers();
         }
         document.getElementById('mode-bubble').addEventListener('click', () => { if (!onControllers()) toggleMode(); });
-        function isPauseWindowEarly() { return new URLSearchParams(location.search).get('pause') === '1'; }
 
         // Centres the capital letters in each pill, whatever font is used. The letters' real ink height is measured,
         // the pill is sized to leave equal whole-pixel margins above and below, and the text is shifted so its
@@ -2950,23 +2949,6 @@
             if (!synced || !synced.updated || !synced.updated.length) showToast('Refreshed');
         }
 
-        // Unzip any archives dropped in roms/ and refresh the grid
-        async function importRoms() {
-            const btn = document.getElementById('bb-import');
-            if (btn.classList.contains('busy')) return;
-            btn.classList.add('busy');
-            showToast('Importing ROMs...');
-            try {
-                const res = await fetch('/api/process-roms', { method: 'POST' });
-                const { ok, added, lines } = await res.json();
-                await loadGames();
-                const problem = (lines || []).find(l => /FAILED|Could not tell/.test(l));
-                showToast(ok ? `Import complete: ${added || 0} game(s) added` : (problem || 'Import finished with problems'));
-            } catch (err) {
-                showToast('Import failed');
-            }
-            btn.classList.remove('busy');
-        }
 
         async function launchGame(game) {
             if (gameRunning || launchInFlight) {
@@ -4300,19 +4282,6 @@
             sysConfirm(labels[0], labels[1], 'Press again', () => send(false));
         }
 
-        function renderVolume() {
-            const range = document.getElementById('vol-range');
-            if (!range) {
-                return;
-            }
-        }
-        async function volumeRefresh() {
-            renderVolume();
-        }
-        async function volumeSet() {}
-        function volumeNextOutput() {}
-        async function tvKey() {}
-        function tvInstall() {}
 
         function sysQuit(now) {
             const quit = async () => {
@@ -5558,30 +5527,7 @@
             el.scrollIntoView({ block: 'nearest' });
         }
 
-        // Moves focus to the nearest element in the pressed direction
-        function moveFocus(dir) {
-            const items = focusables();
-            const cur = document.querySelector('#settings-overlay .pad-focus');
-            if (!cur || !items.includes(cur)) return setPadFocus(items[0]);
-            if (cur.type === 'range' && (dir === 'left' || dir === 'right')) {   // a slider: left and right change it
-                const before = cur.value;
-                if (dir === 'right') cur.stepUp(); else cur.stepDown();
-                if (cur.value !== before) { cur.dispatchEvent(new Event('input')); cur.dispatchEvent(new Event('change')); Sfx.play('move'); }
-                return;
-            }
-            // a card is a group: the focus stays in it while there is more of it that way
-            const best = spatialNext(cur, items, dir, el => el.closest('.set-card') || el.closest('.tab-bar, .settings-tabs, header') || null);
-            if (best) { setPadFocus(best); Sfx.play('move'); }
-        }
 
-        function pressFocused() {
-            const el = document.querySelector('#settings-overlay .pad-focus');
-            if (!el) return;
-            padPressAt = Date.now();      // lets a button tell a controller press from a mouse click (Change folder)
-            Sfx.play('select');
-            if (el.type === 'range') return;   // left and right change it
-            if (el.tagName === 'INPUT') el.focus(); else el.click();
-        }
 
         const data_manual_hint = () => (document.getElementById('windows-note').style.display === 'block' ? 'The menu cannot install this one: use Locate' : 'Flatpak is not installed');
 
