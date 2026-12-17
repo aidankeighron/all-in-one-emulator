@@ -1,0 +1,1924 @@
+<!DOCTYPE html><html lang="en" data-theme="light"><head>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;600;700;800&display=swap">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emulator Menu</title>
+    <link rel="icon" type="image/png" href="assets/icon.png">
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            cursor: default;
+        }
+
+        :root {
+            --wii-blue: #3ab4f2;
+            --wii-blue-deep: #2c9fe0;
+            --wii-blue-glow: rgba(58, 180, 242, 0.55);
+            --wii-gray: #8a9199;
+            --wii-edge: #d6dce2;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background:
+                radial-gradient(ellipse 80% 55% at 50% 0%, var(--bg-ffffff) 0%, rgba(255, 255, 255, 0) 70%),
+                radial-gradient(ellipse 60% 40% at 50% 100%, rgba(58, 180, 242, 0.12) 0%, rgba(58, 180, 242, 0) 70%),
+                linear-gradient(to bottom, var(--bg-f7fafc) 0%, var(--bg-e6edf2) 100%);
+            font-family: "Nunito", "Varela Round", ui-rounded, "Nimbus Sans", "Helvetica Neue", Arial, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* Top Header: quiet, like the Wii's channel-page header */
+        .top-bar {
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 40px;
+        }
+
+        .system-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--wii-gray);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        .system-title small {
+            font-size: 12px;
+            letter-spacing: 1px;
+            color: #b2bac1;
+            margin-left: 10px;
+            text-transform: none;
+        }
+
+        .controller-status {
+            font-size: 12px;
+            color: #aab2ba;
+            font-weight: 700;
+            padding: 4px 14px;
+            border-radius: 12px;
+            background: rgba(var(--glass-rgb), 0.8);
+            border: 1px solid var(--wii-edge);
+        }
+
+        .controller-status.connected {
+            color: var(--wii-blue-deep);
+            border-color: var(--wii-blue);
+        }
+        .controller-status.warn { color: #c43c30; border-color: #e0786c; }
+
+        /* Channel Grid Area */
+        .grid-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 6px 96px 18px;
+            min-height: 0;
+        }
+
+        .page-arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 56px;
+            height: 56px;
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-e6ecf1) 100%);
+            border: 2px solid var(--wii-edge);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--wii-blue-deep);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), inset 0 -3px 6px rgba(0, 0, 0, 0.04);
+            cursor: pointer;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+            z-index: 10;
+        }
+
+        .page-arrow svg { width: 26px; height: 26px; }
+        .page-arrow.hidden { opacity: 0; pointer-events: none; }
+        .page-arrow.left { left: 18px; }
+        .page-arrow.right { right: 18px; }
+
+        .page-arrow:hover, .page-arrow.pad-focus {
+            border-color: var(--wii-blue);
+            box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.3), 0 0 16px var(--wii-blue-glow), 0 3px 8px rgba(0, 0, 0, 0.12);
+            transform: translateY(-50%) scale(1.12);
+            outline: none;
+        }
+
+        .wii-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 18px;
+            width: 100%;
+            max-width: 1100px;
+            height: 100%;
+            max-height: 600px;
+        }
+
+        .wii-grid.pads {
+            /* row 1: the four player slots; then the "not assigned" title and a smaller row for the unassigned controllers */
+            grid-template-rows: minmax(0, 290px) auto minmax(0, 220px);
+            grid-auto-rows: minmax(0, 220px);
+            align-content: center;
+        }
+        .pad-section-title {
+            grid-column: 1 / -1; align-self: end; padding: 4px 6px 0; font-size: 12px; font-weight: 800;
+            letter-spacing: 1px; text-transform: uppercase; color: var(--tx-4a5258); opacity: 0.7;
+        }
+
+        /* Channel tile: white glossy slab with a soft gray rim */
+        .wii-channel {
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 55%, var(--bg-e4e9ed) 100%);
+            border: 2px solid var(--wii-edge);
+            border-radius: 18px;
+            box-shadow: 0 3px 8px rgba(80, 100, 120, 0.15),
+                        inset 0 -4px 8px rgba(0, 0, 0, 0.04);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 12px;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+            overflow: hidden;
+        }
+
+        /* Gloss highlight across the top half */
+        .wii-channel::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 50%;
+            background: linear-gradient(to bottom, rgba(var(--glass-rgb), 0.95) 0%, rgba(255, 255, 255, 0.25) 100%);
+            border-radius: 16px 16px 60% 60% / 16px 16px 30% 30%;
+            pointer-events: none;
+            z-index: 2;
+            opacity: 0.7;
+        }
+
+        /* Pointer-over / selected: blue outline with glow */
+        .wii-channel:hover, .wii-channel.selected {
+            transform: scale(1.05);
+            border-color: var(--wii-blue);
+            box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35),
+                        0 0 22px var(--wii-blue-glow),
+                        0 8px 18px rgba(0, 0, 0, 0.18);
+            z-index: 5;
+        }
+
+        /* Console pill. Horizontally centred here; the vertical centring of the letters themselves is
+           measured per font in centerPills(), because fonts disagree about where capitals sit in a line. */
+        .channel-badge {
+            align-self: flex-start;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 20px;
+            padding: 0 10px 0 calc(10px + 0.8px); /* extra left padding balances the letter-spacing after the last letter */
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: #fff;
+            position: relative;
+            z-index: 3;
+        }
+
+        .badge-movies { background: linear-gradient(to bottom, #b07cf0, #7b43c8); }
+        .badge-series { background: linear-gradient(to bottom, #f0b04a, #d1861c); }
+        /* sits left of the star (top-right, 24px wide at right: 10px) so both show on hover */
+        .unwatched-badge { position: absolute; top: 9px; right: 40px; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 12px; background: #e0312c; color: #fff; font-weight: 800; font-size: 13px; z-index: 3; padding: 0 6px; }
+        .tile-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; z-index: 3; }
+        .tile-progress i { display: block; height: 100%; background: #fff; }
+        .badge-wii { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .badge-gamecube { background: linear-gradient(to bottom, #8a63c9, #5b3a9c); }
+        .badge-switch { background: linear-gradient(to bottom, #f0525c, #d0222e); }
+        .badge-empty { background: transparent; }
+
+        /* Favourite star / backlog indicator, top right of a tile */
+        .fav-star { position: absolute; top: 9px; right: 10px; z-index: 6; width: 24px; height: 24px; border: 0; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; color: #b7c0c8; opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease; }
+        .fav-star svg { fill: none; stroke: currentColor; }
+        .wii-channel:hover .fav-star, .wii-channel.selected .fav-star { opacity: 1; }
+        .fav-star:hover { transform: scale(1.15); color: var(--tx-e0a820); }
+        .fav-star.on { opacity: 1; color: var(--tx-f2b01e); }
+        .fav-star.on svg { fill: currentColor; stroke: currentColor; }
+
+        /* Static ROM validation warning/error badge and hover/focus tooltip */
+        .validation-badge {
+            position: absolute;
+            top: 9px;
+            right: 44px;
+            z-index: 7;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-fdecea);
+            border: 2px solid var(--bd-f1a9a4);
+            color: var(--tx-8a1a14);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+            cursor: help;
+        }
+        .validation-badge svg { width: 15px; height: 15px; display: block; }
+        .validation-tooltip {
+            position: absolute;
+            top: 34px;
+            right: 0;
+            min-width: 190px;
+            max-width: 240px;
+            padding: 7px 10px;
+            border-radius: 10px;
+            background: var(--bg-fdecea);
+            border: 1.5px solid var(--bd-f1a9a4);
+            color: var(--tx-8a1a14);
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1.35;
+            text-align: left;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-4px);
+            transition: opacity 0.15s ease, transform 0.15s ease;
+            z-index: 12;
+        }
+        .validation-badge:hover .validation-tooltip,
+        .validation-badge:focus-visible .validation-tooltip {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .channel-invalid {
+            border-color: var(--bd-f1a9a4);
+        }
+        .sheet-validation-banner {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 0 12px;
+            padding: 9px 14px;
+            border-radius: 14px;
+            background: var(--bg-fdecea);
+            border: 1.5px solid var(--bd-f1a9a4);
+            color: var(--tx-8a1a14);
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+        .sheet-validation-banner svg { width: 18px; height: 18px; flex: none; }
+        .channel-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--tx-4a5258);
+            text-align: center;
+            margin: auto 0;
+            line-height: 1.25;
+            word-break: break-word;
+            position: relative;
+            z-index: 3;
+        }
+
+        /* Tile with a game picture: the picture fills the tile, the name shows on selection */
+        .channel-art {
+            position: absolute;
+            inset: 4px;
+            width: calc(100% - 8px);
+            height: calc(100% - 8px);
+            object-fit: contain;
+            filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.25));
+            z-index: 1;
+        }
+
+        .has-art .channel-title {
+            position: absolute;
+            left: 8px;
+            right: 8px;
+            bottom: 8px;
+            margin: 0;
+            padding: 5px 10px;
+            border-radius: 12px;
+            background: rgba(var(--glass-rgb), 0.92);
+            border: 1px solid var(--wii-edge);
+            font-size: 13px;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 0.15s ease, transform 0.15s ease;
+        }
+
+        .has-art:hover .channel-title, .has-art.selected .channel-title { opacity: 1; transform: none; }
+        .has-art::before { z-index: 0; }
+        /* The cover is the tile: no slab around it until the tile is selected, and the console pill sits on its corner */
+        .has-art { padding: 8px; background: transparent; border-color: transparent; box-shadow: none; }
+        .has-art::before { display: none; }
+        .has-art .channel-badge { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+        .has-art:hover, .has-art.selected { background: var(--bg-eaf6fd); border-color: var(--wii-blue); }
+
+        /* On a picture tile the note moves up beside the console pill so it never covers the name */
+        .has-art .channel-note {
+            position: absolute;
+            top: 36px;
+            right: 10px;
+            padding: 3px 8px;
+            border-radius: 9px;
+            background: rgba(var(--glass-rgb), 0.92);
+            font-size: 10px;
+        }
+
+        .channel-empty {
+            cursor: default;
+            background: linear-gradient(to bottom, var(--bg-f6f9fb) 0%, var(--bg-e9eef2) 100%);
+            border: 2px solid var(--bd-e3e8ec);
+            box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.07);
+        }
+
+        .channel-empty::before { display: none; }
+
+        .channel-empty:hover {
+            transform: none;
+            border-color: var(--bd-e3e8ec);
+            box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.07);
+        }
+
+        /* Controller cards (the page left of the games) */
+        .pad-card { align-items: center; justify-content: flex-start; gap: 8px; padding: 16px 12px; }
+        .pad-card.waiting { opacity: 0.75; }
+        /* Connected but not on a player slot: shown smaller and dimmer, off to the side of the slotted controllers,
+           since the grid already sorts them after player 1-4 (see controllersView() in server.js). */
+        .pad-card.pad-unassigned { opacity: 0.6; border-style: dashed; }
+        .pad-card.pad-unassigned.selected, .pad-card.pad-unassigned:hover { opacity: 1; }
+        .pad-card.pad-unassigned .pad-art { transform: scale(0.8); }
+        .pill.dim { background: linear-gradient(to bottom, #c3cad0, #a3abb3); }
+        .pad-leds { display: flex; gap: 6px; position: relative; z-index: 3; }
+        .pad-leds i { width: 12px; height: 12px; border-radius: 50%; background: var(--bg-d3dae0); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15); }
+        .pad-leds i.on { background: radial-gradient(circle at 35% 30%, #bfeaff, var(--wii-blue)); box-shadow: 0 0 8px var(--wii-blue-glow); }
+        .pad-art { flex: 1 1 0; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; z-index: 3; }
+        .pad-art svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.2)); }
+        .pad-name { font-weight: 800; font-size: 14px; color: var(--tx-4a5258); text-align: center; line-height: 1.2; position: relative; z-index: 3; max-width: 100%; min-height: 2.4em; display: flex; align-items: center; justify-content: center; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+        .pad-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; align-items: center; max-width: 100%; position: relative; z-index: 3; }
+        .pill {
+            display: inline-flex; align-items: center; justify-content: center; height: 18px;
+            padding: 0 9px; border-radius: 9px; font-size: 10px; font-weight: 800; line-height: 1;
+            letter-spacing: 0.6px; text-transform: uppercase; color: #fff; background: linear-gradient(to bottom, #9aa5af, #75818c);
+            white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+        }
+        .pill.bt { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .pad-roles { font-size: 11px; font-weight: 700; color: var(--tx-7b848c); text-align: center; line-height: 1.35; min-height: 4.1em; position: relative; z-index: 3; width: 100%; }
+        .pad-roles .role { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pad-roles .role.first { color: var(--wii-blue-deep); font-weight: 800; }
+        .pill.pair { background: linear-gradient(to bottom, #8bd48f, #4aa855); }
+        .pill.batt { background: linear-gradient(to bottom, #b3bcc4, #8f9aa4); }
+        .pill.fail { background: linear-gradient(to bottom, #f08a7e, #d9473a); }
+        .kiosk-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+        .power-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+        .power-row .btn { width: 100%; }
+        .pc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .pc-card { height: 168px; border-radius: 16px; border: 2px solid var(--bd-e3e8ec); background: linear-gradient(to bottom, var(--bg-f6f9fb), var(--bg-e9eef2));
+            display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px; transition: opacity .3s, filter .3s; min-width: 0; }
+        .pc-card .art { flex: 1 1 0; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+        .pc-card .art svg { width: 100%; height: 100%; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.2)); }
+        .pc-card .nm { font-weight: 800; font-size: 12px; text-align: center; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pc-card .st { font-size: 11px; font-weight: 700; color: var(--wii-blue-deep); display: flex; align-items: center; gap: 5px; }
+        .pc-card .st .spinner { width: 11px; height: 11px; border-width: 2px; }
+        .pc-card .pad-leds i { width: 9px; height: 9px; }
+        .pc-card.busy { opacity: 0.45; filter: grayscale(1); }
+        .pc-card.busy .st { color: var(--tx-8a9199); }
+        .pc-card.failed { opacity: 0.55; filter: grayscale(1); }
+        .pc-card.failed .st { color: #d9473a; }
+        .pc-card.empty { border-style: dashed; background: none; box-shadow: none; }
+        .pc-status { font-size: 14px; font-weight: 700; color: var(--tx-6b747c); display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .pc-status .spinner { flex: none; margin: 0 !important; }
+        .pc-how { margin: 0; text-align: center; font-size: 14px; }
+        @media (max-width: 760px), (max-height: 680px) {
+            .pc-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+            .pc-card { height: 124px; padding: 6px; }
+        }
+        .pill.batt.low { background: linear-gradient(to bottom, #f08a7e, #d9473a); }
+        @media (max-width: 1100px), (max-height: 680px) {
+            .pad-card { padding: 10px 8px; gap: 4px; }
+            .pad-name { font-size: 12px; }
+            .pad-roles { font-size: 10px; min-height: 0; }
+            .pad-roles .role:nth-child(n+3) { display: none; }
+            .pad-leds i { width: 9px; height: 9px; }
+        }
+        .pad-hint { font-size: 12px; color: #9aa2a9; text-align: center; position: relative; z-index: 3; margin: auto 0; }
+
+        /* Bottom Control Bar: white platform with a curved top edge */
+        .bottom-bar {
+            height: 104px;
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-edf1f5) 100%);
+            border-top: 2px solid var(--wii-edge);
+            border-radius: 50% 50% 0 0 / 34px 34px 0 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 56px 0;
+            box-shadow: 0 -4px 16px rgba(80, 100, 120, 0.14);
+        }
+
+        .round-button {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-e3e9ee) 100%);
+            border: 3px solid var(--bd-c9d1d8);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), inset 0 -4px 8px rgba(0, 0, 0, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--wii-gray);
+            cursor: pointer;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+            position: relative;
+        }
+
+        /* Gloss on the upper half of each button */
+        .round-button::before {
+            content: "";
+            position: absolute;
+            top: 3px;
+            left: 10%;
+            right: 10%;
+            height: 42%;
+            border-radius: 50%;
+            background: linear-gradient(to bottom, rgba(var(--glass-rgb), 0.9), rgba(255, 255, 255, 0));
+            pointer-events: none;
+        }
+
+        .round-button svg { width: 30px; height: 30px; position: relative; }
+
+        .round-button:hover, .round-button.pad-focus {
+            border-color: var(--wii-blue);
+            color: var(--wii-blue-deep);
+            box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.3), 0 0 18px var(--wii-blue-glow), 0 3px 8px rgba(0, 0, 0, 0.15);
+            transform: scale(1.1);
+            outline: none;
+        }
+
+        .left-buttons {
+            display: flex;
+            gap: 18px;
+        }
+
+        .round-button.busy {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        .channel-note {
+            position: relative;
+            align-self: flex-end;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--tx-c0762a);
+            z-index: 3;
+        }
+
+        .channel-uninstalled:not(.has-art) .channel-title { opacity: 0.6; }
+        .channel-uninstalled .channel-art { opacity: 0.55; filter: grayscale(0.6) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.2)); }
+
+        .empty-hint {
+            grid-column: 1 / -1;
+            grid-row: 1 / -1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 0 40px;
+            color: var(--tx-7b848c);
+            font-size: 17px;
+            line-height: 1.6;
+            z-index: 1;
+        }
+
+        .pads .empty-hint { grid-row: auto; grid-column: 1 / -1; padding: 0; font-size: 15px; min-height: 40px; }
+
+        .empty-hint code {
+            background: rgba(var(--glass-rgb), 0.8);
+            border: 1px solid var(--wii-edge);
+            border-radius: 6px;
+            padding: 1px 6px;
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: var(--overlay-bg);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+
+        .overlay.open { display: flex; }
+
+        .panel {
+            width: min(720px, 92vw);
+            max-height: 86vh;
+            overflow-y: auto;
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 100%);
+            border: 2px solid var(--wii-edge);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(80, 100, 120, 0.3);
+            padding: 24px 28px;
+            color: var(--tx-4a5258);
+        }
+
+        .settings-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+        .settings-head h2 { margin: 0; }
+        .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tab { font: inherit; font-weight: 800; font-size: 14px; padding: 7px 16px; border-radius: 18px; border: 2px solid var(--wii-edge); background: var(--bg-ffffff); color: var(--tx-6b747c); cursor: pointer; }
+        .tab:hover { border-color: var(--wii-blue); color: var(--wii-blue-deep); }
+        .tab.active { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); border-color: #2c9fe0; color: #fff; }
+        .tab-pane[hidden] { display: none; }
+        .wifi-details { margin: 6px 0 10px; padding: 10px 12px; max-height: 150px; overflow: auto; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-all; border-radius: 10px; background: var(--bg-f3f6f8); color: var(--tx-6b747c); }
+        .panel { min-height: 440px; }
+        /* Settings keeps one big size for every tab, so switching tabs never resizes it; each tab scrolls inside it if it must */
+        #settings-overlay .panel { width: min(1180px, 95vw); height: min(780px, 90vh); max-height: none; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+        #settings-overlay .tab-pane:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-content: start; padding: 4px 8px 8px 4px; margin: 4px -8px 0 -4px; }
+        #settings-overlay .settings-foot { flex: none; margin-top: 14px; }
+        .set-card { min-width: 0; padding: 4px 18px 14px; border: 2px solid var(--wii-edge); border-radius: 18px; background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 100%); box-shadow: 0 3px 8px rgba(80, 100, 120, 0.12); }
+        .set-card.wide { grid-column: 1 / -1; }
+        .set-card .import-row { margin-top: 10px; }
+        .set-card .import-note { font-size: 13px; font-weight: 700; color: var(--tx-4f5860); }
+        .set-card:has(> #wifi-section[style*="display: none"]) { display: none; }
+        .set-card.tall { grid-row: span 2; }
+        .set-card > h3:first-child { margin-top: 14px; }
+        .set-card .emu-row { flex-wrap: wrap; }
+        .set-card .emu-row .info { flex: 1 1 220px; }
+        @media (max-width: 900px) { #settings-overlay .tab-pane:not([hidden]) { grid-template-columns: 1fr; } .set-card.tall { grid-row: auto; } }
+        .settings-foot { justify-content: space-between; margin-top: 22px; }
+        .panel.guide { width: min(640px, 92vw); min-height: 0; }
+        .guide .eyebrow { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--wii-blue-deep); }
+        #guide-body { font-size: 15px; line-height: 1.6; display: flex; flex-direction: column; gap: 10px; min-height: 190px; }
+        #guide-body p { margin: 0; }
+        #guide-body code { background: var(--bg-eef2f6); border: 1px solid var(--wii-edge); border-radius: 6px; padding: 2px 7px; user-select: text; word-break: break-all; }
+        .guide-box { background: var(--bg-eaf6fd); border: 2px solid var(--bd-9bd4f2); border-radius: 12px; padding: 10px 14px; font-weight: 700; color: var(--tx-14507a); line-height: 1.7; }
+        .guide-box.off { background: var(--bg-fff3dc); border-color: var(--bd-f0c777); color: var(--tx-6b3b00); }
+        .panel.wide { width: min(980px, 96vw); min-height: 0; }
+        .share-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 16px; border-radius: 14px; background: var(--bg-eaf6fd); border: 2px solid var(--bd-9bd4f2); }
+        .share-item { flex: 1 1 180px; min-width: 0; }
+        .share-label { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--tx-14507a); margin-bottom: 2px; }
+        .share-value { font-size: 20px; font-weight: 800; color: var(--tx-14507a); line-height: 1.35; user-select: text; word-break: break-all; }
+        .share-value.key { font-family: ui-monospace, "DejaVu Sans Mono", Consolas, monospace; letter-spacing: .08em; }
+        .wiihead { margin: -24px -28px 16px; padding: 14px 28px 12px; border-radius: 18px 18px 0 0; background: linear-gradient(to bottom, #7fd6fc 0%, #3ab4f2 55%, #2c9fe0 100%); box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.08); }
+        .wiihead .eyebrow { color: rgba(255, 255, 255, 0.9) !important; }
+        .wiihead h2 { margin: 2px 0 0 !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+        .pl-row .who .leds { display: inline-flex; gap: 4px; }
+        .pl-row .who .leds i { width: 9px; height: 9px; }
+        .slider-box { display: flex; flex-direction: column; gap: 2px; width: 230px; flex: none; }
+        .slider-box input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; margin: 8px 0 4px; border-radius: 6px; cursor: pointer;
+            background: linear-gradient(to right, var(--wii-blue) var(--fill, 75%), var(--bg-dde4ea) var(--fill, 75%)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18); }
+        .slider-box input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--bd-ffffff);
+            background: radial-gradient(circle at 35% 30%, #bfeaff, var(--wii-blue)); box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35); }
+        .slider-box input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--bd-ffffff); background: var(--wii-blue); box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35); }
+        .slider-box input[type=range].pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 4px; border-radius: 6px; }
+        .slider-ticks { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--tx-8a9199); }
+        html.pause-window, html.pause-window body { background: transparent !important; }
+        body.pause-window > *:not(.overlay):not(.toast):not(script) { display: none !important; }
+        body.pause-window .overlay { background: rgba(10, 20, 32, 0.55); }
+        /* The pause menu, in the style of the Wii's HOME menu: white bars top and bottom, long thin rounded buttons,
+           and the game left visible (and only slightly dimmed) in between */
+        #pause-overlay { align-items: stretch; justify-content: stretch; background: transparent; }
+        .boot-overlay { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; background: rgba(10, 20, 32, 0.55); }
+        .boot-overlay.show { display: flex; }
+        .boot-card, .wp-working .boot-card { display: flex; align-items: center; gap: 22px; padding: 26px 40px; border-radius: 30px; background: linear-gradient(to bottom, var(--bg-ffffff), var(--bg-eef2f6)); border: 3px solid var(--wii-blue); box-shadow: 0 0 0 5px rgba(58, 180, 242, 0.3), 0 0 34px var(--wii-blue-glow); font-size: 26px; font-weight: 800; color: var(--tx-4a5258); max-width: 80vw; }
+        .boot-card .spinner { width: 46px; height: 46px; border-width: 6px; flex: none; }
+        .boot-card small { display: block; font-size: 15px; font-weight: 700; color: var(--tx-8a9199); margin-top: 2px; }
+        .wp-working { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(8, 16, 26, 0.97); }
+        .wp-working.show { display: flex; }
+        .wp { position: relative; width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column; }
+        .wp-top, .wp-bottom { flex: none; background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-eef2f6) 100%); box-shadow: 0 0 24px rgba(0, 0, 0, 0.3); }
+        .wp-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 5vw; border-bottom: 3px solid var(--wii-edge); animation: wpTop 0.3s cubic-bezier(.2, .8, .2, 1); }
+        .wp-bottom { display: flex; align-items: center; justify-content: space-between; gap: 14px 3vw; flex-wrap: wrap; padding: 12px 5vw 16px; border-top: 3px solid var(--wii-edge); animation: wpBottom 0.3s cubic-bezier(.2, .8, .2, 1); }
+        @keyframes wpTop { from { transform: translateY(-110%); } }
+        @keyframes wpBottom { from { transform: translateY(110%); } }
+        .wp-title { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .wp-eyebrow { font-size: 16px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--wii-blue-deep); }
+        #pause-title { font-size: 40px; font-weight: 800; color: var(--tx-4a5258); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wp-hints { display: flex; gap: 24px; font-size: 18px; font-weight: 800; color: var(--tx-6b747c); white-space: nowrap; }
+        .wp-main { flex: 1 1 auto; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; gap: 5vw; padding: 12px 5vw; background: rgba(8, 16, 26, 0.16); }
+        .wp-note { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(560px, 80vw); text-align: center; font-size: 14px; font-weight: 700; color: var(--tx-4a5258);
+            background: rgba(var(--glass-rgb), 0.96); border: 2px solid var(--wii-blue); border-radius: 22px; padding: 9px 20px; box-shadow: 0 0 16px var(--wii-blue-glow); }
+        .wp-note.warn { border-color: var(--bd-f0b84a); box-shadow: 0 0 16px rgba(240, 184, 74, 0.5); }
+        .wp-label { font-size: 14px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--tx-8a9199); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+        .wp-label b { background: var(--wii-blue); color: #fff; border-radius: 9px; padding: 1px 8px; font-size: 10px; letter-spacing: .04em; }
+        .wp-pads { display: flex; gap: 10px; }
+        .wp-pad { position: relative; width: 170px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px 7px; border-radius: 14px; background: var(--bg-f3f6f8); border: 2px solid var(--bd-e3e8ec); font-size: 12px; font-weight: 800; color: #9aa2a9; transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease; }
+        .wp-pad.here { background: var(--bg-ffffff); border-color: var(--bd-cfe6f5); color: var(--tx-4a5258); }
+        .wp-pad.active { border-color: var(--wii-blue); transform: translateY(-3px); box-shadow: 0 0 16px var(--wii-blue-glow); }
+        .wp-pad .dot { position: absolute; top: 6px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #58c06a; box-shadow: 0 0 6px rgba(88, 192, 106, 0.8); }
+        .wp-pad .art { width: 110px; height: 50px; display: flex; align-items: center; justify-content: center; }
+        .wp-pad .art svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2)); }
+        .wp-pad .art.none { color: #c4ccd3; font-size: 22px; }
+        .wp-pad .nm { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wp-pad .how { font-size: 10px; font-weight: 700; color: var(--tx-8a9199); letter-spacing: .06em; text-transform: uppercase; }
+        .wp-pad .leds { display: flex; gap: 4px; margin-top: 1px; }
+        .wp-pad .leds i { width: 8px; height: 8px; border-radius: 50%; background: var(--bg-d3dae0); }
+        .wp-pad .leds i.on { background: radial-gradient(circle at 35% 30%, #bfeaff, var(--wii-blue)); box-shadow: 0 0 6px var(--wii-blue-glow); }
+        /* the long, thin Wii buttons */
+        .wp-btn { box-sizing: border-box; width: min(560px, 40vw); height: 110px; padding: 0 36px; border-radius: 55px; border: 2px solid var(--wii-edge); cursor: pointer; font: inherit; font-weight: 800; font-size: 32px; line-height: 1; color: var(--tx-4a5258);
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 55%, var(--bg-e4e9ed) 100%); box-shadow: 0 3px 8px rgba(80, 100, 120, 0.25), inset 0 -4px 8px rgba(0, 0, 0, 0.04);
+            display: flex; align-items: center; justify-content: center; gap: 12px; white-space: nowrap; transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+        .wp-btn svg { width: 44px; height: 44px; flex: none; fill: none; stroke: var(--wii-blue-deep); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .wp-btn.danger svg { stroke: #d0222e; }
+        .wp-btn.confirm { border-color: var(--bd-f0b84a); color: var(--tx-6b3b00); background: linear-gradient(to bottom, var(--bg-fff8e8), var(--bg-fde9b8)); }
+        .wp-btn:disabled { opacity: 0.55; cursor: default; }
+        .wp-btn.pad-focus, .wp-btn:hover:not(:disabled) { transform: scale(1.04); border-color: var(--wii-blue); outline: none; box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 22px var(--wii-blue-glow), 0 8px 18px rgba(0, 0, 0, 0.18); }
+        .wp-btn.confirm.pad-focus { border-color: #e0a020; box-shadow: 0 0 0 3px rgba(240, 184, 74, 0.45), 0 0 22px rgba(240, 184, 74, 0.6); }
+        .wp-controls { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+        .wp-controls .wp-btn { width: min(460px, 40vw); height: 74px; font-size: 24px; border-radius: 37px; }
+        .wp-controls .wp-btn svg { width: 32px; height: 32px; }
+        @media (max-width: 900px), (max-height: 620px) {
+            .wp-top { padding: 8px 4vw; }
+            #pause-title { font-size: 18px; }
+            .wp-btn { height: 46px; font-size: 15px; padding: 0 16px; width: min(240px, 42vw); }
+            .wp-controls .wp-btn { height: 38px; font-size: 13px; width: min(220px, 44vw); }
+            .wp-bottom { padding: 8px 4vw 10px; justify-content: center; gap: 8px 3vw; }
+            .wp-label { display: none; }
+            .wp-pads { gap: 8px; }
+            .wp-pad { width: 84px; padding: 4px; }
+            .wp-pad .art { width: 52px; height: 24px; }
+            .wp-pad .how { display: none; }
+            .wp-pad .nm { font-size: 10px; }
+            .wp-hints { display: none; }
+            .wp-controls { flex-direction: row; gap: 8px; }
+        }
+        .sel { font: inherit; font-weight: 700; font-size: 14px; color: var(--tx-4a5258); padding: 7px 10px; border: 2px solid var(--wii-edge); border-radius: 10px; background: var(--bg-ffffff); min-width: 0; width: 100%; cursor: pointer; }
+        .sel:disabled { opacity: .45; cursor: default; }
+        /* Pick-a-thing lists (player slot, mappings in the players screen, Combine…): glossy white slab, pill rows, blue glow on the choice */
+        .dd { position: fixed; z-index: 70; box-sizing: border-box; overflow-y: auto; padding: 10px; background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 60%, var(--bg-e4e9ed) 100%); border: 3px solid var(--wii-blue); border-radius: 26px; box-shadow: 0 0 0 4px rgba(58, 180, 242, 0.3), 0 0 26px var(--wii-blue-glow), 0 12px 30px rgba(80, 100, 120, 0.4); }
+        .dd-head { margin: 6px 4px 6px; padding: 0 12px; height: 22px; display: flex; align-items: center; width: fit-content; border-radius: 11px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #fff; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .dd-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 4px 0; padding: 10px 18px; border-radius: 22px; border: 2px solid var(--wii-edge); background: linear-gradient(to bottom, var(--bg-ffffff), var(--bg-eef2f6)); font-size: 15px; font-weight: 800; color: var(--tx-4a5258); cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
+        .dd-item.cur { color: var(--wii-blue-deep); border-color: var(--bd-9bd4f2); }
+        .dd-item.cur::after { content: "✓"; font-weight: 800; }
+        .dd-item.on { color: #fff; border-color: #2c9fe0; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); transform: scale(1.03); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 16px var(--wii-blue-glow); }
+        .dd-item.off { opacity: .4; cursor: default; }
+        .sel.pad-focus, .pl-foot .btn.pad-focus, .mp-actions .btn.pad-focus, .mp-item.pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
+        .pl-head, .pl-row { display: grid; grid-template-columns: 124px 1.3fr 1fr 1fr 1fr; gap: 10px; align-items: center; }
+        .pl-head { font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--tx-8a9199); margin-bottom: 6px; }
+        .pl-row { margin-bottom: 8px; }
+        .pl-row .who { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+        .pl-row .who { white-space: nowrap; }
+        .pl-row .who i { width: 12px; height: 12px; border-radius: 50%; background: var(--bg-d3dae0); }
+        .pl-row .who i.on { background: radial-gradient(circle at 35% 30%, #bfeaff, var(--wii-blue)); box-shadow: 0 0 8px var(--wii-blue-glow); }
+        .pl-state { grid-column: 2 / -1; font-size: 12px; color: var(--tx-8a9199); margin: -4px 0 4px; font-weight: 700; }
+        .panel.wide.fit { display: flex; flex-direction: column; overflow: hidden; }
+        .panel.wide.fit #players-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px 8px; margin: -6px -8px; }
+        .pl-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; padding-top: 6px; align-items: center; flex: none; }
+        .pl-foot .hint { flex: 1 1 100%; font-size: 12px; color: var(--tx-8a9199); font-weight: 700; }
+        .pl-foot .btn { white-space: nowrap; }
+        .mp-wrap { display: grid; grid-template-columns: 250px 1fr; gap: 18px; min-height: 380px; }
+        .mp-list { display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; padding: 6px 8px 6px 6px; margin: -6px 0; }
+        .mp-list h4 { margin: 10px 0 2px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--tx-8a9199); }
+        .mp-item { text-align: left; font: inherit; font-weight: 700; padding: 8px 12px; border-radius: 12px; border: 2px solid var(--wii-edge); background: var(--bg-ffffff); color: var(--tx-4a5258); cursor: pointer; }
+        .mp-item small { display: block; font-weight: 600; color: var(--tx-8a9199); }
+        .mp-item.active { border-color: var(--wii-blue); background: var(--bg-eaf6fd); }
+        .mp-edit { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; padding: 6px 8px 6px 6px; margin: -6px 0; }
+        .mp-edit .desc { font-size: 13px; color: var(--tx-6b747c); }
+        .mp-grp { margin: 10px 0 0; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--wii-blue-deep); }
+        .mp-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; align-items: center; font-weight: 700; font-size: 14px; }
+        .mp-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 14px; align-items: center; }
+        .mp-actions .hint { margin-right: auto; font-size: 12px; color: var(--tx-8a9199); font-weight: 700; }
+        .pad-card.connect.players-card .plus { background: linear-gradient(to bottom, #8bd48f, #4aa855); }
+        .pad-card.connect.players-card { border-color: var(--bd-b7dfba); }
+        .pm-panel { min-height: 0; }
+        .pm-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+        .pm-col { min-width: 0; padding: 12px 10px; border: 2px solid var(--wii-edge); border-radius: 22px; max-height: 46vh; overflow-y: auto; background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 55%, var(--bg-e4e9ed) 100%); box-shadow: 0 3px 8px rgba(80, 100, 120, 0.15), inset 0 -4px 8px rgba(0, 0, 0, 0.04); transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+        .pm-col.active { border-color: var(--wii-blue); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 22px var(--wii-blue-glow), 0 8px 18px rgba(0, 0, 0, 0.18); }
+        .pm-title { display: flex; justify-content: center; margin-bottom: 6px; }
+        .pm-title .channel-badge { height: 24px; font-size: 12px; padding: 0 16px; }
+        .pair-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+        .pair-list { display: flex; flex-direction: column; gap: 8px; }
+        .pair-device { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-ffffff); border: 2px solid var(--wii-edge); border-radius: 12px; padding: 8px 12px; font-weight: 700; }
+        .pair-device small { display: block; color: var(--tx-8a9199); font-weight: 600; }
+        .guide-box .spinner { display: inline-block; width: 16px; height: 16px; flex: none; }
+        .pair-log { font-size: 12px; color: var(--tx-8a9199); max-height: 70px; overflow: hidden; word-break: break-all; }
+        .pair-buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
+        .pair-buttons .btn { flex: 1 1 0; min-width: 150px; min-height: 58px; white-space: normal; line-height: 1.2; }
+        .pair-foot { display: flex; justify-content: center; margin-top: 14px; }
+        #pair-overlay .panel.guide { width: min(820px, 94vw); }
+        .pair-buttons .btn.pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
+        #controller-status { cursor: pointer; }
+        .pad-card.connect { border: 3px dashed var(--bd-9bd4f2); background: rgba(var(--glass-rgb), 0.55); justify-content: center; text-align: center; cursor: pointer; }
+        .pad-card.connect .plus { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); color: #fff; display: flex; align-items: center; justify-content: center; }
+        .pad-card.connect .pad-name { color: var(--wii-blue-deep); }
+        .pad-card.connect.selected { border-style: solid; }
+        .guide-dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+        .guide-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--bg-d3dae0); }
+        .guide-dots i.on { background: var(--wii-blue); box-shadow: 0 0 8px var(--wii-blue-glow); }
+        .panel h2 { margin: 0 0 14px; font-size: 20px; color: var(--tx-6b747c); letter-spacing: 1px; }
+        .panel h3 { margin: 22px 0 8px; font-size: 14px; color: var(--tx-8a9199); text-transform: uppercase; letter-spacing: 1.5px; }
+        .panel .row { display: flex; gap: 10px; align-items: center; }
+        .panel input[type=text], .panel input[type=password] {
+            flex: 1;
+            font: inherit;
+            padding: 8px 12px;
+            border: 2px solid var(--wii-edge);
+            border-radius: 10px;
+            cursor: text;
+            user-select: text;
+        }
+
+        .btn {
+            font: inherit;
+            font-weight: 700;
+            padding: 8px 18px;
+            border-radius: 18px;
+            border: 2px solid var(--bd-c9d1d8);
+            background: linear-gradient(to bottom, var(--bg-ffffff), var(--bg-e6ebef));
+            color: var(--tx-6b747c);
+            cursor: pointer;
+        }
+
+        .btn:hover { border-color: var(--wii-blue); color: var(--wii-blue); }
+        .btn:disabled { opacity: 0.5; pointer-events: none; }
+        .pad-focus {
+            outline: 3px solid var(--wii-blue);
+            outline-offset: 2px;
+            box-shadow: 0 0 14px var(--wii-blue-glow);
+        }
+
+        .btn.primary { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); border-color: #2c9fe0; color: #fff; }
+
+        .emu-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 10px 0;
+            border-top: 1px solid var(--bd-e3e8ec);
+        }
+
+        .emu-row .info { flex: 1; }
+        .emu-row .name { font-weight: 700; }
+        .emu-row .desc { font-size: 13px; color: var(--tx-8a9199); }
+        .emu-row .progress { font-size: 12px; color: var(--wii-blue); margin-top: 2px; word-break: break-all; }
+        .emu-row .state { font-size: 12px; font-weight: 700; color: var(--tx-2c9fe0); }
+
+        .notice {
+            background: var(--bg-fff7e6);
+            border: 2px solid var(--bd-f0c777);
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .notice code { background: var(--bg-ffffff); padding: 1px 6px; border-radius: 6px; user-select: text; }
+
+        .toast {
+            position: fixed;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(var(--glass-rgb), 0.95);
+            color: var(--tx-4a5258);
+            border: 2px solid var(--wii-blue);
+            padding: 10px 24px;
+            border-radius: 22px;
+            font-size: 14px;
+            font-weight: 700;
+            box-shadow: 0 0 16px var(--wii-blue-glow);
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        .toast.show { opacity: 1; }
+
+        .center-time {
+            text-align: center;
+        }
+
+        /* On the Controllers page the bottom bar tells what the buttons of the controller on the selected tile do */
+        .pad-hints { display: none; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; max-width: 62%; text-align: center; }
+        body.on-pads .center-time { display: none; }
+        body.on-pads .pad-hints { display: flex; }
+        .pad-hints .chip { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 800; color: var(--tx-4a5258); cursor: pointer; white-space: nowrap; }
+        .pad-hints .chip.dim { color: var(--tx-8a9199); font-weight: 700; cursor: default; }
+        .pad-hints kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px; font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); box-shadow: 0 2px 4px rgba(44, 159, 224, 0.4); }
+        .pad-hints .chip.dim kbd { background: linear-gradient(to bottom, #b9c2ca, #98a3ad); box-shadow: none; }
+        #pad-picker { position: fixed; opacity: 0; pointer-events: none; }
+
+        .time-display {
+            font-size: 36px;
+            font-weight: 300;
+            color: var(--tx-7b848c);
+            letter-spacing: 2px;
+        }
+
+        .date-display {
+            font-size: 13px;
+            font-weight: 700;
+            color: #a2aab1;
+        }
+
+        /* ---- Save slots: a sheet that rises from the bottom; the menu stays visible above it ---- */
+        /* The grid keeps its size; it slides up just enough to keep the chosen game visible above the sheet */
+        .wii-grid { transition: transform 0.28s cubic-bezier(.2, .8, .2, 1); }
+        body.sheet-open .grid-container { overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px); mask-image: linear-gradient(to bottom, transparent 0, #000 36px); }
+        body.sheet-open .page-arrow { display: none; }
+
+        .sheet {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 45;
+            box-sizing: border-box;
+            padding: 12px 40px 20px;
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-edf1f5) 100%);
+            border-top: 2px solid var(--wii-edge);
+            border-radius: 30px 30px 0 0;
+            box-shadow: 0 -10px 30px rgba(80, 100, 120, 0.28);
+            transform: translateY(105%);
+            transition: transform 0.28s cubic-bezier(.2, .8, .2, 1);
+            color: var(--tx-3f474d);
+        }
+
+        .sheet.open { transform: none; }
+        .sheet-handle { width: 54px; height: 5px; border-radius: 3px; background: var(--bg-c9d1d8); margin: 0 auto 12px; }
+        .sheet h1 { margin: 0; font-size: 22px; font-weight: 800; }
+        .sheet-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+        .sheet-head .who { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .sheet-head .game { font-size: 15px; font-weight: 700; color: var(--tx-4f5860); }
+        .sheet-chip { display: inline-flex; align-items: center; gap: 8px; line-height: 1; font-size: 13px; font-weight: 700; padding: 5px 14px; border-radius: 16px; background: var(--bg-eaf6fd); border: 1.5px solid var(--bd-9bd4f2); color: var(--tx-14507a); }
+        .sheet-chip.warn { background: var(--bg-fff3dc); border-color: var(--bd-f0c777); color: var(--tx-6b3b00); }
+        .sheet-chip.bad { background: var(--bg-fdecea); border-color: var(--bd-f1a9a4); color: var(--tx-8a1a14); }
+        .sheet-hints { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; font-size: 13px; font-weight: 800; color: var(--tx-4f5860); margin-top: 14px; }
+        .sheet-busy { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 22px; margin-top: 10px; font-size: 14px; font-weight: 800; color: var(--tx-14507a); }
+        .spinner { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #1a78b8; border-top-color: transparent; animation: spin 0.8s linear infinite; box-sizing: border-box; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .slot-row { display: flex; gap: 18px; justify-content: center; align-items: stretch; overflow-x: auto; padding: 8px 6px 10px; }
+        .slot-card {
+            width: 200px; flex-shrink: 0; box-sizing: border-box; padding: 16px 12px 14px; border-radius: 20px;
+            display: flex; flex-direction: column; align-items: center; gap: 7px; cursor: pointer;
+            background: linear-gradient(to bottom, var(--bg-ffffff) 0%, var(--bg-f3f6f8) 55%, var(--bg-e4e9ed) 100%);
+            border: 3px solid var(--wii-edge); box-shadow: 0 3px 8px rgba(80, 100, 120, 0.15);
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .slot-card.focus, .slot-card:hover { border-color: var(--wii-blue); transform: scale(1.04); box-shadow: 0 0 0 4px rgba(58, 180, 242, 0.35), 0 0 22px var(--wii-blue-glow); }
+        .slot-card.new { background: rgba(var(--glass-rgb), 0.6); border: 3px dashed var(--bd-b7c0c8); justify-content: center; }
+        .slot-card.new.focus, .slot-card.new:hover { border-style: solid; border-color: var(--wii-blue); }
+        .slot-avatar { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; color: #fff; }
+        .slot-avatar.plus { background: var(--bg-ffffff); border: 3px solid var(--bd-b7c0c8); color: var(--tx-4f5860); }
+        .slot-name { font-size: 17px; font-weight: 800; text-align: center; line-height: 1.2; word-break: break-word; }
+        .slot-meta { font-size: 12px; font-weight: 700; color: var(--tx-4f5860); text-align: center; line-height: 1.5; }
+        .slot-tag { display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 11px; font-weight: 800; padding: 0 10px; border-radius: 10px; background: var(--bg-eef1f4); color: var(--tx-4f5860); border: 1.5px solid var(--bd-c9d1d8); }
+        .slot-tag.wait { background: var(--bg-fff3dc); color: var(--tx-6b3b00); border-color: var(--bd-f0c777); }
+        .slot-tag.bad { background: var(--bg-fdecea); color: var(--tx-8a1a14); border-color: var(--bd-f1a9a4); }
+
+        .kb-field { display: flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 6px 18px; border-radius: 14px; background: var(--bg-ffffff); border: 3px solid var(--wii-blue); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.25); max-width: 820px; margin: 0 auto 12px; }
+        .kb-field .text { flex: 1; font-size: 24px; font-weight: 700; word-break: break-all; min-height: 32px; }
+        .kb-field .caret { display: inline-block; width: 3px; height: 26px; margin-left: 2px; vertical-align: -4px; background: #1a78b8; animation: blink 1s steps(1) infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+        .kb-field .count { font-size: 13px; font-weight: 700; color: var(--tx-5d666e); white-space: nowrap; }
+        .kb-rows { display: flex; flex-direction: column; gap: 7px; align-items: center; }
+        .kb-row { display: flex; gap: 7px; justify-content: center; }
+        .kb-key {
+            min-width: 56px; height: 44px; padding: 0 8px; border-radius: 12px; font: inherit; font-size: 19px; font-weight: 800; cursor: pointer;
+            background: linear-gradient(to bottom, var(--bg-ffffff), var(--bg-e6ebef)); color: var(--tx-3f474d); border: 2px solid var(--bd-c9d1d8); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+        }
+        .kb-key.wide { font-size: 15px; min-width: 100px; }
+        .kb-key.space { min-width: 300px; font-size: 15px; }
+        .kb-key.warn { background: linear-gradient(to bottom, var(--bg-fff3dc), #f4dca8); color: var(--tx-6b3b00); border-color: var(--bd-d9a948); }
+        .kb-key.primary { background: linear-gradient(to bottom, #3aa3dd, #1a78b8); color: #fff; border-color: #14659a; }
+        .kb-key.on { background: linear-gradient(to bottom, #3aa3dd, #1a78b8); color: #fff; border-color: #14659a; }
+        .kb-key.focus, .kb-key:hover { outline: 3px solid var(--wii-blue); outline-offset: 1px; box-shadow: 0 0 14px var(--wii-blue-glow); }
+
+        .compare { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 14px; }
+        .compare > div { flex: 1 1 280px; min-width: 0; box-sizing: border-box; padding: 14px 18px; border-radius: 16px; background: var(--bg-ffffff); border: 2px solid var(--wii-edge); font-size: 13px; font-weight: 700; color: var(--tx-4f5860); line-height: 1.6; }
+        .compare > div.cloud { background: var(--bg-eaf6fd); border-color: var(--wii-blue); color: var(--tx-14507a); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.25); }
+        .compare b { display: block; font-size: 16px; margin-bottom: 2px; color: inherit; }
+        .sheet-buttons { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+        .sheet-buttons .btn { padding: 9px 22px; font-size: 15px; }
+        .sheet-buttons .btn.focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
+
+        .hist-list { max-width: 700px; margin: 0 auto; }
+        .hist-row { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 12px; cursor: pointer; border: 2px solid transparent; }
+        .hist-row.focus, .hist-row:hover { border-color: var(--wii-blue); background: var(--bg-eaf6fd); }
+        .hist-row .when { flex: 1; font-size: 15px; font-weight: 800; }
+        .hist-row .what { font-size: 13px; font-weight: 700; color: var(--tx-4f5860); }
+        .hist-row .restore { font-size: 12px; font-weight: 800; padding: 3px 12px; border-radius: 12px; background: #1a78b8; color: #fff; }
+
+        body.sheet-open .toast { bottom: auto; top: 64px; }
+
+        /* Games that are on the other computer: dimmed, with a download icon */
+        .channel-remote { background: linear-gradient(to bottom, var(--bg-f7fafc) 0%, var(--bg-edf2f6) 100%); border-style: dashed; }
+        .channel-remote .channel-title { opacity: 0.75; }
+        .remote-dl { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 3;
+            background: linear-gradient(to bottom, #5cc6fa, #1a78b8); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+        .remote-dl svg { width: 18px; height: 18px; }
+        .remote-note { color: var(--tx-14659a); }
+
+        .dl-bar { height: 16px; border-radius: 8px; background: var(--bg-ffffff); border: 2px solid var(--bd-9bd4f2); overflow: hidden; max-width: 760px; margin: 8px auto 0; }
+        .dl-bar > div { height: 100%; width: 0; background: linear-gradient(to bottom, #5cc6fa, #1a78b8); transition: width 0.4s ease; }
+        .dl-text { text-align: center; font-size: 15px; font-weight: 800; color: var(--tx-14507a); margin-top: 10px; }
+        .dl-sub { text-align: center; font-size: 13px; font-weight: 700; color: var(--tx-4f5860); margin-top: 4px; }
+
+    
+        /* ---- Light and dark themes: the colours above are variables; the dark values are set here ---- */
+        :root {
+            --overlay-bg: rgba(227, 234, 240, 0.9);
+            --bd-9bd4f2: #9bd4f2;
+            --bd-b7c0c8: #b7c0c8;
+            --bd-b7dfba: #b7dfba;
+            --bd-c9d1d8: #c9d1d8;
+            --bd-cfe6f5: #cfe6f5;
+            --bd-d9a948: #d9a948;
+            --bd-e3e8ec: #e3e8ec;
+            --bd-f0b84a: #f0b84a;
+            --bd-f0c777: #f0c777;
+            --bd-f1a9a4: #f1a9a4;
+            --bd-ffffff: #ffffff;
+            --bg-c9d1d8: #c9d1d8;
+            --bg-d3dae0: #d3dae0;
+            --bg-dde4ea: #dde4ea;
+            --bg-e3e9ee: #e3e9ee;
+            --bg-e4e9ed: #e4e9ed;
+            --bg-e6ebef: #e6ebef;
+            --bg-e6ecf1: #e6ecf1;
+            --bg-e6edf2: #e6edf2;
+            --bg-e9eef2: #e9eef2;
+            --bg-eaf6fd: #eaf6fd;
+            --bg-edf1f5: #edf1f5;
+            --bg-edf2f6: #edf2f6;
+            --bg-eef1f4: #eef1f4;
+            --bg-eef2f6: #eef2f6;
+            --bg-f3f6f8: #f3f6f8;
+            --bg-f6f9fb: #f6f9fb;
+            --bg-f7fafc: #f7fafc;
+            --bg-fde9b8: #fde9b8;
+            --bg-fdecea: #fdecea;
+            --bg-fff3dc: #fff3dc;
+            --bg-fff7e6: #fff7e6;
+            --bg-fff8e8: #fff8e8;
+            --bg-ffffff: #ffffff;
+            --tx-14507a: #14507a;
+            --tx-14659a: #14659a;
+            --tx-2c9fe0: #2c9fe0;
+            --tx-3f474d: #3f474d;
+            --tx-4a5258: #4a5258;
+            --tx-4f5860: #4f5860;
+            --tx-5d666e: #5d666e;
+            --tx-6b3b00: #6b3b00;
+            --tx-6b747c: #6b747c;
+            --tx-7b848c: #7b848c;
+            --tx-8a1a14: #8a1a14;
+            --tx-8a9199: #8a9199;
+            --tx-c0762a: #c0762a;
+            --tx-e0a820: #e0a820;
+            --tx-f2b01e: #f2b01e;
+            --glass-rgb: 255, 255, 255;
+        }
+        :root[data-theme="dark"] {
+            color-scheme: dark;
+            --bd-9bd4f2: #255e7c;
+            --bd-b7c0c8: #4a535a;
+            --bd-b7dfba: #3a653d;
+            --bd-c9d1d8: #454f57;
+            --bd-cfe6f5: #28516b;
+            --bd-d9a948: #896d33;
+            --bd-e3e8ec: #3f4952;
+            --bd-f0b84a: #916c25;
+            --bd-f0c777: #856525;
+            --bd-f1a9a4: #782c27;
+            --bd-ffffff: #424242;
+            --bg-c9d1d8: #212528;
+            --bg-d3dae0: #1f2226;
+            --bg-dde4ea: #1b2024;
+            --bg-e3e9ee: #191e22;
+            --bg-e4e9ed: #1a1e21;
+            --bg-e6ebef: #191e21;
+            --bg-e6ecf1: #181d22;
+            --bg-e6edf2: #171e22;
+            --bg-e9eef2: #181d21;
+            --bg-eaf6fd: #0d1e27;
+            --bg-edf1f5: #161b20;
+            --bg-edf2f6: #161c20;
+            --bg-eef1f4: #181b1f;
+            --bg-eef2f6: #161b20;
+            --bg-f3f6f8: #161b1e;
+            --bg-f6f9fb: #131a1f;
+            --bg-f7fafc: #121a1f;
+            --bg-fde9b8: #352a0f;
+            --bg-fdecea: #27100d;
+            --bg-fff3dc: #2d220b;
+            --bg-fff7e6: #2b200b;
+            --bg-fff8e8: #2a210b;
+            --bg-ffffff: #171717;
+            --tx-14507a: #97caee;
+            --tx-14659a: #7cc1ee;
+            --tx-2c9fe0: #38a5e2;
+            --tx-3f474d: #bec4c9;
+            --tx-4a5258: #b4bbc0;
+            --tx-4f5860: #adb5bc;
+            --tx-5d666e: #a2a9b0;
+            --tx-6b3b00: #ffd6a4;
+            --tx-6b747c: #969da4;
+            --tx-7b848c: #889097;
+            --tx-8a1a14: #ee8f8a;
+            --tx-8a9199: #848c94;
+            --tx-c0762a: #db9c5c;
+            --tx-e0a820: #e4b440;
+            --tx-f2b01e: #f2b326;
+            --glass-rgb: 24, 31, 40;
+            --wii-edge: #3a4651;
+            --wii-gray: #9aa6b2;
+            --wii-blue-deep: #5cc0f5;
+            --wii-blue-glow: rgba(58, 180, 242, 0.45);
+        }
+        :root[data-theme="dark"] { --overlay-bg: rgba(8, 13, 18, 0.82); }
+        :root[data-theme="dark"] .wii-channel::before { opacity: 0.06; }
+        :root[data-theme="dark"] .kb-key.warn { background: linear-gradient(to bottom, #4a3b1a, #5a4620); color: #f0d9a0; border-color: #7a6228; }
+        :root[data-theme="dark"] body { background: radial-gradient(ellipse 80% 55% at 50% 0%, #26323e 0%, rgba(38, 50, 62, 0) 70%), linear-gradient(to bottom, #151c24 0%, #0d1218 100%); }
+        :root[data-theme="dark"] .toast, :root[data-theme="dark"] .dd { color: #dbe3ea; }
+</style>
+    <link rel="stylesheet" href="assets/wii-menu.css">
+<style>
+    #imp-overlay{z-index:59}
+    #imp-overlay .imp-panel{width:min(1100px,96vw);max-height:90vh;display:flex;flex-direction:column}
+    .imp-tabs{display:flex;gap:8px;margin:6px 0 10px}
+    .imp-tab{padding:6px 16px;border-radius:999px;border:2px solid transparent;opacity:.7;font-weight:700}
+    .imp-tab.on{opacity:1;border-color:currentColor}
+    .imp-list{overflow:auto;flex:1;min-height:200px}
+    .imp-head{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin:12px 4px 4px}
+    .imp-row{display:flex;gap:12px;align-items:center;padding:9px 12px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+    .imp-row.sel{border-color:currentColor;background:rgba(127,127,127,.15)}
+    .imp-row .box{width:22px;height:22px;border:2px solid currentColor;border-radius:5px;flex:none;text-align:center;line-height:18px;font-weight:900}
+    .imp-row .main{flex:1;min-width:0}
+    .imp-row .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .imp-row .s{font-size:13px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .imp-row .tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid currentColor;flex:none}
+    .imp-foot{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px;font-size:13px;opacity:.85;flex-wrap:wrap}
+    .imp-empty{padding:30px;text-align:center;opacity:.7}
+    .imp-row input{font:inherit;width:100%}
+    .imp-kb{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(0,0,0,.55);z-index:3;border-radius:inherit}
+    .imp-kb-text{min-width:60%;max-width:90%;padding:10px 16px;border-radius:10px;background:#fff;color:#123;font-size:22px;font-weight:700;min-height:34px;word-break:break-all}
+    .imp-kb-row{display:flex;gap:6px}
+    .imp-kb-key{min-width:46px;padding:9px 8px;text-align:center;border-radius:8px;background:#eef2f6;color:#123;font-weight:800;border:2px solid transparent;cursor:pointer}
+    .imp-kb-key.sel{border-color:#2a7de1;background:#fff}
+    .imp-kb-hint{color:#fff;font-size:13px;opacity:.9}
+    .imp-panel{position:relative}</style><style>
+    #dev-overlay{z-index:60}
+    #dev-overlay .dev-panel{width:min(900px,96vw);max-height:90vh;display:flex;flex-direction:column;position:relative}
+    .dev-list{overflow:auto;flex:1;min-height:180px}
+    .dev-head{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin:12px 4px 4px}
+    .dev-row{display:flex;gap:12px;align-items:center;padding:9px 12px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+    .dev-row.sel{border-color:currentColor;background:rgba(127,127,127,.15)}
+    .dev-row .main{flex:1;min-width:0}
+    .dev-row .t{font-weight:700}
+    .dev-row .s{font-size:13px;opacity:.7}
+    .dev-row .tag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid currentColor;flex:none}
+    .dev-foot{margin-top:10px;font-size:13px;opacity:.85}
+    .dev-center{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;text-align:center}
+    .dev-qr{width:360px;height:360px;background:#fff;padding:16px;border-radius:8px;box-sizing:border-box}
+    .dev-big{font-size:64px;font-weight:900;letter-spacing:.12em;font-variant-numeric:tabular-nums}
+    .dev-label{font-size:22px;font-weight:800}
+    .dev-msg{padding:20px;text-align:center;opacity:.8}
+    .dev-kb{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(0,0,0,.55);z-index:3;border-radius:inherit}
+    .dev-kb-text{min-width:60%;max-width:90%;padding:10px 16px;border-radius:10px;background:#fff;color:#123;font-size:24px;font-weight:700;min-height:34px;word-break:break-all}
+    .dev-kb-row{display:flex;gap:6px}
+    .dev-kb-key{min-width:46px;padding:9px 8px;text-align:center;border-radius:8px;background:#eef2f6;color:#123;font-weight:800;border:2px solid transparent;cursor:pointer}
+    .dev-kb-key.sel{border-color:#2a7de1;background:#fff}
+    .dev-kb-hint{color:#fff;font-size:13px;opacity:.9}</style><style>
+    #dls-overlay{z-index:60}
+    #dls-overlay .dls-panel{width:min(900px,96vw);max-height:90vh;display:flex;flex-direction:column}
+    .dls-list{overflow:auto;flex:1;min-height:160px}
+    .dls-row{padding:10px 12px;border-radius:10px;border:2px solid transparent}
+    .dls-row.sel{border-color:currentColor;background:rgba(127,127,127,.15)}
+    .dls-row .t{font-weight:700}
+    .dls-row .s{font-size:13px;opacity:.75}
+    .dls-bar{height:8px;border-radius:4px;background:rgba(127,127,127,.3);margin-top:6px;overflow:hidden}
+    .dls-bar > i{display:block;height:100%;background:currentColor;opacity:.85}
+    .dls-foot{margin-top:10px;font-size:13px;opacity:.85}
+    .dls-empty{padding:30px;text-align:center;opacity:.7}</style><style>
+    #keys-overlay{z-index:60}
+    #keys-overlay .keys-panel{width:min(900px,96vw);max-height:90vh;display:flex;flex-direction:column;position:relative}
+    .keys-list{overflow:auto;flex:1;min-height:200px}
+    .keys-head{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin:12px 4px 4px}
+    .keys-row{padding:9px 12px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+    .keys-row.sel{border-color:currentColor;background:rgba(127,127,127,.15)}
+    .keys-row .t{font-weight:700}.keys-row .s{font-size:13px;opacity:.75}
+    .keys-row.warn .s{color:#c0392b;opacity:1}
+    .keys-foot{margin-top:10px;font-size:13px;opacity:.85}
+    .keys-msg{padding:14px;text-align:center;opacity:.85}
+    .keys-kb{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(0,0,0,.55);z-index:3;border-radius:inherit}
+    .keys-kb-text{min-width:60%;max-width:90%;padding:10px 16px;border-radius:10px;background:#fff;color:#123;font-size:24px;font-weight:700;min-height:34px}
+    .keys-kb-row{display:flex;gap:6px}
+    .keys-kb-key{min-width:46px;padding:9px 8px;text-align:center;border-radius:8px;background:#eef2f6;color:#123;font-weight:800;border:2px solid transparent;cursor:pointer}
+    .keys-kb-key.sel{border-color:#2a7de1;background:#fff}
+    .keys-kb-hint{color:#fff;font-size:13px;opacity:.9}</style><style>
+    #player-overlay{position:fixed;inset:0;z-index:70;background:#000;display:none;color:#fff;font-family:inherit}
+    #player-overlay.open{display:block}
+    #player-overlay video{position:absolute;inset:0;width:100%;height:100%;background:#000;object-fit:contain}
+    #player-overlay video::cue{font-size:1.4em}
+    .pl-bar{position:absolute;left:0;right:0;bottom:0;padding:48px 40px 28px;background:linear-gradient(transparent,rgba(0,0,0,.85));transition:opacity .2s}
+    .pl-bar.hidden{opacity:0;pointer-events:none}
+    .pl-title{font-size:26px;font-weight:800;margin-bottom:6px}
+    .pl-info{font-size:13px;opacity:.75;margin-bottom:10px;min-height:16px}
+    .pl-track{height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}
+    .pl-fill{height:100%;background:#fff;width:0}
+    .pl-times{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:8px}
+    .pl-hints{font-size:12px;opacity:.65;margin-top:10px}
+    .pl-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;text-shadow:0 2px 8px #000;pointer-events:none;text-align:center;padding:40px}
+    .pl-menu,.pl-card{position:absolute;right:40px;bottom:170px;min-width:300px;max-width:60vw;background:rgba(20,26,34,.96);border-radius:14px;padding:12px;box-shadow:0 8px 30px #000}
+    .pl-card{right:auto;left:50%;bottom:50%;transform:translate(-50%,50%);text-align:center;padding:24px 34px}
+    .pl-menu h3{margin:4px 8px 8px;font-size:14px;letter-spacing:.1em;text-transform:uppercase;opacity:.7}
+    .pl-item{padding:9px 14px;border-radius:9px;border:2px solid transparent;font-weight:700;cursor:pointer}
+    .pl-item.sel{border-color:#fff;background:rgba(255,255,255,.12)}
+    #ep-sheet{position:fixed;inset:0;z-index:71;display:none;background:rgba(0,0,0,.82);align-items:center;justify-content:center}
+    #ep-sheet.open{display:flex}
+    #ep-sheet .ep-panel{width:min(900px,94vw);max-height:88vh;display:flex;flex-direction:column;background:rgba(20,26,34,.98);color:#fff;border-radius:16px;padding:18px}
+    .ep-list{overflow:auto;flex:1}
+    .ep-head{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.7;padding:10px 8px 4px;border-radius:8px;border:2px solid transparent}
+    .ep-row{display:flex;gap:12px;align-items:center;padding:9px 12px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+    .ep-row.sel,.ep-head.sel{border-color:#fff;background:rgba(255,255,255,.12)}
+    .ep-row .t{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ep-row .p{width:80px;height:5px;background:rgba(255,255,255,.25);border-radius:3px;overflow:hidden}
+    .ep-row .p i{display:block;height:100%;background:#fff}
+    .ep-foot{font-size:12px;opacity:.7;margin-top:10px}</style><style>
+    #setup-overlay{z-index:61}
+    #setup-overlay .setup-panel{width:min(900px,94vw);max-height:90vh;display:flex;flex-direction:column}
+    .setup-list{overflow:auto;flex:1;min-height:160px}
+    .setup-row{display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:10px;border:2px solid transparent;cursor:pointer}
+    .setup-row.sel{border-color:currentColor;background:rgba(127,127,127,.15)}
+    .setup-row .mark{width:26px;height:26px;border-radius:50%;border:2px solid currentColor;flex:none;text-align:center;line-height:22px;font-weight:900}
+    .setup-row .main{flex:1;min-width:0}
+    .setup-row .t{font-weight:700}
+    .setup-row .s{font-size:13px;opacity:.75}
+    .setup-row .tag{font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;border:1px solid currentColor;flex:none}
+    .setup-foot{margin-top:10px;font-size:13px;opacity:.85;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}</style></head>
+<body>
+
+    <div class="top-bar">
+        <div class="system-title"><span id="category-pill" class="category-pill"><span id="page-title">Games</span><select id="category-select" tabindex="-1" aria-label="Category" data-key="games:Games|movies:Movies"><option value="games">Games</option><option value="movies">Movies</option></select></span><small id="category-hint">LT / RT</small><small id="page-sub">page 1 of 2</small></div>
+        <div class="controller-status" id="controller-status">No controller detected</div>
+    </div>
+
+    <div class="grid-container">
+        <div class="page-arrow left" id="prev-page" title="Previous page (LB)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+        </div>
+
+        <div class="wii-grid" id="channel-grid" style="grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); max-width: 2100px; max-height: 1200px;"><div class="wii-channel has-art selected" data-path="wii/Animal Crossing City Folk.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/2ff3eb0291.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Animal Crossing City Folk</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Animal Crossing New Horizons.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/3aa5ee7fd0.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Animal Crossing New Horizons</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Celeste.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/12d9ffb8b5.png" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Celeste</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Donkey Kong Country Returns.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/2bf816d39a.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Donkey Kong Country Returns</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Hades.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/5241105a9f.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Hades</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Just Dance 3.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/af36c61d23.png" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Just Dance 3</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Kirby and the Forgotten Land.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/3e83448642.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Kirby and the Forgotten Land</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Kirby's Epic Yarn.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/127c10f992.png" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Kirby's Epic Yarn</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Kirby's Return to Dream Land.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/ec132e202f.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Kirby's Return to Dream Land</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Mario Kart 8 Deluxe.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/dc7d9cef78.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Mario Kart 8 Deluxe</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Mario Kart Wii.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/49e5834b14.png" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Mario Kart Wii</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Mario Party 8.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/abcabfe9b8.png" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Mario Party 8</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Mario Party 9.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/6d8d6579b8.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Mario Party 9</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Metroid Prime 3.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/8dcc6c537a.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Metroid Prime 3</div>
+                    </div><div class="wii-channel has-art" data-path="wii/New Super Mario Bros Wii.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/2c06db02c9.png" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">New Super Mario Bros Wii</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Punch-Out.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/deabf54319.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Punch-Out</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Sonic Colors.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/8ff5841dbc.png" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Sonic Colors</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Splatoon 2.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/554294c2d2.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Splatoon 2</div>
+                    </div><div class="wii-channel has-art" data-path="switch/Stardew Valley.nsp">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/ddb33912f7.png" alt="" draggable="false">
+                        <span class="channel-badge badge-switch" style="height: 23px; padding-top: 0px; padding-bottom: 1px;">switch</span>
+                        
+                        
+                        <div class="channel-title">Stardew Valley</div>
+                    </div><div class="wii-channel has-art" data-path="wii/Super Mario Galaxy.iso">
+                        <button type="button" class="fav-star " title="Star or add to Backlog (X or Y)" aria-label="Star or add to Backlog (X or Y)" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke-linejoin="round" stroke-width="2"><path d="M12 3.2l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"></path></svg></button>
+                        
+                        <img class="channel-art" src="img/88e105eb7b.jpg" alt="" draggable="false">
+                        <span class="channel-badge badge-wii" style="height: 22px; padding-top: 0px; padding-bottom: 0px;">wii</span>
+                        
+                        
+                        <div class="channel-title">Super Mario Galaxy</div>
+                    </div></div>
+
+        <div class="page-arrow right" id="next-page" title="Next page (RB)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg>
+        </div>
+    </div>
+
+    <!-- Icons: Feather (MIT); the controller icon is from Lucide (ISC) -->
+    <div class="bottom-bar">
+        <svg class="wii-dock-svg" viewBox="0 0 1440 118" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+                <linearGradient id="wiiDockGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="var(--wii-dock-fill-top)"></stop>
+                    <stop offset="100%" stop-color="var(--wii-dock-fill-bottom)"></stop>
+                </linearGradient>
+            </defs>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"></path>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"></path>
+            <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"></path>
+            <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"></path>
+        </svg>
+        <div class="dock-wing left-buttons">
+            <div class="dock-slot">
+                <div class="dock-well">
+                    <div class="round-button" id="bb-rescan" title="Refresh game list">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                    </div>
+                </div>
+                <span class="dock-caption">Refresh</span>
+            </div>
+            <div class="dock-slot">
+                <div class="dock-well">
+                    <div class="round-button" id="bb-import" title="Import games and movies">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>
+                    </div>
+                </div>
+                <span class="dock-caption">Import</span>
+            </div>
+        </div>
+        <div class="center-time">
+            <div class="time-display" id="clock">15:00</div>
+            <div class="date-display" id="date">Tue 12/15</div>
+        </div>
+        <div class="pad-hints" id="pad-hints"></div>
+        <div class="dock-wing left-buttons">
+            <div class="dock-slot">
+                <div class="dock-well">
+                    <div class="round-button" id="bb-settings" title="Settings">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    </div>
+                </div>
+                <span class="dock-caption">Settings</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="overlay open" id="settings-overlay" style="z-index:57">
+        <div class="panel">
+            <div class="settings-head">
+                <div class="settings-title-group">
+                    <h2>Settings</h2>
+                </div>
+                <div class="tabs" role="tablist" aria-label="Settings sections">
+                    <button class="tab" role="tab" data-tab="games" aria-selected="false">Games</button>
+                    <button class="tab" role="tab" data-tab="general" aria-selected="false">Sound &amp; controls</button>
+                    <button class="tab" role="tab" data-tab="mappings" aria-selected="false">Mappings</button>
+                    <button class="tab" role="tab" data-tab="library" aria-selected="false">Game library</button>
+                    <button class="tab" role="tab" data-tab="movies" aria-selected="false">Movies</button>
+                    <button class="tab active pad-focus" role="tab" data-tab="system" aria-selected="true">System</button>
+                </div>
+            </div>
+
+            <div class="tab-pane" data-pane="games" hidden="">
+                <section class="set-card wide">
+                <h3>Switch keys and firmware</h3>
+                <div class="row">
+                    <span style="flex:1">Switch games need your console's keys and firmware. Add your own files, or get them from another of your devices.</span>
+                    <button class="btn primary">Open</button>
+                </div>
+                <div class="row"><span style="flex:1"><b>Keys checks</b></span><button class="btn">Check again</button></div>
+                <div id="keys-checks"><div class="emu-row"><div class="info"><div class="name">✗ Switch keys</div><div class="desc">No keys yet. Switch games will not start without them.</div></div><button class="btn" data-fix="open:keys">Add keys</button></div><div class="emu-row"><div class="info"><div class="name">✗ Switch firmware</div><div class="desc">No firmware yet. Some Switch games will not start.</div></div><button class="btn" data-fix="open:keys">Install firmware</button></div></div>
+                </section>
+                <section class="set-card wide">
+                <h3>ROMs folder</h3>
+                <div class="row">
+                    <input type="text" id="roms-dir" spellcheck="false" value="/home/user/roms">
+                    <button class="btn" id="open-roms-dir" title="Open this folder in the file manager to drag games in">Open folder</button>
+                    <button class="btn" id="browse-button" title="Pick another folder to keep games in">Change folder</button>
+                    <button class="btn primary">Save</button>
+                </div>
+                <div class="folder-chips"><span>Console folders:</span><span id="folder-list" style="display:inline-flex;gap:6px;flex-wrap:wrap"><code>wii</code> <code>gamecube</code> <code>switch</code></span></div>
+                <div class="row import-row">
+                    <button class="btn" id="import-from-roms">Import…</button>
+                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
+                </div>
+                </section>
+
+                <section class="set-card wide">
+                <h3>Movies and shows folder</h3>
+                <div class="row">
+                    <input type="text" id="media-dir" spellcheck="false" value="/home/user/media">
+                    <button class="btn" id="open-media-dir" title="Open this folder in the file manager to drag movies and shows in">Open folder</button>
+                    <button class="btn" id="browse-media-button" title="Pick another folder to keep movies and shows in">Change folder</button>
+                    <button class="btn primary">Save</button>
+                </div>
+                <div class="row import-row">
+                    <button class="btn" id="import-from-media">Import…</button>
+                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
+                </div>
+                </section>
+
+                <section class="set-card wide">
+                <h3>Emulators</h3>
+                <div id="flatpak-warning" class="notice" style="display: none;">Needs Flatpak: run <code>sudo apt install flatpak</code>, then reopen the menu.</div>
+                <div id="windows-note" class="notice" style="display:none"></div>
+                <div id="emulator-list"><div class="emu-row">
+                    <div class="info">
+                        <div class="name">Dolphin <span class="state">Not installed</span></div>
+                        <div class="desc">wii, gamecube</div>
+                        <div class="progress" id="progress-dolphin"></div>
+                    </div>
+                    <div class="setting-actions">
+                        
+                        <button class="btn primary" id="btn-dolphin" disabled="">
+                            Install
+                        </button>
+                    </div></div><div class="emu-row">
+                    <div class="info">
+                        <div class="name">Ryujinx (Ryubing) <span class="state">Not installed</span></div>
+                        <div class="desc">switch</div>
+                        <div class="progress" id="progress-ryujinx"></div>
+                    </div>
+                    <div class="setting-actions">
+                        
+                        <button class="btn primary" id="btn-ryujinx" disabled="">
+                            Install
+                        </button>
+                    </div></div></div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Smoother Switch games</div>
+                        <div class="desc">Ryujinx keeps built shaders and uses spare memory to avoid pauses. Stutter in a new area fades as you play.</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="switch-tuning-button">On</button>
+                    </div>
+                </div>
+                </section>
+            </div>
+
+            <div class="tab-pane" data-pane="general" hidden="">
+                <section class="set-card">
+                <h3>Menu audio</h3>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Menu sounds</div>
+                        <div class="desc" id="sound-desc" title="~/.config/emulator-menu/sounds">Built-in Wii-inspired audio</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="sound-toggle-button">On</button>
+                    </div>
+                </div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Effects volume</div>
+                        <div class="desc">Click, navigation, and launch sounds</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="sfx-volume-button">70%</button>
+                    </div>
+                </div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Music volume</div>
+                        <div class="desc">Background menu ambiance</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="music-volume-button">35%</button>
+                    </div>
+                </div>
+                </section>
+
+                <section class="set-card">
+                <h3>Controllers &amp; Look</h3>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Auto-configure before launch</div>
+                        <div class="desc">Write connected controllers into emulator configs automatically</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="auto-controllers-button">On</button>
+                    </div>
+                </div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Pause hold · <span id="pause-hold-value">1.5 s</span></div>
+                        <div class="desc">Hold Back + Start while playing to pause</div>
+                    </div>
+                    <div class="slider-box">
+                        <input type="range" id="pause-hold" min="0" max="2" step="0.5" value="1.5" aria-label="Seconds to hold Back and Start" style="--fill: 75%;">
+                        <div class="slider-ticks"><span>0</span><span>0.5</span><span>1</span><span>1.5</span><span>2 s</span></div>
+                    </div>
+                </div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Theme</div>
+                        <div class="desc" id="theme-desc">Follows this computer's setting (now light).</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="theme-button">System</button>
+                    </div>
+                </div>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Launch in full screen</div>
+                        <div class="desc">Start full screen when the menu opens (press F11 anytime to toggle)</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="launch-fullscreen-button">Yes</button>
+                    </div>
+                </div>
+                </section>
+            </div>
+
+            <div class="tab-pane maps-pane" data-pane="mappings" hidden="">
+                <div class="mp-wrap settings-mp-wrap">
+                    <div class="mp-list" id="maps-list"><h4>Wii</h4><button type="button" class="mp-item active" data-id="wii-remote">Official Wii Remote<small>Built in · Official Wii Remote</small></button><button type="button" class="mp-item " data-id="wii-classic">Wii Classic Controller (Xbox / generic)<small>Built in · Xbox / generic controller</small></button><button type="button" class="mp-item " data-id="wii-classic-nintendo">Wii Classic Controller (Nintendo)<small>Built in · Nintendo controller (Switch Pro, Joy-Con)</small></button><button type="button" class="mp-item " data-id="wii-nunchuk">Wii Remote + Nunchuk (Xbox / generic)<small>Built in · Xbox / generic controller</small></button><button type="button" class="mp-item " data-id="wii-nunchuk-gyro">Wii Remote + Nunchuk + motion (Nintendo)<small>Built in · Nintendo controller (Switch Pro, Joy-Con)</small></button><h4>GameCube</h4><button type="button" class="mp-item " data-id="gc-default">GameCube (Xbox / generic)<small>Built in · Xbox / generic controller</small></button><button type="button" class="mp-item " data-id="gc-nintendo">GameCube (Nintendo)<small>Built in · Nintendo controller (Switch Pro, Joy-Con)</small></button><h4>Switch</h4><button type="button" class="mp-item " data-id="switch-generic">Switch (Xbox / generic)<small>Built in · Xbox / generic controller</small></button><button type="button" class="mp-item " data-id="switch-nintendo">Switch (Nintendo)<small>Built in · Nintendo controller (Switch Pro, Joy-Con)</small></button></div>
+                    <div class="mp-edit-col">
+                        <div class="mp-edit" id="maps-edit">
+                <div class="row"><input type="text" id="mp-name" value="Official Wii Remote" maxlength="40" disabled="" aria-label="Mapping name"></div>
+                <div class="desc">A real Wii Remote is used as it is: Dolphin talks to it directly (press 1 + 2 when a game starts), so there is nothing to map.</div>
+                <div class="mp-row"><span>Made for</span><span>Wii · Official Wii Remote</span></div>
+                
+                
+                
+                </div>
+                        <div class="mp-actions" id="maps-actions"><span class="hint"></span><button type="button" class="btn " data-act="new">New mapping</button></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-pane" data-pane="movies" hidden="">
+                <section class="set-card wide">
+                    <div class="emu-row">
+                        <div class="info"><div class="name">TMDB key</div><div class="desc" id="tmdb-state">No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.</div></div>
+                        <button class="btn" id="tmdb-enter">Enter key</button>
+                        <button class="btn" id="tmdb-remove" style="display:none">Remove key</button>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">Posters and episode names</div><div class="desc" id="tmdb-progress">Looks up each movie and show once and keeps the answer on this computer.</div></div>
+                        <button class="btn">Fetch posters now</button>
+                        <button class="btn">Fix matches</button>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">Autoplay next episode</div><div class="desc">After an episode ends, the next one starts after 10 seconds. B cancels.</div></div>
+                        <button class="btn" id="autoplay-toggle">On</button>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">About movie data</div><div class="desc">This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noopener">themoviedb.org</a></div></div>
+                    </div>
+                    <div class="emu-row">
+                        <div class="info"><div class="name">Video checks</div><div class="desc">Whether movies can play and convert on this computer.</div></div>
+                        <button class="btn">Check again</button>
+                        <button class="btn" id="ffmpeg-locate" style="display:none">Locate ffmpeg…</button>
+                    </div>
+                    <div id="video-checks"><div class="emu-row"><div class="info"><div class="name">✓ ffmpeg</div><div class="desc">ffmpeg 6.1.1-3ubuntu5 (path)</div></div></div><div class="emu-row"><div class="info"><div class="name">! Video converter</div><div class="desc">Only software encoding (libx264): 4K files may stutter when converted</div></div></div><div class="emu-row"><div class="info"><div class="name">! Direct playback</div><div class="desc">Plays directly: H264, VP9, AV1. HEVC files are converted live (needs a good CPU or GPU encoder)</div></div></div><div class="emu-row"><div class="info"><div class="name">✓ HDR movies</div><div class="desc">HDR is converted to normal colours when a file has to be converted</div></div></div></div>
+                </section>
+            </div>
+
+            <div class="tab-pane" data-pane="system">
+                <section class="set-card wide">
+                <h3>My devices</h3>
+                <div class="row">
+                    <span style="flex:1">Link your own computers and phone so they can share what you own. Nothing leaves your devices.</span>
+                    <button class="btn">Downloads</button>
+                    <button class="btn primary" id="btn-my-devices">Open My devices</button>
+                </div>
+                <div class="row"><span style="flex:1"><b>Network checks</b></span><button class="btn">Check again</button></div>
+                <div id="network-checks"><div class="emu-row"><div class="info"><div class="name">? Device network helper</div><div class="desc">Not set up yet. Open My devices to start.</div></div></div><div class="emu-row"><div class="info"><div class="name">? Device keys storage</div><div class="desc">Not set up yet. Open My devices to start.</div></div></div><div class="emu-row"><div class="info"><div class="name">? Away from home</div><div class="desc">Not set up yet. Open My devices to start.</div></div></div><div class="emu-row"><div class="info"><div class="name">? Other devices</div><div class="desc">Not set up yet. Open My devices to start.</div></div></div><div class="emu-row"><div class="info"><div class="name">? Clock</div><div class="desc">Not set up yet. Open My devices to start.</div></div></div></div>
+                </section>
+                <section class="set-card wide">
+                <h3>Software &amp; Build</h3>
+                <div class="software-bar">
+                    <div class="build-grid">
+                        <div class="build-stat">
+                            <div class="build-stat-label">Version</div>
+                            <div class="build-stat-value" id="build-version">v1.7.1</div>
+                        </div>
+                        <div class="build-stat">
+                            <div class="build-stat-label">Build Number</div>
+                            <div class="build-stat-value" id="build-number">#95 (bef3e09)</div>
+                        </div>
+                        <div class="build-stat">
+                            <div class="build-stat-label">Build Date</div>
+                            <div class="build-stat-value" id="build-date" title="Unpackaged development copy">Dev (unpackaged)</div>
+                        </div>
+                    </div>
+                    <div class="emu-row software-update-row">
+                        <div class="info">
+                            <div class="name" id="update-name">GitHub · 2026.12.15</div>
+                            <div class="desc" id="update-desc" title="">Up to date</div>
+                        </div>
+                        <div class="setting-actions">
+                            <button class="btn" id="update-button" style="">Check</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="emu-row" id="update-tools" style="display:none">
+                    <div class="info"><div class="name">Update trouble?</div><div class="desc" id="update-tools-desc">Download the new version by hand, or copy the log and send it to be looked at.</div></div>
+                    <div class="setting-actions">
+                        <button class="btn" id="update-hand" style="display:none">Download by hand</button>
+                        <button class="btn">Show log</button>
+                        <button class="btn">Copy log</button>
+                    </div>
+                </div>
+                <textarea id="update-log" readonly="" style="display:none;width:100%;box-sizing:border-box;height:220px;font:12px/1.4 monospace;white-space:pre"></textarea>
+                <div class="emu-row">
+                    <div class="info"><div class="name">First-run setup</div><div class="desc">Games folder, controllers, emulators and install, step by step.</div></div>
+                    <div class="setting-actions"><button class="btn">Open</button></div>
+                </div>
+                <div id="update-job" class="notice off" style="display:none;white-space:pre-line"></div>
+                </section>
+
+                <section class="set-card">
+                <h3>Power</h3>
+                <div class="power-row">
+                    <button class="btn" id="sys-restart">Restart</button>
+                    <button class="btn" id="sys-sleep">Sleep</button>
+                    <button class="btn" id="sys-shutdown">Shut down</button>
+                    <button class="btn" id="sys-quit">Close menu</button>
+                </div>
+                <div class="emu-row" id="idle-row">
+                    <div class="info">
+                        <div class="name">When idle</div>
+                        <div class="desc" id="idle-desc"></div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="idle-action">Off</button>
+                        <button class="btn" id="idle-minutes" style="display: none;">30 min</button>
+                    </div>
+                </div>
+                </section>
+
+                <section class="set-card">
+                <h3>Kiosk mode</h3>
+                <div class="emu-row" id="kiosk-row">
+                    <div class="info">
+                        <div class="name" id="kiosk-state">Off</div>
+                        <div class="desc" id="kiosk-desc">Start the menu as the app to use this.</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="kiosk-button" disabled="">Turn on</button>
+                    </div>
+                </div>
+                <div id="kiosk-job" class="notice" style="display:none"></div>
+                <div id="kiosk-checks" data-wifi="[]"></div>
+                </section>
+
+                <section class="set-card wide" id="wifi-card" style="">
+                <div id="wifi-section" style="">
+                    <h3>Wi-Fi</h3>
+                    <div class="emu-row">
+                        <div class="info">
+                            <div class="name">Status</div>
+                            <div class="desc" id="wifi-verdict" style="color: rgb(179, 38, 30);">No Wi-Fi card found (dropped off the bus). Try Repair, else unplug the computer for 30 s.</div>
+                        </div>
+                        <div class="setting-actions">
+                            <button class="btn" id="wifi-more">Details</button>
+                            <button class="btn" id="wifi-check">Check</button>
+                            <button class="btn primary" id="wifi-repair">Repair</button>
+                        </div>
+                    </div>
+                    <pre id="wifi-details" class="wifi-details" style="display:none">Kernel 6.18.44-fc-v1782
+No Wi-Fi interface
+NetworkManager: not running; rfkill: not blocked</pre>
+                    <div class="emu-row">
+                        <div class="info">
+                            <div class="name">Keep Wi-Fi working after sleep <span id="wifi-fix-state">· off</span></div>
+                        </div>
+                        <div class="setting-actions">
+                            <button class="btn" id="wifi-fix">Turn on</button>
+                        </div>
+                    </div>
+                    <div id="wifi-job" class="notice" style="display: none; white-space: pre-line;"></div>
+                </div>
+                </section>
+            </div>
+
+            <div class="tab-pane" data-pane="library" hidden="">
+                <section class="set-card wide">
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Share games between computers</div>
+                        <div class="desc">Stream your game library over your home network or Tailscale so another PC can browse and download games.</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn primary" id="guide-button">How it works</button>
+                    </div>
+                </div>
+                </section>
+
+                <details class="set-card" id="legacy-sharing" style="padding:12px 16px">
+                <summary style="cursor:pointer"><b>Legacy sharing (old)</b></summary>
+                <div class="desc" style="margin:8px 0">Replaced by My devices. Still works until a later update removes it.</div>
+                <section class="set-card">
+                <h3>Host · Share this computer</h3>
+                <div class="emu-row">
+                    <div class="info">
+                        <div class="name">Share this computer's games</div>
+                        <div class="progress" id="share-status">Off. Use My devices to share between your computers.</div>
+                    </div>
+                    <div class="setting-actions">
+                        <button class="btn" id="share-toggle-button" style="display: none;">Off</button>
+                    </div>
+                </div>
+                <div id="share-details" style="display:none;margin-top:8px">
+                    <div class="share-box">
+                        <div class="share-item"><div class="share-label">Address</div><div class="share-value" id="share-address"><div>192.0.2.2:8765</div></div></div>
+                        <div class="share-item"><div class="share-label">Access key</div><div class="share-value key" id="share-key"></div></div>
+                        <button class="btn">New key</button>
+                    </div>
+                    <div class="desc" style="margin-top:8px">Enter both on the other computer.</div>
+                </div>
+                </section>
+
+                <section class="set-card">
+                <h3>Client · Get games from another PC</h3>
+                <div class="setting-field-group">
+                    <div class="setting-field-label">Host address</div>
+                    <div class="row"><input type="text" id="remote-address" spellcheck="false" placeholder="e.g. 192.168.1.20:8765" value=""><button class="btn">Test</button></div>
+                    <div class="setting-field-label">Access key</div>
+                    <div class="row"><input type="password" id="remote-key" spellcheck="false" placeholder="Access key"><button class="btn primary">Save</button></div>
+                    <div class="desc" id="remote-status"></div>
+                </div>
+                </section>
+                </details>
+            </div>
+
+            <div class="settings-foot">
+                <div class="settings-foot-meta">
+                    <span>LB / RB: switch sections</span>
+                    <span id="settings-build-summary">v1.7.1 · Build #95 · Dev (unpackaged)</span>
+                </div>
+                <button class="btn">Close (B)</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="overlay" id="players-overlay" style="z-index:56">
+        <div class="panel wide fit">
+            <div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">Controllers</div>
+            <h2>Players and mappings</h2></div>
+
+            <div id="players-body"></div>
+            <div class="pl-foot" id="players-foot"></div>
+        </div>
+    </div>
+
+    <div class="overlay" id="padmap-overlay" style="z-index:58; align-items:flex-start; padding-top:7vh">
+        <div class="panel pm-panel">
+            <div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase" id="padmap-sub">Controller</div>
+            <h2>Mappings</h2></div>
+            <div class="pm-cols" id="padmap-cols"></div>
+            <div class="row settings-foot">
+                <span class="desc">D-pad: move &nbsp; A: choose &nbsp; B: close</span>
+                <button class="btn">Close (B)</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="overlay" id="pw-overlay" style="z-index:85">
+        <div class="panel guide" style="min-height:0;width:min(900px,96vw)">
+            <div class="eyebrow">Administrator</div>
+            <h2 id="pw-title" style="margin-top:4px">Password</h2>
+            <p id="pw-text" style="font-size:15px;margin-top:0"></p>
+            <div class="kb-field"><div class="text" id="pw-field"></div></div>
+            <div class="kb-rows" id="pw-keys"></div>
+            <p style="font-size:13px;text-align:center;color:var(--tx-8a9199);margin-bottom:0">D-pad: move · A: type · X: delete · Y: shift · B: cancel</p>
+        </div>
+    </div>
+
+    <div class="overlay" id="confirm-overlay" style="z-index:80">
+        <div class="panel guide" style="min-height:0">
+            <div class="eyebrow">Controllers</div>
+            <h2 id="confirm-title" style="margin-top:4px">Are you sure?</h2>
+            <p id="confirm-text" style="font-size:15px"></p>
+            <div class="pair-buttons" id="confirm-buttons"></div>
+        </div>
+    </div>
+
+    <div class="overlay" id="pause-overlay" style="z-index:55">
+        <div class="wp">
+            <div class="wp-top">
+                <div class="wp-title"><span class="wp-eyebrow">Paused</span><span id="pause-title">Game paused</span></div>
+                <div class="wp-hints"><span>A &nbsp;Choose</span><span>B &nbsp;Close menu</span></div>
+            </div>
+            <div class="wp-main" id="pause-main">
+                <div class="wp-note" id="pause-note"></div>
+                <span id="pause-left"></span>
+                <span id="pause-right"></span>
+                <div class="wp-working" id="pause-working"><div class="boot-card"><span class="spinner"></span><span id="pause-working-text">Working…</span></div></div>
+            </div>
+            <div class="wp-bottom">
+                <div>
+                    <div class="wp-label" id="pause-pads-label">Connected controllers</div>
+                    <div class="wp-pads" id="pause-pads"></div>
+                </div>
+                <div class="wp-controls" id="pause-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="overlay" id="pair-overlay" style="z-index:58">
+        <div class="panel guide">
+            <div class="eyebrow">Controllers</div>
+            <h2 id="pair-title" style="margin-top:4px">Connect a controller</h2>
+            <div id="pair-body"></div>
+            <div class="pair-buttons" id="pair-buttons"></div>
+            <div class="pair-foot" id="pair-foot"></div>
+        </div>
+    </div>
+
+    <div class="overlay" id="guide-overlay" style="z-index:55">
+        <div class="panel guide">
+            <div class="eyebrow" id="guide-label"></div>
+            <h2 id="guide-title" style="margin-top:4px"></h2>
+            <div id="guide-body"></div>
+            <div class="guide-dots" id="guide-dots"></div>
+            <div class="row" style="justify-content:space-between; margin-top:20px">
+                <button class="btn" id="guide-back">Back (B)</button>
+                <button class="btn primary" id="guide-next">Next (A)</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="sheet" id="sheet" aria-hidden="true">
+        <div class="sheet-handle"></div>
+        <div id="sheet-body"></div>
+    </div>
+
+    
+    <div class="boot-overlay" id="boot-overlay" aria-live="polite"><div class="boot-card"><span class="spinner"></span><div><span id="boot-text">Starting the game…</span><small>One moment. Please don’t press anything.</small></div></div></div>
+
+    
+    
+    
+    <div class="overlay" id="imp-overlay"><div class="panel imp-panel"><div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">Library</div><h2 id="imp-title">Import</h2></div>
+        <div class="imp-tabs" id="imp-tabs"></div><div class="imp-list" id="imp-list"></div><div class="imp-foot"><span id="imp-hint"></span><span id="imp-status"></span></div></div></div>
+    <div class="overlay" id="dev-overlay"><div class="panel dev-panel"><div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">Settings</div><h2 id="dev-title">My devices</h2></div>
+        <div class="dev-list" id="dev-body"></div><div class="dev-foot" id="dev-hint"></div></div></div>
+    <div class="overlay" id="dls-overlay"><div class="panel dls-panel"><div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">My devices</div><h2>Downloads</h2></div>
+        <div class="dls-list" id="dls-body"></div><div class="dls-foot" id="dls-hint"></div></div></div>
+    <div class="overlay" id="keys-overlay"><div class="panel keys-panel"><div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">Switch</div><h2 id="keys-title">Keys and firmware</h2></div>
+        <div class="keys-list" id="keys-body"></div><div class="keys-foot" id="keys-hint"></div></div></div>
+    
+    
+    <div id="player-overlay"><video id="pl-video" playsinline=""></video><div class="pl-center" id="pl-center"></div>
+        <div class="pl-bar" id="pl-bar"><div class="pl-title" id="pl-title"></div><div class="pl-info" id="pl-info"></div>
+        <div class="pl-track"><div class="pl-fill" id="pl-fill"></div></div>
+        <div class="pl-times"><span id="pl-pos">0:00</span><span id="pl-dur">0:00</span></div>
+        <div class="pl-hints">A play/pause · ◀ ▶ 10 s · LT RT 60 s · Y subtitles · X audio · Start: start over · B exit</div></div>
+        <div class="pl-menu" id="pl-menu" style="display:none"></div><div class="pl-card" id="pl-card" style="display:none"></div></div><div id="ep-sheet"><div class="ep-panel"><div class="wiihead"><h2 id="ep-title" style="margin:0 0 8px">Episodes</h2></div><div class="ep-list" id="ep-list"></div>
+        <div class="ep-foot">A play · X mark season watched · LB/RB season · B close</div></div></div><div class="sheet media-start-sheet" id="media-start-sheet" aria-hidden="true"><div class="sheet-handle"></div><div id="media-start-body"></div></div>
+    <div class="overlay" id="setup-overlay"><div class="panel setup-panel"><div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">Welcome</div><h2>Set up the menu</h2></div>
+        <div class="setup-list" id="setup-list"></div><div class="setup-foot"><span id="setup-hint">D-pad: move · A: do this step · Start: finish · B: close</span><span id="setup-status"></span></div></div></div>
+    
+
+
+<script>
+addEventListener('click',e=>{const q=s=>e.target.closest(s);let m=null;
+ if(q('#bb-settings'))m='settings:games';else if(q('#bb-import'))m='import:review';
+ else if(q('.tab[data-tab]'))m='settings:'+q('.tab[data-tab]').dataset.tab;
+ else if(q('.imp-tab')){const t=[...document.querySelectorAll('.imp-tab')].indexOf(q('.imp-tab'));m='import:'+['review','folders','recent'][t]}
+ else if(q('#category-pill'))m='dropdown';
+ else if(q('.dd-item,.dd-opt,[role=option]')){const t=q('.dd-item,.dd-opt,[role=option]').textContent.trim().toLowerCase();m=t==='movies'?'movies':t==='games'?'home':null}
+ else if(q('#prev-page'))m='controllers';
+ else if(q('.overlay')&&(e.target.classList.contains('overlay')||q('.btn')&&/close|back/i.test(q('.btn').textContent)))m='home';
+ if(m){parent.postMessage({cur:m},'*');}
+},true);
+addEventListener('keydown',e=>{if(e.key==='Escape')parent.postMessage({cur:'home'},'*')});
+</script></body></html>

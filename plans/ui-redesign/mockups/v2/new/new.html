@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Wii menu redesign</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;600;700;800&display=swap">
+<link rel="stylesheet" href="../cur/assets/wii-menu.css">
+<link rel="stylesheet" href="real.css">
+<link rel="stylesheet" href="redesign.css">
+</head>
+<body>
+<div class="top-bar">
+  <button class="mode-bubble" id="mode" title="Switch between Games and Media (LT / RT)"><span id="mode-name">Games</span><kbd class="kc">LT / RT</kbd></button>
+  <div class="controller-status" id="controller-status">No controller detected</div>
+</div>
+<div class="grid-container" id="main"></div>
+<div class="bottom-bar" id="dock">
+  <svg class="wii-dock-svg" viewBox="0 0 1440 118" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="wiiDockGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wii-dock-fill-top)"/><stop offset="100%" stop-color="var(--wii-dock-fill-bottom)"/></linearGradient></defs>
+    <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,38 495,38 L 945,38 C 1052,38 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
+    <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,38 495,38 L 945,38 C 1052,38 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
+    <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
+    <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
+  </svg>
+  <div class="dock-wing left-buttons">
+    <div class="dock-slot"><div class="dock-well"><div class="round-button" data-go="refresh" title="Refresh game list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></div></div><span class="dock-caption">Refresh</span></div>
+    <div class="dock-slot"><div class="dock-well"><div class="round-button" data-go="import" title="Import games and movies"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg></div></div><span class="dock-caption">Import</span></div>
+  </div>
+  <div class="center-time"><div class="time-display" id="clock">12:00</div><div class="date-display" id="date">Mon 10/19</div></div>
+  <div class="pad-hints" id="pad-hints"></div>
+  <div class="dock-wing left-buttons">
+    <div class="dock-slot"><div class="dock-well"><div class="round-button" data-go="settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div></div><span class="dock-caption">Settings</span></div>
+  </div>
+</div>
+<div class="screen" id="screen" hidden></div>
+<div class="toast" id="toast"></div>
+<script src="pads.js"></script>
+<script src="games.js"></script>
+<script src="media.js"></script>
+<script src="settings.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
