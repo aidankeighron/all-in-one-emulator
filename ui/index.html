@@ -1137,6 +1137,7 @@
         </div>
     </div>
 
+    <div id="settings2" aria-label="Settings"></div>
     <div class="overlay" id="settings-overlay" style="z-index:57" onclick="if (event.target === this) closeSettings()">
         <div class="panel">
             <div class="settings-head">
@@ -1490,7 +1491,7 @@
 
             <div class="settings-foot">
                 <div class="settings-foot-meta">
-                    <span>LB / RB: switch sections</span>
+                    <span class="maps-hide">LB / RB: switch sections</span>
                     <span id="settings-build-summary"></span>
                 </div>
                 <button class="btn" onclick="closeSettings()">Close (B)</button>
@@ -1572,7 +1573,7 @@
         </div>
     </div>
 
-    <div class="overlay" id="guide-overlay" style="z-index:55" onclick="if (event.target === this) closeGuide()">
+    <div class="overlay" id="guide-overlay" style="z-index:58" onclick="if (event.target === this) closeGuide()">
         <div class="panel guide">
             <div class="eyebrow" id="guide-label"></div>
             <h2 id="guide-title" style="margin-top:4px"></h2>
@@ -1601,6 +1602,7 @@
     <script src="/assets/downloadsui.js"></script>
     <script src="/assets/keysui.js"></script>
     <script>window.addEventListener('load', () => setTimeout(() => { if (window.DevicesUI) DevicesUI.watch(); }, 2000));</script>
+    <script src="/assets/settingsui.js"></script>
     <script src="/assets/playerlogic.js"></script>
     <script src="/assets/playerui.js"></script>
     <script src="/assets/setupui.js"></script>
@@ -1637,6 +1639,8 @@
         let gameRunning = false;
         let launchInFlight = false;
         let settingsOpen = false;
+        let settingsData = null, fixitData = [], libraryData = null, moviesHasKey = false, kioskData = null;   // what the new Settings screen reads
+        let settingsReturn = false;           // Mappings (the old editor) was opened from Settings: closing it goes back there
 
         // Clock Update
         function updateClock() {
@@ -2838,7 +2842,7 @@
                 else if (body.error === 'not_installed') {
                     Sfx.play('error');
                     showToast(`${body.message}. Install it from Settings.`);
-                    openSettings();
+                    openSettings('emulators');
                 }
                 else if (body.error === 'busy') {
                     let statusRunning = false;
@@ -3262,7 +3266,7 @@
                 closeSheet();
                 Sfx.play('error');
                 showToast(`${r.body.message}. Install it from Settings.`);
-                openSettings();
+                openSettings('emulators');
             } else if (r.body.error === 'missing') {
                 closeSheet();
                 Sfx.play('error');
@@ -3542,6 +3546,7 @@
 
         // ---- Settings > Game library ----
         function renderLibrary(l) {
+            libraryData = l;
             const sh = l.sharing;
             document.getElementById('share-toggle-button').textContent = sh.enabled ? 'On' : 'Off';
             // New installs cannot turn the old share on; it only stays switchable while it is already on
@@ -3600,9 +3605,28 @@
         }
 
         // ================= SETTINGS =================
-        async function openSettings(initialTab = 'games') {
+        // Settings is the new screen (settingsui.js). Old tab names still work for callers: 'mappings' opens the old
+        // Mappings editor on its own (it keeps its own screen, and closing it returns here); 'library' is the share page.
+        const SETTINGS_PAGE = { games: 'home', general: 'sound', library: 'share', movies: 'movies', system: 'system' };
+        async function openSettings(initialTab = 'home') {
+            if (initialTab === 'mappings') return openLegacySettings('mappings');
             Sfx.play('open');
             settingsOpen = true;
+            SettingsUI.open(SETTINGS_PAGE[initialTab] || initialTab);
+            refreshSettings(); moviesRefresh(); fixitLoad();
+            sysRefresh().then(() => { if (sys.data && sys.data.platform !== 'win32') wifiRefresh(false); });
+        }
+        function openMapsFromSettings() {
+            settingsReturn = true;
+            SettingsUI.hide();
+            openLegacySettings('mappings');
+        }
+        function legacyOpen() { return document.getElementById('settings-overlay').classList.contains('open'); }
+        async function openLegacySettings(initialTab = 'mappings') {
+            Sfx.play('open');
+            settingsOpen = true;
+            document.getElementById('settings-overlay').classList.add('maps-only');
+            document.querySelector('#settings-overlay .settings-title-group h2').textContent = 'Mappings';
             setTab(TABS.includes(initialTab) ? initialTab : 'games', true);
             document.getElementById('settings-overlay').classList.add('open');
             await refreshSettings();
@@ -3663,6 +3687,7 @@
                 const d = await (await fetch('/api/settings')).json();
                 window.mediaPrefs = d.media || { autoplayNext: true };
                 const has = !!(d.tmdb && d.tmdb.hasKey);
+                moviesHasKey = has;
                 document.getElementById('tmdb-state').textContent = has ? 'Key saved. Posters and episode names come from TMDB.' : 'No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.';
                 document.getElementById('tmdb-enter').textContent = has ? 'Change key' : 'Enter key';
                 document.getElementById('tmdb-remove').style.display = has ? '' : 'none';
@@ -3691,6 +3716,7 @@
             if (window.electronAPI && window.electronAPI.pickFile) document.getElementById('ffmpeg-locate').style.display = '';
             try {
                 const d = await (await fetch('/api/fixit')).json();
+                fixitData = d.checks;
                 for (const [boxId, ids] of Object.entries(FIX_GROUPS)) {
                     const box = document.getElementById(boxId);
                     if (!box) continue;
@@ -3779,11 +3805,12 @@
         let kioskChecking = false;
         async function kioskChecks() {
             const box = document.getElementById('kiosk-checks');
-            if (!sys.data || !sys.data.kiosk.supported || kioskChecking) { if (!sys.data || !sys.data.kiosk.supported) box.innerHTML = ''; return; }
+            if (!sys.data || !sys.data.kiosk.supported || kioskChecking) { if (!sys.data || !sys.data.kiosk.supported) { box.innerHTML = ''; kioskData = null; } return; }
             kioskChecking = true;
             let c = null, login = null;
             try { const d = await (await fetch('/api/system/next-start')).json(); c = d.checks; login = d.login; } catch { /* leave it */ }
             kioskChecking = false;
+            kioskData = c ? { c, login } : null;
             if (!c) { box.innerHTML = ''; return; }
             const notes = [];
             if (c.encrypted) notes.push('<div class="notice off" style="margin-top:8px">The encrypted disk still asks for its passphrase at start.</div>');
@@ -4105,7 +4132,7 @@
 
         // Restart, shut down, sleep. The computer may want the administrator for them (more than one session signed in, or a
         // program holding them back): then the password is asked for with the controller, and it is tried again as the administrator.
-        function sysPower(action) {
+        function sysPower(action, now) {
             const labels = { restart: ['sys-restart', 'Restart', 'Restarting…'], shutdown: ['sys-shutdown', 'Shut down', 'Shutting down…'], sleep: ['sys-sleep', 'Sleep', 'Going to sleep…'] }[action];
             const send = async asAdmin => {
                 try {
@@ -4116,6 +4143,7 @@
                     Sfx.play('error'); showToast(data.message || 'That did not work');
                 } catch { showToast(labels[2]); /* the computer is going */ }
             };
+            if (now) return send(false);
             sysConfirm(labels[0], labels[1], 'Press again', () => send(false));
         }
 
@@ -4133,13 +4161,16 @@
         async function tvKey() {}
         function tvInstall() {}
 
-        function sysQuit() {
-            sysConfirm('sys-quit', 'Close menu', 'Press again', async () => {
+        function sysQuit(now) {
+            const quit = async () => {
                 try { await fetch('/api/system/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* the menu is closing */ }
-            });
+            };
+            if (now) return quit();
+            sysConfirm('sys-quit', 'Close menu', 'Press again', quit);
         }
 
         function cycleTab(delta) {
+            if (document.getElementById('settings-overlay').classList.contains('maps-only')) return;   // the old screen only hosts Mappings now
             setTab(TABS[(TABS.indexOf(settingsTab) + delta + TABS.length) % TABS.length]);
         }
 
@@ -5065,21 +5096,31 @@
         }
 
         function closeSettings() {
-            if (settingsTab === 'mappings' && mps.dirty && !mps.warned) {
+            if (legacyOpen() && settingsTab === 'mappings' && mps.dirty && !mps.warned) {
                 mps.warned = true;
                 mps.notice = 'Unsaved changes. Press Close again to throw them away.';
                 renderMaps();
                 return;
             }
             ddClose(true);
+            const wasLegacy = legacyOpen();
             mps.warned = false;
             mps.dirty = false;
             mps.open = false;
             Sfx.play('close');
-            settingsOpen = false;
             setPadFocus(null);
             document.getElementById('settings-overlay').classList.remove('open');
+            document.getElementById('settings-overlay').classList.remove('maps-only');
             lastInputTime = Date.now() + 300;
+            if (wasLegacy && settingsReturn) {          // back to the Settings screen it was opened from
+                settingsReturn = false;
+                SettingsUI.show();
+                if (plr.open) plrLoad();
+                return;
+            }
+            settingsReturn = false;
+            settingsOpen = false;
+            SettingsUI.close();
             if (plr.open) plrLoad();
             refreshControllers();
             loadGames();
@@ -5167,6 +5208,7 @@
         async function refreshSettings() {
             const focusedId = document.querySelector('#settings-overlay .pad-focus')?.id;
             const data = await (await fetch('/api/settings')).json();
+            settingsData = data;
             romsDir = data.romsDir;
             savedMediaDir = data.mediaDir || '';
             const mediaInput = document.getElementById('media-dir');
@@ -5770,7 +5812,7 @@
         // The right stick (or ZL / ZR) scrolls whatever is open, so text with nothing to focus can still be read.
         // It scrolls the panel that holds the focus, otherwise the first one in the open overlay that has more to show.
         function padScroll(amount) {
-            const overlays = ['padmap-overlay', 'players-overlay', 'pair-overlay', 'guide-overlay', 'pause-overlay', 'settings-overlay'];
+            const overlays = ['padmap-overlay', 'players-overlay', 'pair-overlay', 'guide-overlay', 'pause-overlay', 'settings2', 'settings-overlay'];
             let root = null;
             if (dd.open) root = document.querySelector('.dd');
             else if (sheet.open && !settingsOpen) root = document.getElementById('sheet');
@@ -5908,7 +5950,7 @@
                         else if (st.down) { ddMove(1); lastInputTime = now; }
                         else if (st.up) { ddMove(-1); lastInputTime = now; }
                     }
-                } else if (settingsOpen && settingsTab === 'mappings') {
+                } else if (legacyOpen() && settingsTab === 'mappings') {
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (pressA && ready) { mpsPress(1); lastInputTime = now; }
                     else if (pressB && ready) { closeSettings(); }
@@ -5952,14 +5994,10 @@
                 } else if (sheet.open) {
                     if (now - lastInputTime > 180) sheetInput(st, now);
                 }
-                else if (settingsOpen) {
-                    const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
-                    if (pressA && ready) { pressFocused(); lastInputTime = now; }
-                    else if (pressB && ready) { closeSettings(); } // B closes settings
-                    else if (now - lastInputTime > 180) {
-                        if (st.rb) { cycleTab(1); lastInputTime = now + 150; }
-                        else if (st.lb) { cycleTab(-1); lastInputTime = now + 150; }
-                        else if (dir) { moveFocus(dir); lastInputTime = now; }
+                else if (SettingsUI.visible) {
+                    if (now - lastInputTime > 150) {
+                        const w = SettingsUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
                     }
                 }
                 else if (!isPauseWindow && now - lastInputTime > 180) { // debounce
@@ -6037,7 +6075,7 @@
                 else if (e.key === 'ArrowUp') ddMove(-1);
                 return e.preventDefault();
             }
-            if (((settingsOpen && settingsTab === 'mappings') || plr.open) && e.target.tagName === 'SELECT' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { ddOpen(e.target); return e.preventDefault(); }
+            if (((legacyOpen() && settingsTab === 'mappings') || plr.open) && e.target.tagName === 'SELECT' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { ddOpen(e.target); return e.preventDefault(); }
             if (plr.open && !settingsOpen) { if (e.key === 'Escape') closePlayers(); return; }
             if (pair.open) {
                 if (e.key === 'Escape') pairBack();
@@ -6064,8 +6102,8 @@
                 return e.preventDefault();
             }
             if (sheet.open && !settingsOpen) return sheetKey(e);
+            if (SettingsUI.visible) { if (SettingsUI.key(e)) e.preventDefault(); return; }
             if (e.key === 'Escape' && settingsOpen) return closeSettings();
-            if (settingsOpen && e.target.tagName !== 'INPUT' && (e.key === 'PageDown' || e.key === 'PageUp')) return cycleTab(e.key === 'PageDown' ? 1 : -1);
             if (isPauseWindow || settingsOpen || gameRunning || e.target.tagName === 'INPUT') {
                 return;
             }
