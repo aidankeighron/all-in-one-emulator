@@ -1139,6 +1139,78 @@
     </div>
 
     <div id="settings2" aria-label="Settings"></div>
+    <!-- Text and buttons the old settings code still writes into (the new Settings reads them). Not shown. -->
+    <div id="legacy-sinks" hidden>
+        <div id="settings-overlay"></div>
+        <div id="keys-checks"></div>
+        <input id="roms-dir" type="text">
+        <div id="folder-list"></div>
+        <input id="media-dir" type="text">
+        <div id="flatpak-warning"></div>
+        <div id="windows-note"></div>
+        <div id="emulator-list"></div>
+        <button id="switch-tuning-button"></button>
+        <div id="sound-desc"></div>
+        <button id="sound-toggle-button"></button>
+        <button id="sfx-volume-button"></button>
+        <button id="music-volume-button"></button>
+        <button id="auto-controllers-button"></button>
+        <div id="pause-hold-value"></div>
+        <input id="pause-hold" type="range" min="0" max="2" step="0.5" value="1.5">
+        <div id="theme-desc"></div>
+        <button id="theme-button"></button>
+        <button id="launch-fullscreen-button"></button>
+        <div id="tmdb-state"></div>
+        <button id="tmdb-enter"></button>
+        <button id="tmdb-remove"></button>
+        <div id="tmdb-progress"></div>
+        <button id="autoplay-toggle"></button>
+        <button id="ffmpeg-locate"></button>
+        <div id="video-checks"></div>
+        <div id="network-checks"></div>
+        <div id="build-version"></div>
+        <div id="build-number"></div>
+        <div id="build-date"></div>
+        <div id="update-name"></div>
+        <div id="update-desc"></div>
+        <button id="update-button"></button>
+        <div id="update-tools"></div>
+        <div id="update-tools-desc"></div>
+        <button id="update-hand"></button>
+        <textarea id="update-log"></textarea>
+        <div id="update-job"></div>
+        <button id="sys-restart"></button>
+        <button id="sys-sleep"></button>
+        <button id="sys-shutdown"></button>
+        <button id="sys-quit"></button>
+        <div id="idle-desc"></div>
+        <button id="idle-action"></button>
+        <button id="idle-minutes"></button>
+        <div id="kiosk-state"></div>
+        <div id="kiosk-desc"></div>
+        <button id="kiosk-button"></button>
+        <div id="kiosk-job"></div>
+        <div id="kiosk-checks"></div>
+        <div id="wifi-card"></div>
+        <div id="wifi-section"></div>
+        <div id="wifi-verdict"></div>
+        <button id="wifi-more"></button>
+        <button id="wifi-repair"></button>
+        <div id="wifi-details"></div>
+        <div id="wifi-fix-state"></div>
+        <button id="wifi-fix"></button>
+        <div id="wifi-job"></div>
+        <div id="share-status"></div>
+        <button id="share-toggle-button"></button>
+        <div id="share-details"></div>
+        <div id="share-address"></div>
+        <div id="share-key"></div>
+        <input id="remote-address" type="text">
+        <input id="remote-key" type="password">
+        <div id="remote-status"></div>
+        <div id="settings-build-summary"></div>
+    </div>
+
     <div class="overlay" id="settings-overlay" style="z-index:57" onclick="if (event.target === this) closeSettings()">
         <div class="panel">
             <div class="settings-head">
@@ -1146,144 +1218,10 @@
                     <h2>Settings</h2>
                 </div>
                 <div class="tabs" role="tablist" aria-label="Settings sections">
-                    <button class="tab active" role="tab" data-tab="games" onclick="setTab('games')">Games</button>
-                    <button class="tab" role="tab" data-tab="general" onclick="setTab('general')">Sound &amp; controls</button>
                     <button class="tab" role="tab" data-tab="mappings" onclick="setTab('mappings')">Mappings</button>
-                    <button class="tab" role="tab" data-tab="library" onclick="setTab('library')">Game library</button>
-                    <button class="tab" role="tab" data-tab="movies" onclick="setTab('movies')">Movies</button>
-                    <button class="tab" role="tab" data-tab="system" onclick="setTab('system')">System</button>
                 </div>
             </div>
 
-            <div class="tab-pane" data-pane="games">
-                <section class="set-card wide">
-                <h3>Switch keys and firmware</h3>
-                <div class="row">
-                    <span style="flex:1">Switch games need your console's keys and firmware. Add your own files, or get them from another of your devices.</span>
-                    <button class="btn primary" onclick="closeSettings(); KeysUI.show()">Open</button>
-                </div>
-                <div class="row"><span style="flex:1"><b>Keys checks</b></span><button class="btn" onclick="fixitLoad()">Check again</button></div>
-                <div id="keys-checks"></div>
-                </section>
-                <section class="set-card wide">
-                <h3>ROMs folder</h3>
-                <div class="row">
-                    <input type="text" id="roms-dir" spellcheck="false">
-                    <button class="btn" id="open-roms-dir" onclick="openDataFolder('roms')" title="Open this folder in the file manager to drag games in">Open folder</button>
-                    <button class="btn" id="browse-button" onclick="browseRomsDir()" title="Pick another folder to keep games in">Change folder</button>
-                    <button class="btn primary" onclick="saveRomsDir()">Save</button>
-                </div>
-                <div class="folder-chips"><span>Console folders:</span><span id="folder-list" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span></div>
-                <div class="row import-row">
-                    <button class="btn" id="import-from-roms" onclick="openImportFromSettings()">Import…</button>
-                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
-                </div>
-                </section>
-
-                <section class="set-card wide">
-                <h3>Movies and shows folder</h3>
-                <div class="row">
-                    <input type="text" id="media-dir" spellcheck="false">
-                    <button class="btn" id="open-media-dir" onclick="openDataFolder('media')" title="Open this folder in the file manager to drag movies and shows in">Open folder</button>
-                    <button class="btn" id="browse-media-button" onclick="browseMediaDir()" title="Pick another folder to keep movies and shows in">Change folder</button>
-                    <button class="btn primary" onclick="saveMediaDir()">Save</button>
-                </div>
-                <div class="row import-row">
-                    <button class="btn" id="import-from-media" onclick="openImportFromSettings()">Import…</button>
-                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
-                </div>
-                </section>
-
-                <section class="set-card wide">
-                <h3>Emulators</h3>
-                <div id="flatpak-warning" class="notice" style="display:none">Needs Flatpak: run <code>sudo apt install flatpak</code>, then reopen the menu.</div>
-                <div id="windows-note" class="notice" style="display:none"></div>
-                <div id="emulator-list"></div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Smoother Switch games</div>
-                        <div class="desc">Ryujinx keeps built shaders and uses spare memory to avoid pauses. Stutter in a new area fades as you play.</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="switch-tuning-button" onclick="toggleSwitchTuning()">On</button>
-                    </div>
-                </div>
-                </section>
-            </div>
-
-            <div class="tab-pane" data-pane="general" hidden>
-                <section class="set-card">
-                <h3>Menu audio</h3>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Menu sounds</div>
-                        <div class="desc" id="sound-desc">Built-in Wii-inspired audio</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="sound-toggle-button" onclick="toggleSound()">On</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Effects volume</div>
-                        <div class="desc">Click, navigation, and launch sounds</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="sfx-volume-button" onclick="cycleVolume('sfxVolume')">Effects</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Music volume</div>
-                        <div class="desc">Background menu ambiance</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="music-volume-button" onclick="cycleVolume('musicVolume')">Music</button>
-                    </div>
-                </div>
-                </section>
-
-                <section class="set-card">
-                <h3>Controllers &amp; Look</h3>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Auto-configure before launch</div>
-                        <div class="desc">Write connected controllers into emulator configs automatically</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="auto-controllers-button" onclick="toggleAutoControllers()">On</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Pause hold · <span id="pause-hold-value">1.5 s</span></div>
-                        <div class="desc">Hold Back + Start while playing to pause</div>
-                    </div>
-                    <div class="slider-box">
-                        <input type="range" id="pause-hold" min="0" max="2" step="0.5" value="1.5" aria-label="Seconds to hold Back and Start">
-                        <div class="slider-ticks"><span>0</span><span>0.5</span><span>1</span><span>1.5</span><span>2 s</span></div>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Theme</div>
-                        <div class="desc" id="theme-desc">Follows this computer's setting.</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="theme-button" onclick="cycleTheme()">System</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Launch in full screen</div>
-                        <div class="desc">Start full screen when the menu opens (press F11 anytime to toggle)</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="launch-fullscreen-button" onclick="toggleLaunchFullscreen()">Yes</button>
-                    </div>
-                </div>
-                </section>
-            </div>
 
             <div class="tab-pane maps-pane" data-pane="mappings" hidden>
                 <div class="mp-wrap settings-mp-wrap">
@@ -1293,201 +1231,6 @@
                         <div class="mp-actions" id="maps-actions"></div>
                     </div>
                 </div>
-            </div>
-
-            <div class="tab-pane" data-pane="movies" hidden>
-                <section class="set-card wide">
-                    <div class="emu-row">
-                        <div class="info"><div class="name">TMDB key</div><div class="desc" id="tmdb-state">No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.</div></div>
-                        <button class="btn" id="tmdb-enter" onclick="tmdbEnterKey()">Enter key</button>
-                        <button class="btn" id="tmdb-remove" onclick="tmdbRemoveKey()" style="display:none">Remove key</button>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">Posters and episode names</div><div class="desc" id="tmdb-progress">Looks up each movie and show once and keeps the answer on this computer.</div></div>
-                        <button class="btn" onclick="tmdbFetch()">Fetch posters now</button>
-                        <button class="btn" onclick="PlayerUI.matches()">Fix matches</button>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">Autoplay next episode</div><div class="desc">After an episode ends, the next one starts after 10 seconds. B cancels.</div></div>
-                        <button class="btn" id="autoplay-toggle" onclick="toggleAutoplay()">On</button>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">About movie data</div><div class="desc">This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noopener">themoviedb.org</a></div></div>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">Video checks</div><div class="desc">Whether movies can play and convert on this computer.</div></div>
-                        <button class="btn" onclick="fixitLoad()">Check again</button>
-                        <button class="btn" id="ffmpeg-locate" onclick="locateFfmpeg()" style="display:none">Locate ffmpeg…</button>
-                    </div>
-                    <div id="video-checks"></div>
-                </section>
-            </div>
-
-            <div class="tab-pane" data-pane="system" hidden>
-                <section class="set-card wide">
-                <h3>My devices</h3>
-                <div class="row">
-                    <span style="flex:1">Link your own computers and phone so they can share what you own. Nothing leaves your devices.</span>
-                    <button class="btn" onclick="closeSettings(); DownloadsUI.show()">Downloads</button>
-                    <button class="btn primary" id="btn-my-devices" onclick="closeSettings(); DevicesUI.show()">Open My devices</button>
-                </div>
-                <div class="row"><span style="flex:1"><b>Network checks</b></span><button class="btn" onclick="fixitLoad()">Check again</button></div>
-                <div id="network-checks"></div>
-                </section>
-                <section class="set-card wide">
-                <h3>Software &amp; Build</h3>
-                <div class="software-bar">
-                    <div class="build-grid">
-                        <div class="build-stat">
-                            <div class="build-stat-label">Version</div>
-                            <div class="build-stat-value" id="build-version">—</div>
-                        </div>
-                        <div class="build-stat">
-                            <div class="build-stat-label">Build Number</div>
-                            <div class="build-stat-value" id="build-number">—</div>
-                        </div>
-                        <div class="build-stat">
-                            <div class="build-stat-label">Build Date</div>
-                            <div class="build-stat-value" id="build-date">—</div>
-                        </div>
-                    </div>
-                    <div class="emu-row software-update-row">
-                        <div class="info">
-                            <div class="name" id="update-name">Updates</div>
-                            <div class="desc" id="update-desc">Checking for updates…</div>
-                        </div>
-                        <div class="setting-actions">
-                            <button class="btn" id="update-button" onclick="sysUpdate()" disabled>…</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="emu-row" id="update-tools" style="display:none">
-                    <div class="info"><div class="name">Update trouble?</div><div class="desc" id="update-tools-desc">Download the new version by hand, or copy the log and send it to be looked at.</div></div>
-                    <div class="setting-actions">
-                        <button class="btn" id="update-hand" style="display:none" onclick="updateByHand()">Download by hand</button>
-                        <button class="btn" onclick="updateShowLog()">Show log</button>
-                        <button class="btn" onclick="updateCopyLog()">Copy log</button>
-                    </div>
-                </div>
-                <textarea id="update-log" readonly style="display:none;width:100%;box-sizing:border-box;height:220px;font:12px/1.4 monospace;white-space:pre"></textarea>
-                <div class="emu-row">
-                    <div class="info"><div class="name">First-run setup</div><div class="desc">Games folder, controllers, emulators and install, step by step.</div></div>
-                    <div class="setting-actions"><button class="btn" onclick="closeSettings(); SetupUI.show()">Open</button></div>
-                </div>
-                <div id="update-job" class="notice" style="display:none;white-space:pre-line"></div>
-                </section>
-
-                <section class="set-card">
-                <h3>Power</h3>
-                <div class="power-row">
-                    <button class="btn" id="sys-restart" onclick="sysPower('restart')">Restart</button>
-                    <button class="btn" id="sys-sleep" onclick="sysPower('sleep')">Sleep</button>
-                    <button class="btn" id="sys-shutdown" onclick="sysPower('shutdown')">Shut down</button>
-                    <button class="btn" id="sys-quit" onclick="sysQuit()">Close menu</button>
-                </div>
-                <div class="emu-row" id="idle-row">
-                    <div class="info">
-                        <div class="name">When idle</div>
-                        <div class="desc" id="idle-desc"></div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="idle-action" onclick="idleCycle('action')">Off</button>
-                        <button class="btn" id="idle-minutes" onclick="idleCycle('minutes')">30 min</button>
-                    </div>
-                </div>
-                </section>
-
-                <section class="set-card">
-                <h3>Kiosk mode</h3>
-                <div class="emu-row" id="kiosk-row">
-                    <div class="info">
-                        <div class="name" id="kiosk-state"></div>
-                        <div class="desc" id="kiosk-desc"></div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="kiosk-button" onclick="sysKiosk()" disabled>…</button>
-                    </div>
-                </div>
-                <div id="kiosk-job" class="notice" style="display:none"></div>
-                <div id="kiosk-checks"></div>
-                </section>
-
-                <section class="set-card wide" id="wifi-card" style="display:none">
-                <div id="wifi-section" style="display:none">
-                    <h3>Wi-Fi</h3>
-                    <div class="emu-row">
-                        <div class="info">
-                            <div class="name">Status</div>
-                            <div class="desc" id="wifi-verdict">Checking…</div>
-                        </div>
-                        <div class="setting-actions">
-                            <button class="btn" id="wifi-more" onclick="wifiState.details = !wifiState.details; renderWifi()">Details</button>
-                            <button class="btn" id="wifi-check" onclick="wifiRefresh(true)">Check</button>
-                            <button class="btn primary" id="wifi-repair" onclick="wifiRepair()">Repair</button>
-                        </div>
-                    </div>
-                    <pre id="wifi-details" class="wifi-details" style="display:none"></pre>
-                    <div class="emu-row">
-                        <div class="info">
-                            <div class="name">Keep Wi-Fi working after sleep <span id="wifi-fix-state"></span></div>
-                        </div>
-                        <div class="setting-actions">
-                            <button class="btn" id="wifi-fix" onclick="wifiSleepFix()" disabled>…</button>
-                        </div>
-                    </div>
-                    <div id="wifi-job" class="notice" style="display:none"></div>
-                </div>
-                </section>
-            </div>
-
-            <div class="tab-pane" data-pane="library" hidden>
-                <section class="set-card wide">
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Share games between computers</div>
-                        <div class="desc">Stream your game library over your home network or Tailscale so another PC can browse and download games.</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn primary" id="guide-button" onclick="openGuide()">How it works</button>
-                    </div>
-                </div>
-                </section>
-
-                <details class="set-card" id="legacy-sharing" style="padding:12px 16px">
-                <summary style="cursor:pointer"><b>Legacy sharing (old)</b></summary>
-                <div class="desc" style="margin:8px 0">Replaced by My devices. Still works until a later update removes it.</div>
-                <section class="set-card">
-                <h3>Host · Share this computer</h3>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Share this computer's games</div>
-                        <div class="progress" id="share-status"></div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="share-toggle-button" onclick="toggleShare()">Off</button>
-                    </div>
-                </div>
-                <div id="share-details" style="display:none;margin-top:8px">
-                    <div class="share-box">
-                        <div class="share-item"><div class="share-label">Address</div><div class="share-value" id="share-address"></div></div>
-                        <div class="share-item"><div class="share-label">Access key</div><div class="share-value key" id="share-key"></div></div>
-                        <button class="btn" onclick="newShareKey()">New key</button>
-                    </div>
-                    <div class="desc" style="margin-top:8px">Enter both on the other computer.</div>
-                </div>
-                </section>
-
-                <section class="set-card">
-                <h3>Client · Get games from another PC</h3>
-                <div class="setting-field-group">
-                    <div class="setting-field-label">Host address</div>
-                    <div class="row"><input type="text" id="remote-address" spellcheck="false" placeholder="e.g. 192.168.1.20:8765"><button class="btn" onclick="testRemote()">Test</button></div>
-                    <div class="setting-field-label">Access key</div>
-                    <div class="row"><input type="password" id="remote-key" spellcheck="false" placeholder="Access key"><button class="btn primary" onclick="saveRemote()">Save</button></div>
-                    <div class="desc" id="remote-status"></div>
-                </div>
-                </section>
-                </details>
             </div>
 
             <div class="settings-foot">

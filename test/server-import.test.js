@@ -78,9 +78,6 @@ test('import: scan, review, commit, undo', async () => {
         await api(port, 'POST', '/api/import/scan');
         r = await api(port, 'GET', '/api/games');
         assert.strictEqual(r.body.games.find(g => g.title.startsWith('Fake Game')).itemId, itemId);
-
-        r = await api(port, 'GET', '/api/import/recent');
-        assert.ok(r.body.recent.length >= 3);
     } finally { srv.close(); }
 });
 
@@ -97,10 +94,10 @@ test('fs list endpoint and settings: media dir', async () => {
     } finally { srv.close(); }
 });
 
-test('import: undo puts a moved file back', async () => {
+test('import: committing a candidate moves it into the library', async () => {
     const dir = tmp('watched2');
     const f = path.join(dir, 'Another.Movie.2001.mkv');
-    fs.writeFileSync(f, 'undo me'); old(f);
+    fs.writeFileSync(f, 'moved'); old(f);
     const { server: srv, port } = await server.start({ port: 0 });
     try {
         await api(port, 'POST', '/api/import/watched/add', { path: dir });
@@ -108,12 +105,6 @@ test('import: undo puts a moved file back', async () => {
         await api(port, 'POST', '/api/import/review/commit', { wait: true });
         const dest = path.join(media, 'Movies', 'Another Movie (2001)', 'Another.Movie.2001.mkv');
         assert.ok(fs.existsSync(dest));
-        const recent = (await api(port, 'GET', '/api/import/recent')).body.recent;
-        const job = recent.find(r => r.dest === dest).job;
-        const r = await api(port, 'POST', '/api/import/undo', { job });
-        assert.strictEqual(r.status, 200);
-        assert.ok(fs.existsSync(f));
-        assert.ok(!fs.existsSync(dest));
     } finally { srv.close(); }
 });
 

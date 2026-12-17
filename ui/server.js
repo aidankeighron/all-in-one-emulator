@@ -15,8 +15,6 @@ const dolphinLog = require('./lib/dolphinlog');
 const updaterLib = require('./lib/updater');
 const packagedUpdaterLib = require('./lib/packagedupdater');
 const admin = require('./lib/admin');
-const audioLib = require('./lib/audio');
-const cecLib = require('./lib/cec');
 const idleLib = require('./lib/idle');
 const procs = require('./lib/procs');
 const controllers = require('./lib/controllers');
@@ -1080,8 +1078,6 @@ const setupFlow = setupLib.createSetup({
 const system = systemLib.createSystem({ platform: runner.platform, configDir: path.dirname(config.configFile) });
 let systemJob = null;
 const updater = updaterLib.createUpdater();
-const audio = audioLib.createAudio({ platform: runner.platform });
-const tv = cecLib.createCec({ platform: runner.platform });
 const wifi = wifiLib.createWifi({ platform: runner.platform });
 let wifiJob = null;
 
@@ -1134,22 +1130,6 @@ async function handleSystem(route, req, res) {
             const { name, psk } = await readJson(req);
             await system.fixWifi(name, psk, { onLine: line => console.log(`[SYSTEM] ${line}`) });
             return sendJson(res, 200, { checks: await system.nextStart() }), true;
-        }
-        if (route === 'GET /api/system/sound') return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
-        if (route === 'POST /api/system/sound') {
-            const body = await readJson(req);
-            if (body.output !== undefined) await audio.setOutput(String(body.output));
-            if (body.mute !== undefined) await audio.setMute(!!body.mute);
-            if (body.volume !== undefined) await audio.setVolume(body.volume);
-            return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
-        }
-        if (route === 'POST /api/system/tv') {
-            await tv.press((await readJson(req)).key);
-            return sendJson(res, 200, { ok: true }), true;
-        }
-        if (route === 'POST /api/system/tv/install') {
-            await tv.install({ onLine: line => console.log(`[TV] ${line}`) });
-            return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
         }
         // Software update. A git checkout pulls (lib/updater.js); an installed copy uses GitHub Releases (lib/packagedupdater.js).
         // GET answers the shape written in plans/console-platform/S13-release-install-update.md ("As built", step 5).
@@ -2112,9 +2092,6 @@ function createServer(onGameState) {
                             importer.commit(opts);
                             return sendJson(res, 202, { started: true });
                         }
-                        if (route === 'POST /api/import/cancel') { importer.cancel(); return sendJson(res, 200, { ok: true }); }
-                        if (route === 'GET /api/import/recent') return sendJson(res, 200, { recent: importer.recent(), progress: importer.progress() });
-                        if (route === 'POST /api/import/undo') { const b = await readJson(req); await importer.undo(b.job); return sendJson(res, 200, { ok: true }); }
                     } catch (err) {
                         const status = { invalid: 400, forbidden: 403, missing: 404, unreadable: 404 }[err.code] || 500;
                         return sendJson(res, status, { error: err.code || 'failed', message: err.message });
