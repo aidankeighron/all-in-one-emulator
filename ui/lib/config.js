@@ -119,11 +119,20 @@ function setTheme(theme) {
 // page (GET /api/settings only says whether one is saved) and never logged.
 function getMediaPrefs() {
     const m = load().media || {};
-    return { autoplayNext: m.autoplayNext !== false };
+    return { autoplayNext: m.autoplayNext !== false, layout: m.layout === 'shelf' ? 'shelf' : 'rows', autoDone: m.autoDone !== false };
 }
 function setMediaPrefs(prefs) {
     const cur = load();
-    save({ ...cur, media: { ...(cur.media || {}), ...(typeof prefs.autoplayNext === 'boolean' ? { autoplayNext: prefs.autoplayNext } : {}) } });
+    save({ ...cur, media: { ...(cur.media || {}),
+        ...(typeof prefs.autoplayNext === 'boolean' ? { autoplayNext: prefs.autoplayNext } : {}),
+        ...(prefs.layout === 'rows' || prefs.layout === 'shelf' ? { layout: prefs.layout } : {}),
+        ...(typeof prefs.autoDone === 'boolean' ? { autoDone: prefs.autoDone } : {}) } });
+}
+// Import: sort what the importer is sure about by itself (default on)
+function getImportPrefs() { return { autoSort: (load().import || {}).autoSort !== false }; }
+function setImportPrefs(prefs) {
+    const cur = load();
+    save({ ...cur, import: { ...(cur.import || {}), ...(typeof prefs.autoSort === 'boolean' ? { autoSort: prefs.autoSort } : {}) } });
 }
 // A folder holding ffmpeg and ffprobe that the owner picked ("Locate"); '' forgets it
 function getFfmpegDir() {
@@ -389,4 +398,4 @@ const mappingsDir = path.join(path.dirname(configFile), 'mappings');
 const artworkDir = path.join(path.dirname(configFile), 'artwork');
 const soundsDir = process.env.SOUNDS_DIR || path.join(path.dirname(configFile), 'sounds');
 
-module.exports = { getFfmpegDir, setFfmpegDir, getMediaPrefs, setMediaPrefs, getTmdbKey, setTmdbKey, getSetupDone, setSetupDone, getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };
+module.exports = { getImportPrefs, setImportPrefs, getFfmpegDir, setFfmpegDir, getMediaPrefs, setMediaPrefs, getTmdbKey, setTmdbKey, getSetupDone, setSetupDone, getMediaDir, setMediaDir, defaultMediaDir, importDir, getIdle, setIdle, IDLE_ACTIONS, IDLE_MINUTES, getRomsDir, setRomsDir, getAutoControllers, setAutoControllers, getSwitchTuning, setSwitchTuning, getLaunchFullscreen, setLaunchFullscreen, getWiiRemotes, setWiiRemotes, getTheme, setTheme, THEMES, getPauseHold, setPauseHold, PAUSE_HOLD_STEPS, GAME_STATUSES, getFavorites, setFavorite, getBacklog, setBacklog, setGameStatus, getLastPlayed, recordLastPlayed, getPlayers, setPlayers, getJoyconPairs, setJoyconPairs, getJoyconHelper, setJoyconHelper, getSound, setSound, getCloud, getCloudToken, getLibrary, setLibrary, libraryCacheFile, itemsDir, validationCacheFile, getEmulatorPaths, getEmulatorUrls, setEmulatorPath, emulatorsDir, configFile, mappingsDir, artworkDir, soundsDir };

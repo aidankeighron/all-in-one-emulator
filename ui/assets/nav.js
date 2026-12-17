@@ -24,6 +24,13 @@
         return sortTiered(items.filter(g => g.categoryId === cat.id));
     }
 
+    // The two home modes: Games (every game) and Media (movies and shows together)
+    const isMedia = g => g.kind === 'movie' || g.kind === 'show';
+    function itemsForMode(mode, categories, items) {
+        if (mode === 'media') return sortTiered(items.filter(g => !g.remote && isMedia(g)));
+        return itemsIn('games', categories, items);
+    }
+
     function visibleCategories(categories, items) {
         return categories.filter(c => c.alwaysShow || itemsIn(c.id, categories, items).length > 0);
     }
@@ -55,11 +62,11 @@
     }
 
     const KEY = 'emumenu.nav.v1';
-    const defaults = () => ({ v: 1, category: 'games', pages: {} });
+    const defaults = () => ({ v: 1, category: 'games', mode: 'games', pages: {} });
     function readMemory(storage) {
         try {
             const m = JSON.parse(storage.getItem(KEY));
-            if (m && m.v === 1 && typeof m.category === 'string' && m.pages && typeof m.pages === 'object') return m;
+            if (m && m.v === 1 && typeof m.category === 'string' && m.pages && typeof m.pages === 'object') return { ...m, mode: m.mode === 'media' ? 'media' : 'games' };
         } catch { /* unavailable or damaged: start fresh */ }
         return defaults();
     }
@@ -67,7 +74,7 @@
         try { storage.setItem(KEY, JSON.stringify(mem)); } catch { /* private mode: nothing remembered */ }
     }
 
-    const api = { itemsIn, visibleCategories, stepCategory, pagesFor, triggerEdges, TRIGGER_PRESS, TRIGGER_RELEASE, readMemory, writeMemory, tierRank, groupRank, sortTiered, MEMORY_KEY: KEY };
+    const api = { itemsIn, itemsForMode, visibleCategories, stepCategory, pagesFor, triggerEdges, TRIGGER_PRESS, TRIGGER_RELEASE, readMemory, writeMemory, tierRank, groupRank, sortTiered, MEMORY_KEY: KEY };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Nav = api;
 })(typeof window !== 'undefined' ? window : globalThis);

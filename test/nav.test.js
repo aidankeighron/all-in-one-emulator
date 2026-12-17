@@ -58,13 +58,13 @@ test('nav: triggerEdges presses at half a pull and lets go below a quarter (0.5 
 
 test('nav: memory defaults when storage throws or holds junk, and round-trips', () => {
     const boom = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
-    assert.deepEqual(Nav.readMemory(boom), { v: 1, category: 'games', pages: {} });
+    assert.deepEqual(Nav.readMemory(boom), { v: 1, category: 'games', mode: 'games', pages: {} });
     Nav.writeMemory(boom, {});     // must not throw
     const store = {}; const ls = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
     assert.equal(Nav.readMemory(ls).category, 'games');
     ls.setItem(Nav.MEMORY_KEY, 'not json');
     assert.equal(Nav.readMemory(ls).category, 'games');
-    const mem = { v: 1, category: 'wii', pages: { switch: { page: 2, path: 'switch/A.nsp' } } };
+    const mem = { v: 1, category: 'wii', mode: 'games', pages: { switch: { page: 2, path: 'switch/A.nsp' } } };
     Nav.writeMemory(ls, mem);
     assert.deepEqual(Nav.readMemory(ls), mem);
 });
@@ -89,4 +89,17 @@ test('continue watching lists media with resume, newest first; recently played i
     ];
     assert.deepStrictEqual(Nav.itemsIn('continue', cats, list).map(g => g.title), ['New', 'Old']);
     assert.deepStrictEqual(Nav.itemsIn('recent', cats, list), []);
+});
+
+test('nav: itemsForMode lists games, or movies and shows together; memory keeps the mode', () => {
+    const gc = [{ id: 'games', type: 'virtual', rule: 'games', alwaysShow: true }];
+    const list = [...items, { title: 'A film', kind: 'movie', categoryId: 'movies' }, { title: 'A show', kind: 'show', categoryId: 'series' }];
+    assert.equal(Nav.itemsForMode('games', gc, list).length, items.length);
+    assert.deepEqual(Nav.itemsForMode('media', gc, list).map(x => x.title).sort(), ['A film', 'A show']);
+    const store = { v: '', getItem() { return this.v; }, setItem(k, v) { this.v = v; } };
+    assert.equal(Nav.readMemory(store).mode, 'games');
+    store.v = JSON.stringify({ v: 1, category: 'games', pages: {} });
+    assert.equal(Nav.readMemory(store).mode, 'games');
+    store.v = JSON.stringify({ v: 1, category: 'games', mode: 'media', pages: {} });
+    assert.equal(Nav.readMemory(store).mode, 'media');
 });

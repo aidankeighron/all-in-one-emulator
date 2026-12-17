@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI redesign · seven mockups</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  body { margin: 0; padding: var(--sp-7) var(--safe-x); background: var(--c-bg); color: var(--c-text); font-family: var(--font-ui); }
+  h1 { font-size: var(--fs-display); margin: 0 0 var(--sp-2); }
+  p.lead { font-size: var(--fs-body); color: var(--c-text-2); max-width: 70rem; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6); margin-top: var(--sp-6); }
+  .card { background: var(--c-surface); border: var(--bw) solid var(--c-rim); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--sh-1); text-decoration: none; color: inherit; display: flex; flex-direction: column; }
+  .card:hover, .card:focus-within { box-shadow: var(--focus-ring); outline: none; }
+  .card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-bottom: var(--bw) solid var(--c-rim); }
+  .card div { padding: var(--sp-4) var(--sp-5); }
+  .card b { font-size: var(--fs-label); display: block; }
+  .card span { font-size: var(--fs-caption); color: var(--c-text-2); }
+  .tag { display: inline-block; font-size: var(--fs-caption); font-weight: 800; border-radius: var(--r-pill); padding: 0 var(--sp-3); margin-right: var(--sp-2); background: var(--c-accent-soft); color: var(--c-accent-2); }
+  .links a { font-size: var(--fs-caption); margin-right: var(--sp-3); }
+</style>
+</head>
+<body>
+<h1>UI redesign · seven mockups</h1>
+<p class="lead">Rough, clickable HTML on the shared design system (<a href="../design-system/styleguide.html">styleguide</a>). Every mockup has Home, Settings and Import (<code>#home</code>, <code>#settings</code>, <code>#import</code>), a clickable hint bar, mouse hover = focus and click = A, keyboard (arrows, Enter = A, Esc = B, X/Y keys, Q/E = LB/RB, 1/2 = LT/RT) and gamepad. Press “Design rationale” (or add <code>?rationale</code>) for the reasoning and the full controller map. Favorite, Backlog and Done marks appear wherever movies and shows do.</p>
+<div class="grid" id="g"></div>
+<script>
+const M = [
+  ['1-wii', 'Wii-faithful baseline', 'console', 'The Wii Menu translated: 4×3 channel grid of 16:9 tiles, curved dock with clock, Settings as Wii System Settings pages. Reference for fidelity.'],
+  ['2-switch', 'Switch-style', 'console', 'Dark HOME-menu feel: “Jump back in” strip of 8 recents + an All-games 10×2 grid with sort chips. Tabs on L/R.'],
+  ['3-xmb', 'XMB (PS3) cross bar', 'console', 'Categories across, titles down. Recently played first, then A–Z with a letter rail. Fastest category switch; fewest titles visible.'],
+  ['4-rows', 'Netflix-style rows (A)', 'requested', 'Stacked rows: Continue watching, Recently played, favorites, TV backlog, Rewatch, per-system… Rationale lists which rows need new metadata.'],
+  ['5-split', 'Games vs media, two UIs (B)', 'requested', 'Games: cool, dense box-art grid with a big last-played card. Media: warm poster wall with Continue watching. View button switches.', ['media']],
+  ['6-shelf', 'Shelf (bespoke)', 'bespoke', 'Every title is a case spine: all 60 titles and all three categories on one screen; the focused case slides out with cover and details.'],
+  ['7-index', 'Index (bespoke)', 'bespoke', 'Find-it-fast: one dense grid with filter/sort/size chips, A–Z rail with trigger letter jump, and a full-screen keyboard search.', ['search']],
+];
+document.getElementById('g').innerHTML = M.map(([f, n, t, d, extra = []]) => `<div class="card"><a href="${f}.html#home"><img src="../screenshots/${f}-home-1280.png" alt="${n}"></a>
+  <div><b><span class="tag">${t}</span>${n}</b><span>${d}</span><p class="links">${['settings', 'import', ...extra].map(v => `<a href="${f}.html#${v}">${v}</a>`).join('')}<a href="${f}.html?rationale#home">rationale</a></p></div></div>`).join('');
+</script>
+</body>
+</html>

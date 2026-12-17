@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup 4 · Rows (Netflix-inspired)</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  /* Netflix / Android TV "Browse" template: a detail strip on top, then stacked horizontal rows, one row per
+     question ("what was I watching", "my favourite games"...). Tuned for density: small tiles, 5+ rows on screen. */
+  [data-theme="dark"] { --c-bg: #141414; --c-bg-2: #0b0b0b; --c-bg-texture: none; --c-surface: #232323; --c-surface-2: #1c1c1c; --c-rim: #333; --c-accent: #e50914; --c-accent-2: #ff5a63; --c-accent-soft: rgba(229,9,20,.2);
+    --focus-ring: 0 0 0 .1875rem #fff, 0 .75rem 2rem rgba(0,0,0,.8); --focus-scale: 1.08; --r-md: .375rem; }
+  .nf-top { display: flex; align-items: center; gap: var(--sp-6); }
+  .nf-logo { font-size: var(--fs-title); font-weight: 900; color: var(--c-accent); letter-spacing: -.02em; }
+  .nf-nav { display: flex; gap: var(--sp-5); font-size: var(--fs-label); font-weight: 700; color: #b3b3b3; }
+  .nf-nav span { cursor: pointer; padding: var(--sp-1) 0; } .nf-nav span.is-on { color: #fff; border-bottom: .25rem solid var(--c-accent); }
+  .nf-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; gap: var(--sp-3); }
+  .nf-hero { display: grid; grid-template-columns: 14rem 1fr; gap: var(--sp-5); align-items: center; height: 8rem; }
+  .nf-hero .art { height: 100%; border-radius: var(--r-md); display: grid; place-items: center; color: #fff; font-size: var(--fs-title); font-weight: 800; text-align: center; padding: var(--sp-3); }
+  .nf-hero h1 { font-size: var(--fs-title); margin: 0; line-height: 1.05; }
+  .nf-hero p { margin: var(--sp-2) 0 0; color: #bbb; }
+  .nf-rows { overflow: hidden; padding: var(--sp-2) 0 var(--sp-6); mask-image: linear-gradient(180deg, #000 88%, transparent); }
+  .nf-row { margin-bottom: var(--sp-1); }
+  .nf-row h3 { font-size: var(--fs-label); margin: 0 0 var(--sp-1) var(--sp-1); display: flex; gap: var(--sp-3); align-items: baseline; }
+  .nf-row h3 .c-meta { color: #888; }
+  .nf-strip { display: flex; gap: var(--sp-2); overflow: hidden; padding: var(--sp-2) var(--sp-2); scroll-padding: 0 var(--sp-6); }
+  .nf-t { flex: none; width: 10.5rem; border-radius: var(--r-md); position: relative; cursor: pointer; }
+  .nf-t .a { aspect-ratio: 16/9; border-radius: var(--r-md); display: grid; place-items: end start; padding: var(--sp-2); color: #fff; font-weight: 800; font-size: var(--fs-caption); line-height: 1.1; text-shadow: 0 .1rem .4rem #000; position: relative; overflow: hidden; }
+  .nf-t.poster { width: 6.25rem; } .nf-t.poster .a { aspect-ratio: 2/3; }
+  .nf-t .c-tile__badges { top: .3rem; right: .3rem; } .nf-t .c-mark { width: 1.6rem; height: 1.6rem; }
+  .nf-t .c-tile__system { top: .3rem; left: .3rem; }
+  .nf-t .cap { font-size: calc(var(--fs-caption) * .9); color: #ccc; margin-top: .25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nf-t.is-focused { transform: scale(var(--focus-scale)); z-index: 3; } .nf-t.is-focused .a { box-shadow: var(--focus-ring); } .nf-t.is-focused { box-shadow: none; }
+  .tag-new { position: absolute; left: .3rem; top: .3rem; background: var(--c-accent); color: #fff; font-size: calc(var(--fs-caption) * .8); font-weight: 800; padding: 0 .4rem; border-radius: .2rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="c-app" data-theme="dark">
+<div class="c-screen">
+  <div class="c-topbar nf-top"><span class="nf-logo">CONSOLE</span><div class="nf-nav" id="nav"></div><span class="c-topbar__spacer"></span><span class="c-meta">20:41</span></div>
+  <div class="nf-main" id="main"></div>
+  <div class="c-hintbar" id="hints"></div>
+</div>
+<script src="shared/mock.js"></script>
+<script src="shared/screens.js"></script>
+<script>
+const M = Mock, I = M.I, $ = id => document.getElementById(id);
+const G = M.games, MV = M.movies, S = M.shows;
+// Each row: title, items, feasibility note (shown in rationale), tile style
+const ROWS = [
+  ['Continue watching', [...MV, ...S].filter(i => i.progress).sort((a, b) => b.lastPlayed - a.lastPlayed), 'now', 'media'],
+  ['Recently played games', M.recents(G, 12), 'now'],
+  ['Your favorite games', G.filter(g => g.mark === 'fav'), 'now'],
+  ['Next episodes', S.filter(s => s.unwatched).sort((a, b) => b.lastPlayed - a.lastPlayed), 'now', 'poster'],
+  ['Your favorite movies', MV.filter(m => m.mark === 'fav'), 'now', 'poster'],
+  ['Your TV backlog', S.filter(s => s.mark === 'backlog'), 'now', 'poster'],
+  ['Rewatch', [...MV, ...S].filter(i => i.done), 'now', 'poster'],
+  ['Never played', G.filter(g => !g.lastPlayed), 'now'],
+  ['Wii', G.filter(g => g.system === 'wii'), 'now'], ['GameCube', G.filter(g => g.system === 'gamecube'), 'now'], ['Switch', G.filter(g => g.system === 'switch'), 'now'],
+  ['Most played games', G.slice().sort((a, b) => b.plays - a.plays), 'needs playCount (S-recents)'],
+  ['Sci-fi movies', MV.filter((m, i) => i % 3 === 0), 'needs TMDB genres stored', 'poster']
+].filter(r => r[1].length);
+const SECTIONS = ['Home', 'Games', 'Movies', 'TV', 'Settings', 'Import'];
+let sec = 0;
+function card(it, kind) {
+  const poster = kind === 'poster' || (kind === 'media' && false);
+  return `<div class="nf-t c-focusable ${poster ? 'poster' : ''}" data-id="${it.id}"><div class="a" style="background:${M.art(it, 'dark')}">${it.kind === 'game' ? `<span class="c-tile__system c-system">${M.SYS[it.system]}</span>` : ''}${poster ? '' : it.title}${it.progress ? `<div class="c-tile__progress"><i style="width:${it.progress * 100}%"></i></div>` : ''}${it.unwatched ? `<span class="tag-new">${it.unwatched} new</span>` : ''}</div>
+    <div class="c-tile__badges">${M.marksOf(it)}</div><div class="cap">${poster ? it.title : M.sub(it)}</div></div>`;
+}
+function nav(i) { $('nav').innerHTML = `<span class="c-glyph c-glyph--shoulder">LB</span>` + SECTIONS.map((s, j) => `<span class="${j === i ? 'is-on' : ''}" data-s="${j}">${s}</span>`).join('') + `<span class="c-glyph c-glyph--shoulder">RB</span>`;
+  $('nav').querySelectorAll('[data-s]').forEach(e => e.onclick = () => go(+e.dataset.s)); }
+function go(i) { sec = (i + SECTIONS.length) % SECTIONS.length; const h = sec === 4 ? 'settings' : sec === 5 ? 'import' : 'home'; if (location.hash.slice(1) !== h) location.hash = h; else route(); }
+function hero(it) { if (!it) return; $('hero').innerHTML = `<div class="art" style="background:${M.art(it, 'dark')}">${it.title}</div><div><div class="c-eyebrow" style="color:#aaa">${it.kind === 'game' ? M.SYS[it.system] + ' game' : it.kind === 'movie' ? 'Movie' : 'Show'}</div><h1>${it.title}</h1><p style="display:flex;gap:var(--sp-3);align-items:center">${M.sub(it)}${it.kind === 'game' ? ` · ${it.plays} plays · ${it.hours} h` : ''} ${M.marksOf(it)}</p></div>`; }
+function drawHome() {
+  nav(sec);
+  const filt = sec === 1 ? r => !r[3] || r[1][0].kind === 'game' : sec === 2 ? r => r[1].some(i => i.kind === 'movie') : sec === 3 ? r => r[1].some(i => i.kind === 'show') : () => true;
+  const rows = ROWS.filter(r => sec === 0 ? true : filt(r) && (sec !== 1 || r[1][0].kind === 'game'));
+  $('main').innerHTML = `<div class="nf-hero" id="hero"></div><div class="nf-rows" id="rows">${rows.map(([t, list, feas, kind]) => `<div class="nf-row"><h3>${t} <span class="c-meta">${list.length}${feas !== 'now' ? ' · ' + feas : ''}</span></h3><div class="nf-strip">${list.map(i => card(i, kind)).join('')}</div></div>`).join('')}</div>`;
+  M.scope($('rows'), el => hero(M.all.find(x => x.id === el.dataset.id)));
+  hero(M.all.find(x => x.id === (M.focused && M.focused.dataset.id)));
+  M.hints($('hints'), [{ btn: 'a', label: 'Play', act: () => M.toast('Play') }, { btn: 'x', label: 'Favorite', act: () => M.toast('Favorite') }, { btn: 'y', label: 'Search', act: () => M.toast('Search') },
+    { btn: 'rt', glyph: 'RT', label: 'Skip 6', act: () => { for (let k = 0; k < 6; k++) M.move('right'); } }, { btn: 'lt', act: () => { for (let k = 0; k < 6; k++) M.move('left'); }, hide: true },
+    { btn: 'rb', glyph: 'RB', label: 'Games · Movies · TV', act: () => go(sec + 1) }, { btn: 'lb', act: () => go(sec - 1), hide: true }]);
+}
+function drawOther(v) {
+  nav(v === 'settings' ? 4 : 5);
+  $('main').innerHTML = `<div style="min-height:0;padding-top:var(--sp-4)" id="pane"></div>`;
+  if (v === 'settings') Screens.settings($('pane'), { section: 'media' }); else Screens.importer($('pane'));
+  M.scope($('main'));
+  M.hints($('hints'), [{ btn: 'a', label: 'Open', act: () => M.toast('Open') }, ...(v === 'import' ? [{ btn: 'x', label: 'Stop watching', act: () => M.toast('Asks first') }, { btn: 'y', label: 'Scan now', act: () => M.toast('Scanning') }] : []),
+    { btn: 'b', label: 'Back', act: () => go(0) }, { btn: 'rb', glyph: 'RB', label: 'Next', act: () => go((v === 'settings' ? 4 : 5) + 1) }, { btn: 'lb', act: () => go((v === 'settings' ? 4 : 5) - 1), hide: true }]);
+}
+function route() { const v = M.view(); if (v === 'settings') { sec = 4; drawOther(v); } else if (v === 'import') { sec = 5; drawOther(v); } else { if (sec > 3) sec = 0; drawHome(); } }
+addEventListener('hashchange', route); route();
+M.rationale(`<h2>4 · Rows (Netflix-inspired)</h2><p>One row per question the owner actually asks: "what was I in the middle of", "which game did I play last", "my favourite games". Tiles are small (≈ 168 px wide 16:9, 100 px wide posters at 1080p) so <b>4 rows × 10–16 tiles ≈ 50 titles fit on one screen</b>. The focused title gets a detail strip at the top, so nothing is hidden by the small tiles. LB/RB filter the rows to Games / Movies / TV.</p>
+<h3>Which rows are feasible with today's data</h3><table><tr><th>Row</th><th>Source</th><th>Now?</th></tr>
+<tr><td>Continue watching</td><td>items/state.json <code>watch[contentKey]</code> positionSec/durationSec</td><td>Yes</td></tr>
+<tr><td>Recently played games</td><td><code>items[id].lastPlayedAt</code> (server.js:900 recordPlayed)</td><td>Yes</td></tr>
+<tr><td>Favorite games / movies, TV backlog</td><td><code>items[id].mark</code> star / backlog</td><td>Yes</td></tr>
+<tr><td>Next episodes</td><td>media/series.js next episode + watch state</td><td>Yes</td></tr>
+<tr><td>Rewatch</td><td><code>watch.watched</code> (becomes Done, S-auto-done)</td><td>Yes</td></tr>
+<tr><td>Never played</td><td>lastPlayedAt = 0</td><td>Yes</td></tr>
+<tr><td>Wii / GameCube / Switch</td><td>game.console from the ROMs folder</td><td>Yes</td></tr>
+<tr><td>Recently added</td><td>importer journal dates / file mtime</td><td>Small change</td></tr>
+<tr><td>Most played</td><td>needs <code>playCount</code></td><td>After S-recents</td></tr>
+<tr><td>Genre rows</td><td>TMDB returns <code>genre_ids</code> but tmdb.js does not store them; games have none</td><td>New metadata</td></tr></table>
+<h3>Controller map</h3><table><tr><td>▲ ▼</td><td>Row</td></tr><tr><td>◀ ▶</td><td>Within a row</td></tr><tr><td>LT / RT</td><td>Skip 6 tiles in the row</td></tr><tr><td>LB / RB</td><td>Home · Games · Movies · TV · Settings · Import</td></tr><tr><td>A / B / X / Y</td><td>Play / back / favorite / search</td></tr></table>
+<h3>Trade-offs</h3><p>Same title appears in several rows (by design). Rows are great for "what next", slower for "that one specific game" than a grid; Y search and the Games tab's per-console rows cover it. Highest density of the seven.</p>`);
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+/* Wii-derived measurements as CSS, authored for this repo (no third-party code).
+   Geometry sources: Tomoeko/Wii_Menu_HTML (CC0-1.0) web/src/display.js and docs/settings-rendering.md, which cite the
+   USA 4.3 System Menu. Colours are approximate screenshot readings, not taken from Nintendo files.
+   See wii-reference.md for confidence marks. Units: 1 "wu" = 1/832 of screen width in 16:9. */
+:root {
+  --wii-screen-w: 832;               /* logical units, 16:9 */
+  --wii-screen-h: 456;
+  --wii-tile-w: 170;                 /* thumbnail clip, 16:9 */
+  --wii-tile-h: 96;
+  --wii-footer-top: 339;             /* banner content height: footer begins here */
+  --wii-pointer: 54;                 /* hand cursor, in the 640-wide raster */
+
+  /* As viewport fractions (use these in layout) */
+  --wii-tile-w-vw: calc(170 / 832 * 100vw);   /* 20.43vw */
+  --wii-tile-h-vh: calc(96 / 456 * 100vh);    /* 21.05vh */
+  --wii-footer-top-vh: calc(339 / 456 * 100vh); /* 74.3vh */
+
+  /* Settings page: 608x456 centred, 112-wide side panels in 16:9 */
+  --wii-settings-w-vw: calc(608 / 832 * 100vw); /* 73.1vw */
+
+  /* Motion at 60 Hz */
+  --wii-dur-settings-slide: 683ms;   /* 41 frames, 477 px travel */
+  --wii-dur-settings-fade: 333ms;    /* 20 frames */
+
+  /* Colour readings (approximate) */
+  --wii-bg-top: #f4f6f8;
+  --wii-bg-bottom: #e9eef2;
+  --wii-tile-face-top: #ffffff;
+  --wii-tile-face-bottom: #eef2f5;
+  --wii-tile-rim: #c9d2da;
+  --wii-accent: #34beed;
+  --wii-text: #5a6168;
+}
+
+/* The faint horizontal line texture of the Wii background (our own CSS) */
+.wii-scanlines {
+  background:
+    repeating-linear-gradient(0deg, rgba(120, 140, 160, .028) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, var(--wii-bg-top), var(--wii-bg-bottom));
+}

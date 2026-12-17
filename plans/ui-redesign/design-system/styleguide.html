@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Console design system: style guide</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body.c-app { overflow: auto; }
+  .sg { padding: var(--safe-y) var(--safe-x) var(--sp-9); max-width: 120rem; margin: 0 auto; }
+  .sg h2 { font-size: var(--fs-title); margin: var(--sp-8) 0 var(--sp-2); padding-top: var(--sp-4); border-top: var(--bw) solid var(--c-rim); }
+  .sg h2 + p { margin: 0 0 var(--sp-5); color: var(--c-text-2); max-width: 70rem; }
+  .sg .demo { display: flex; flex-wrap: wrap; gap: var(--sp-5); align-items: flex-start; }
+  .sg .swatch { width: 11rem; } .sg .swatch b { display: block; height: 5rem; border-radius: var(--r-md); box-shadow: var(--sh-1); border: var(--bw) solid var(--c-rim); }
+  .sg .swatch span { font-size: var(--fs-caption); display: block; margin-top: var(--sp-2); }
+  .sg .tok { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--c-text-2); }
+  .sg .spacer { background: var(--c-accent); height: 1.5rem; border-radius: 2px; }
+  .sg .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-6); }
+  .sg .themebox { padding: var(--sp-6); border-radius: var(--r-lg); background: var(--c-bg-texture), linear-gradient(180deg, var(--c-bg), var(--c-bg-2)); color: var(--c-text); }
+</style>
+</head>
+<body class="c-app">
+<div class="sg">
+  <div class="c-eyebrow">Design system v1</div>
+  <h1 class="c-title">Console style guide</h1>
+  <p class="c-help">Tokens in <code>tokens.css</code>, components in <code>components.css</code>. Sizes are rem and scale with the screen: 1rem = 16 px at 1920×1080 and 10.7 px at 1280×720. Every interactive thing is at least 64 px tall at 1080p, every text at least 22 px. The focused look is the same everywhere: accent ring + white halo + 5% scale. Mouse hover moves focus; click = A.</p>
+
+  <h2>Type scale</h2>
+  <p>Six sizes, three weights. Use the token, never a raw size. Screen titles 48, section headings 36, labels 28, help 26, captions 22.</p>
+  <div class="c-list" style="gap:var(--sp-3)">
+    <div style="font-size:var(--fs-display);line-height:1" class="c-clock">20:41 <span class="tok">--fs-display 72</span></div>
+    <div class="c-title">Screen title <span class="tok">--fs-heading 48 / 800</span></div>
+    <div style="font-size:var(--fs-title);font-weight:700">Section heading <span class="tok">--fs-title 36 / 700</span></div>
+    <div style="font-size:var(--fs-label);font-weight:700">Row label, button, tile title <span class="tok">--fs-label 28 / 700</span></div>
+    <div style="font-size:var(--fs-body)">Help text and descriptions <span class="tok">--fs-body 26 / 500</span></div>
+    <div style="font-size:var(--fs-caption)" class="c-meta">Caption, badge, hint label <span class="tok">--fs-caption 22 / 700</span></div>
+    <div class="c-eyebrow">Eyebrow (caption, caps, tracked) </div>
+  </div>
+
+  <h2>Spacing, radii, borders, shadows</h2>
+  <p>4 px base. Gaps between tiles use --sp-5 (24). Panel padding --sp-6 (32). Screen edge = safe area (88 × 52). One border width: 2 px. Focus ring: 4 px.</p>
+  <div class="twocol">
+    <div class="c-list" id="spacing"></div>
+    <div class="demo">
+      <div class="c-panel" style="border-radius:var(--r-xs);padding:var(--sp-4)">r-xs 6</div>
+      <div class="c-panel" style="border-radius:var(--r-sm);padding:var(--sp-4)">r-sm 10</div>
+      <div class="c-panel" style="border-radius:var(--r-md);padding:var(--sp-4)">r-md 16</div>
+      <div class="c-panel" style="border-radius:var(--r-lg);padding:var(--sp-4)">r-lg 24</div>
+      <div class="c-panel" style="border-radius:var(--r-xl);padding:var(--sp-4)">r-xl 40</div>
+      <div class="c-panel" style="box-shadow:var(--sh-1);padding:var(--sp-4)">sh-1</div>
+      <div class="c-panel" style="box-shadow:var(--sh-2);padding:var(--sp-4)">sh-2</div>
+      <div class="c-panel" style="box-shadow:var(--sh-3);padding:var(--sp-4)">sh-3</div>
+      <div class="c-panel" style="box-shadow:var(--focus-ring);padding:var(--sp-4)">focus-ring</div>
+    </div>
+  </div>
+
+  <h2>Colour</h2>
+  <p>Light (Wii) default and dark. Status marks use colour AND shape: Favorite = gold star in a circle, Backlog = green square, Done = violet check in a circle.</p>
+  <div class="demo" id="swatches"></div>
+
+  <h2>Button glyphs and the clickable hint bar</h2>
+  <p>Glyph colours follow the connected pad (Xbox shown; <code>data-pad="nintendo"</code> and <code>"ps"</code> override). Every hint is a button: clicking it runs the same action as the pad button (owner requirement).</p>
+  <div class="demo">
+    <span class="c-glyph" data-btn="a">A</span><span class="c-glyph" data-btn="b">B</span><span class="c-glyph" data-btn="x">X</span><span class="c-glyph" data-btn="y">Y</span>
+    <span class="c-glyph c-glyph--shoulder">LB</span><span class="c-glyph c-glyph--shoulder">RB</span><span class="c-glyph c-glyph--shoulder">LT</span><span class="c-glyph c-glyph--shoulder">RT</span><span class="c-glyph">≡</span><span class="c-glyph c-glyph--key">Enter</span><span class="c-glyph c-glyph--key">Esc</span>
+    <span data-pad="nintendo" style="display:flex;gap:var(--sp-2)"><span class="c-glyph" data-btn="a">A</span><span class="c-glyph" data-btn="b">B</span></span>
+    <span data-pad="ps" style="display:flex;gap:var(--sp-2)"><span class="c-glyph" data-btn="a">✕</span><span class="c-glyph" data-btn="b">○</span><span class="c-glyph" data-btn="x">□</span><span class="c-glyph" data-btn="y">△</span></span>
+  </div>
+  <div class="c-panel" style="margin-top:var(--sp-5);padding:var(--sp-3) var(--sp-5)"><div class="c-hintbar" style="padding:0;min-height:0" id="hb"></div></div>
+
+  <h2>Buttons</h2>
+  <div class="demo">
+    <button class="c-btn c-focusable">Secondary</button><button class="c-btn c-btn--primary c-focusable">Primary</button>
+    <button class="c-btn c-focusable is-focused">Focused</button><button class="c-btn c-btn--danger c-focusable">Remove</button><button class="c-btn c-btn--ghost c-focusable">Ghost</button>
+    <div class="c-round c-focusable" id="r1"></div><div class="c-round c-focusable is-focused" id="r2"></div>
+    <div class="c-arrow c-focusable" id="ar"></div>
+  </div>
+  <div style="width:40rem;margin-top:var(--sp-5);display:grid;gap:var(--sp-3)">
+    <button class="c-btn c-btn--big c-focusable">Wii-style settings page button</button>
+    <button class="c-btn c-btn--big c-focusable is-focused">Focused big button</button>
+  </div>
+
+  <h2>Tiles</h2>
+  <p>16:9 channel tile (Wii), 3:4 box, 2:3 poster. Title always printed under the art (never hidden). System badge top-left, marks top-right, progress bottom.</p>
+  <div class="demo" id="tiles"></div>
+
+  <h2>Tabs, chips, letter rail, page dots</h2>
+  <div class="demo" style="align-items:center">
+    <div class="c-tabs"><span class="c-glyph c-glyph--shoulder">LB</span><button class="c-tab is-on">Games <span class="c-count">20</span></button><button class="c-tab">Movies <span class="c-count">20</span></button><button class="c-tab">TV <span class="c-count">20</span></button><span class="c-glyph c-glyph--shoulder">RB</span></div>
+    <div class="c-chips"><span class="c-chip is-on">Recent</span><span class="c-chip">A–Z</span><span class="c-chip">Most played</span><span class="c-chip">Wii</span><span class="c-chip">Unwatched</span></div>
+    <div class="c-dots"><i class="is-on"></i><i></i><i></i></div>
+    <div class="c-letters" style="flex-direction:row" id="letters"></div>
+  </div>
+
+  <h2>Settings rows, toggle, slider, rail</h2>
+  <div class="c-settings" style="height:auto">
+    <div class="c-rail" id="rail"></div>
+    <div class="c-list">
+      <div class="c-eyebrow c-group-label">Sound</div>
+      <div class="c-row c-focusable is-focused"><span class="c-row__icon" id="ri1"></span><div><div class="c-row__label">Menu sounds</div><div class="c-row__help">Clicks and moves in the menu</div></div><div class="c-row__value"><span class="c-toggle is-on"><span>On</span><span class="c-toggle__track"></span></span></div></div>
+      <div class="c-row c-focusable"><span class="c-row__icon"></span><div><div class="c-row__label">Music volume</div><div class="c-row__help">A to adjust, ◀ ▶ to change, B to finish</div></div><div class="c-row__value"><span class="c-slider__steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></span> 4</div></div>
+      <div class="c-row c-focusable"><span class="c-row__icon"></span><div><div class="c-row__label">Theme</div><div class="c-row__help">Light, dark, or follow the computer</div></div><div class="c-row__value">System <span class="chev">›</span></div></div>
+      <div class="c-row c-focusable"><span class="c-row__icon"></span><div><div class="c-row__label">Pause hold</div><div class="c-row__help">Hold Back + Start while playing</div></div><div class="c-row__value"><span class="c-slider"><span class="c-slider__track"><span class="c-slider__fill" style="width:75%"></span><span class="c-slider__thumb" style="left:75%"></span></span></span>1.5 s</div></div>
+      <div class="c-row c-row--danger c-focusable"><span class="c-row__icon"></span><div><div class="c-row__label">Reset all settings</div><div class="c-row__help">Asks first</div></div><div class="c-row__value"><span class="chev">›</span></div></div>
+    </div>
+  </div>
+
+  <h2>Folder row (Import)</h2>
+  <div class="c-list" style="max-width:80rem">
+    <div class="c-folder c-focusable is-focused"><span class="c-row__icon" id="fi"></span><div><div class="c-row__label">Downloads</div><div class="c-folder__path">/home/me/Downloads</div></div><div class="c-folder__counts"><span>3 games</span><span>2 movies</span><button class="c-hint"><span class="c-glyph" data-btn="x">X</span>Remove</button></div></div>
+  </div>
+
+  <h2>Dialog, bottom sheet choices, toast, empty state</h2>
+  <div class="twocol">
+    <div class="c-dialog" style="width:auto"><h3 class="c-dialog__title">Stop watching this folder?</h3><p class="c-dialog__text">Files already in your library stay. Nothing is deleted.</p><div class="c-dialog__buttons"><button class="c-btn c-focusable is-focused">Cancel</button><button class="c-btn c-btn--primary c-focusable">Stop watching</button></div></div>
+    <div class="demo" id="choices"></div>
+  </div>
+  <div class="demo" style="margin-top:var(--sp-5)"><div class="c-empty" style="flex:1"><b style="font-size:var(--fs-label)">No movies yet</b><span>Add a folder in Import and they appear here.</span><button class="c-btn c-btn--primary c-focusable">Add a folder</button></div>
+    <div style="position:relative;flex:1;min-height:8rem"><div class="c-toast" style="position:absolute;bottom:auto;top:2rem">Watching that folder</div></div></div>
+
+  <h2>On-screen keyboard field</h2>
+  <p>Opens full screen for search/rename. <b>Physical typing always goes into the field</b> (permanent requirement); Enter = OK, Backspace = delete, Esc = cancel. X deletes, Y shift, Start = OK on a pad.</p>
+  <div class="c-osk" style="max-width:70rem" id="osk"></div>
+
+  <h2>Themes</h2>
+  <div class="twocol"><div class="themebox" data-theme="light"><div class="demo" id="t1"></div></div><div class="themebox" data-theme="dark"><div class="demo" id="t2"></div></div></div>
+</div>
+<script src="../mockups/shared/mock.js"></script>
+<script>
+  const $ = id => document.getElementById(id), M = Mock, I = M.I;
+  $('spacing').innerHTML = [1,2,3,4,5,6,7,8,9].map(n => `<div style="display:flex;gap:var(--sp-4);align-items:center"><span class="tok" style="width:6rem">--sp-${n}</span><div class="spacer" style="width:var(--sp-${n})"></div></div>`).join('');
+  const sw = [['--c-bg','bg'],['--c-surface','surface'],['--c-surface-sunk','sunk'],['--c-rim','rim'],['--c-text','text'],['--c-text-2','text-2'],['--c-accent','accent'],['--c-accent-2','accent-2'],['--c-danger','danger'],['--c-fav','Favorite'],['--c-backlog','Backlog'],['--c-done','Done']];
+  $('swatches').innerHTML = sw.map(([v,n]) => `<div class="swatch"><b style="background:var(${v})"></b><span>${n}<br><span class="tok">${v}</span></span></div>`).join('') +
+    `<div class="swatch" style="display:flex;gap:var(--sp-2);align-items:center">${M.markHtml('fav')}${M.markHtml('backlog')}${M.markHtml('done')}</div>`;
+  M.hints($('hb'), [{ btn: 'a', label: 'Open', act: () => M.toast('A: Open') }, { btn: 'x', label: 'Favorite', act: () => M.toast('X: Favorite') }, { btn: 'y', label: 'Search', act: () => M.toast('Y: Search') }, { btn: 'b', label: 'Back', act: () => M.toast('B: Back') }]);
+  $('r1').innerHTML = I.gear; $('r2').innerHTML = I.folder; $('ar').innerHTML = I.right; $('fi').innerHTML = I.folder; $('ri1').innerHTML = I.sound;
+  const g = M.games[0], g2 = { ...M.games[3], mark: 'backlog' }, m = { ...M.movies[2], done: true, mark: 'fav' }, m2 = M.movies.find(x => x.progress), s = M.shows.find(x => x.unwatched);
+  $('tiles').innerHTML = `<div style="width:22rem">${M.tile(g)}</div><div style="width:22rem">${M.tile(g2, { cls: 'is-focused' })}</div><div style="width:14rem">${M.tile(m, { cls: 'c-tile--poster' })}</div><div style="width:14rem">${M.tile(m2, { cls: 'c-tile--poster' })}</div><div style="width:15rem">${M.tile(M.games[16], { cls: 'c-tile--box' })}</div><div style="width:22rem">${M.tile(s)}</div><div style="width:22rem"><div class="c-tile c-tile--empty"><div class="c-tile__art" style="background:none"></div><div class="c-tile__title">&nbsp;</div></div></div>`;
+  $('letters').innerHTML = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(l => `<span class="${'ABDFMPSZ'.includes(l) ? 'has' : ''} ${l === 'M' ? 'is-on' : ''}">${l}</span>`).join('');
+  $('rail').innerHTML = [['Library', I.folder], ['Controllers', I.pad], ['Display & sound', I.sound], ['Movies & TV', I.film], ['Network & devices', I.wifi], ['System', I.info]].map(([t, ic], i) => `<div class="c-rail__item c-focusable ${i === 2 ? 'is-on' : ''}">${ic}${t}</div>`).join('');
+  $('choices').innerHTML = [['Continue', 'From 41:12', I.play], ['Start over', 'From 0:00', I.clock], ['Mark done', 'Hides it from Continue', I.check]].map(([t, s, ic], i) => `<div class="c-choice c-focusable ${i ? '' : 'is-focused'}"><span class="c-choice__icon" style="${i === 2 ? 'background:var(--c-done)' : ''}">${ic}</span>${t}<small>${s}</small></div>`).join('');
+  const rows = ['1234567890', 'qwertyuiop', 'asdfghjkl\'', 'zxcvbnm,.-'];
+  $('osk').innerHTML = `<div class="c-osk__field">Mario k<span class="c-osk__caret"></span><span class="c-osk__count">7 / 60</span></div>` + rows.map((r, ri) => `<div class="c-osk__row">${r.split('').map((c, ci) => `<button class="c-key c-focusable ${ri === 2 && ci === 3 ? 'is-focused' : ''}">${c}</button>`).join('')}</div>`).join('') +
+    `<div class="c-osk__row"><button class="c-key c-key--wide">Shift</button><button class="c-key c-key--space">Space</button><button class="c-key c-key--wide">⌫</button><button class="c-key c-key--wide c-key--primary">OK</button></div>`;
+  for (const id of ['t1', 't2']) $(id).innerHTML = `<div style="width:18rem">${M.tile(M.games[5])}</div><div style="display:grid;gap:var(--sp-3)"><button class="c-btn c-btn--primary">Primary</button><button class="c-btn is-focused" style="box-shadow:var(--focus-ring)">Focused</button><div class="c-tabs"><button class="c-tab is-on">Games</button><button class="c-tab">Movies</button></div></div>`;
+</script>
+</body>
+</html>

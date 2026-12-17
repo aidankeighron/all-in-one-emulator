@@ -64,12 +64,16 @@ function createItemState({ file, legacy, now = Date.now, log = console.log, onCh
             return true;
         },
         getWatch: contentKey => state.watch[contentKey] || null,
-        setWatch(contentKey, { positionSec, durationSec, watched }) {
+        setWatch(contentKey, { positionSec, durationSec, watched, playedSec, doneAt, doneBy, autoHold }) {
             if (!contentKey) return false;
-            state.watch[contentKey] = { positionSec: positionSec || 0, durationSec: durationSec || 0, watched: !!watched, updatedAt: now() };
+            const e = { positionSec: positionSec || 0, durationSec: durationSec || 0, watched: !!watched, updatedAt: now() };
+            if (playedSec !== undefined) e.playedSec = playedSec;
+            if (doneAt) { e.doneAt = doneAt; e.doneBy = doneBy || 'auto'; }
+            if (autoHold) e.autoHold = true;
+            state.watch[contentKey] = e;
             const p = markPending(`watch:${contentKey}`);
             save();
-            changed({ contentKey, field: 'watch', value: { positionSec: positionSec || 0, durationSec: durationSec || 0, watched: !!watched }, ...p });
+            changed({ contentKey, field: 'watch', value: { positionSec: e.positionSec, durationSec: e.durationSec, watched: e.watched }, ...p });
             return true;
         },
         setChangeHook(fn) { changeHook = fn; },
@@ -93,9 +97,13 @@ function createItemState({ file, legacy, now = Date.now, log = console.log, onCh
         },
         applyWatch(contentKey, v, at) {
             if (!contentKey || !v || typeof v !== 'object') return false;
-            const w = state.watch[contentKey];
-            if (state.pending[`watch:${contentKey}`] || (at && w && w.updatedAt > at)) return false;
-            state.watch[contentKey] = { positionSec: Number(v.positionSec) || 0, durationSec: Number(v.durationSec) || 0, watched: !!v.watched, updatedAt: at || now() };
+            const mine = state.watch[contentKey];
+            if (state.pending[`watch:${contentKey}`] || (at && mine && mine.updatedAt > at)) return false;
+            const e = { positionSec: Number(v.positionSec) || 0, durationSec: Number(v.durationSec) || 0, watched: !!v.watched, updatedAt: at || now() };
+            if (mine && mine.playedSec !== undefined) e.playedSec = Math.max(mine.playedSec, e.positionSec);   // another device's pass counts as played
+            if (mine && e.watched && mine.doneAt) { e.doneAt = mine.doneAt; e.doneBy = mine.doneBy; }
+            if (mine && mine.autoHold && !e.watched) e.autoHold = true;
+            state.watch[contentKey] = e;
             save();
             return true;
         },
@@ -136,7 +144,9 @@ function createItemState({ file, legacy, now = Date.now, log = console.log, onCh
             for (const k of contentKeys || []) {
                 if (!k) continue;
                 const w = state.watch[k] || { positionSec: 0, durationSec: 0 };
-                state.watch[k] = { positionSec: watched ? w.positionSec : 0, durationSec: w.durationSec, watched: !!watched, updatedAt: now() };
+                state.watch[k] = { positionSec: watched ? w.positionSec : 0, durationSec: w.durationSec, watched: !!watched, updatedAt: now(), playedSec: watched ? w.playedSec : 0 };
+                if (watched) { state.watch[k].doneAt = now(); state.watch[k].doneBy = 'user'; } else state.watch[k].autoHold = true;
+                if (state.watch[k].playedSec === undefined) delete state.watch[k].playedSec;
                 const p = markPending(`watch:${k}`);
                 changed({ contentKey: k, field: 'watch', value: { positionSec: state.watch[k].positionSec, durationSec: state.watch[k].durationSec, watched: !!watched }, ...p });
             }

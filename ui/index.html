@@ -1065,11 +1065,12 @@
         :root[data-theme="dark"] .toast, :root[data-theme="dark"] .dd { color: #dbe3ea; }
 </style>
     <link rel="stylesheet" href="/assets/wii-menu.css">
+    <link rel="stylesheet" href="/assets/redesign.css">
 </head>
 <body>
 
     <div class="top-bar">
-        <div class="system-title"><span id="category-pill"><span id="page-title">Games</span><select id="category-select" tabindex="-1" aria-label="Category"></select></span><small id="category-hint">LT / RT</small><small id="page-sub"></small></div>
+        <div class="system-title"><button type="button" class="mode-bubble" id="mode-bubble" aria-label="Switch between Games and Media"><span id="mode-name">Games</span><kbd class="kc" id="mode-key">LT / RT</kbd></button><small id="page-sub"></small></div>
         <div class="controller-status" id="controller-status">No controller detected</div>
     </div>
 
@@ -1081,6 +1082,7 @@
         <div class="wii-grid" id="channel-grid">
             <!-- channels or controller cards rendered here -->
         </div>
+        <div class="media-home" id="media-home" style="display:none"></div>
 
         <div class="page-arrow right" id="next-page" onclick="goPage(page + 1)" title="Next page (RB)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
@@ -1096,8 +1098,8 @@
                     <stop offset="100%" stop-color="var(--wii-dock-fill-bottom)"/>
                 </linearGradient>
             </defs>
-            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
-            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,38 495,38 L 945,38 C 1052,38 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,38 495,38 L 945,38 C 1052,38 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
             <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
             <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
         </svg>
@@ -1136,6 +1138,7 @@
         </div>
     </div>
 
+    <div id="settings2" aria-label="Settings"></div>
     <div class="overlay" id="settings-overlay" style="z-index:57" onclick="if (event.target === this) closeSettings()">
         <div class="panel">
             <div class="settings-head">
@@ -1489,7 +1492,7 @@
 
             <div class="settings-foot">
                 <div class="settings-foot-meta">
-                    <span>LB / RB: switch sections</span>
+                    <span class="maps-hide">LB / RB: switch sections</span>
                     <span id="settings-build-summary"></span>
                 </div>
                 <button class="btn" onclick="closeSettings()">Close (B)</button>
@@ -1571,7 +1574,7 @@
         </div>
     </div>
 
-    <div class="overlay" id="guide-overlay" style="z-index:55" onclick="if (event.target === this) closeGuide()">
+    <div class="overlay" id="guide-overlay" style="z-index:58" onclick="if (event.target === this) closeGuide()">
         <div class="panel guide">
             <div class="eyebrow" id="guide-label"></div>
             <h2 id="guide-title" style="margin-top:4px"></h2>
@@ -1595,19 +1598,21 @@
     <script src="/assets/audio.js"></script>
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
+    <script src="/assets/mediahome.js"></script>
     <script src="/assets/importui.js"></script>
     <script src="/assets/devicesui.js"></script>
     <script src="/assets/downloadsui.js"></script>
     <script src="/assets/keysui.js"></script>
     <script>window.addEventListener('load', () => setTimeout(() => { if (window.DevicesUI) DevicesUI.watch(); }, 2000));</script>
+    <script src="/assets/settingsui.js"></script>
     <script src="/assets/playerlogic.js"></script>
     <script src="/assets/playerui.js"></script>
     <script src="/assets/setupui.js"></script>
     <script>
-        // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 4 x 3)
-        let COLUMNS = 4;
-        let CHANNELS_PER_PAGE = 12;
-        const TILE_W = 300, TILE_H = 190, GRID_GAP = 18;
+        // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 6 x 4)
+        let COLUMNS = 6;
+        let CHANNELS_PER_PAGE = 24;
+        const MIN_TILE_W = 270, MIN_TILE_H = 200, GRID_GAP = 14;
         const CONTROLLERS_PAGE = -1;          // the page to the left of the first games page
         const BOTTOM_BUTTONS = ['bb-rescan', 'bb-import', 'bb-settings'];
         const cols = () => onControllers() ? 4 : COLUMNS;
@@ -1615,7 +1620,8 @@
 
         let allGames = [];
         let categories = [];                  // from /api/games: [{id, name, type, ...}]
-        let categoryId = 'games';        // the category the grid shows (the Controllers page is page -1 of every category)
+        let categoryId = 'games';        // 'games' or 'movies' (Media): kept in step with homeMode for code that reads it
+        let homeMode = 'games';          // 'games' | 'media': what the home grid shows (the Controllers page is page -1 of Games)
         const navStorage = (() => { try { return window.localStorage; } catch { return null; } })();
         let navMemory = Nav.readMemory(navStorage);   // last category, and page + selected game per category
         let navReady = false;                 // the remembered category is applied after the first load; nothing is written before that
@@ -1625,7 +1631,7 @@
         let padProfiles = [];                 // the mappings: [{id, name, target, family}]
         let padJson = '';
         let page = 0;                         // CONTROLLERS_PAGE, or a games page
-        let zone = 'grid';                    // 'grid' | 'arrow-left' | 'arrow-right' | 'bottom' | 'category'
+        let zone = 'grid';                    // 'grid' | 'arrow-left' | 'arrow-right' | 'bottom' | 'mode'
         let selectedIndex = 0;                // within the grid on this page
         let bottomIndex = 0;
         let lastInputTime = 0;
@@ -1635,6 +1641,8 @@
         let gameRunning = false;
         let launchInFlight = false;
         let settingsOpen = false;
+        let settingsData = null, fixitData = [], libraryData = null, moviesHasKey = false, kioskData = null;   // what the new Settings screen reads
+        let settingsReturn = false;           // Mappings (the old editor) was opened from Settings: closing it goes back there
 
         // Clock Update
         function updateClock() {
@@ -1659,12 +1667,23 @@
         // ================= PAGES =================
         // Games you have fill the first pages; the ones only on the other computer start on a page of their own
         function gamePages() {
-            return Nav.pagesFor(Nav.itemsIn(categoryId, categories, allGames), CHANNELS_PER_PAGE);
+            if (homeMode === 'media') return mediaBuilt().pages;
+            return Nav.pagesFor(Nav.itemsForMode(homeMode, categories, allGames), CHANNELS_PER_PAGE);
+        }
+        // Media page: rows (Continue watching first) or shelves. See assets/mediahome.js
+        const mediaLayout = () => ((window.mediaPrefs || {}).layout === 'shelf' ? 'shelf' : 'rows');
+        function mediaBuilt() { return MediaHome.build(Nav.itemsForMode('media', categories, allGames), mediaLayout(), COLUMNS, CHANNELS_PER_PAGE); }
+        async function setMediaLayout(layout) {
+            window.mediaPrefs = { ...(window.mediaPrefs || {}), layout };
+            try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { layout } }) }); } catch { /* shown next time */ }
+            gridKey = null; page = 0; selectedIndex = 0;
+            if (homeMode === 'media') renderPage();
         }
         function pageCount() { return Math.max(1, gamePages().length); }
         function currentGame() { const p = gamePages()[page]; return p && p[selectedIndex]; }
         function onControllers() { return page === CONTROLLERS_PAGE; }
-        function hasLeft() { return page > CONTROLLERS_PAGE; }
+        function minPage() { return homeMode === 'games' ? CONTROLLERS_PAGE : 0; }   // Media has no Controllers page
+        function hasLeft() { return page > minPage(); }
         function hasRight() { return page < pageCount() - 1; }
 
         // How many tiles/cards on this page can be selected
@@ -1705,8 +1724,6 @@
                 romsDir = data.romsDir;
                 serverName = data.server ? data.server.name : '';
                 if (!navReady) applyRemembered();
-                const visible = Nav.visibleCategories(categories, allGames);
-                if (categories.length && !visible.some(c => c.id === categoryId)) { categoryId = 'games'; page = Math.min(page, 0); selectedIndex = 0; }
                 if (!restoreSelectedGamePath(selectedPath) && page >= pageCount()) {
                     page = 0;
                 }
@@ -1722,34 +1739,35 @@
         }
 
         function goPage(target) {
-            if (target < CONTROLLERS_PAGE || target >= pageCount()) return;
+            if (target < minPage() || target >= pageCount()) return;
             Sfx.play('page');
             page = target;
             selectedIndex = 0;
             renderPage(); // keeps focus on the arrow if it is still there, otherwise moves it to the grid
         }
 
-        // ---- Categories: LT / RT, the pill at the top, [ and ] ----
-        // Writes where we are (category, page, selected game) so the menu opens there next time. Not in the pause window.
+        // ---- Home modes: Games / Media. LT / RT, the bubble at the top, [ and ] ----
+        // Writes where we are (mode, page, selected game) so the menu opens there next time. Not in the pause window.
         function rememberNav() {
             if (!navReady || isPauseWindow) return;
+            navMemory.mode = homeMode;
             navMemory.category = categoryId;
             if (!onControllers()) {
                 const g = zone === 'grid' ? currentGame() : null;
-                const prev = navMemory.pages[categoryId];
-                navMemory.pages[categoryId] = { page, path: g ? g.path : (prev && prev.page === page ? prev.path : null) };
+                const prev = navMemory.pages[homeMode];
+                navMemory.pages[homeMode] = { page, path: g ? g.path : (prev && prev.page === page ? prev.path : null) };
             }
             clearTimeout(navTimer);
             navTimer = setTimeout(() => Nav.writeMemory(navStorage, navMemory), 500);
         }
 
-        // First load: open on the last category (if it still has anything) at its remembered page and game
+        // First load: open in the last mode at its remembered page and game
         function applyRemembered() {
             navReady = true;
             if (isPauseWindow) return;
-            const visible = Nav.visibleCategories(categories, allGames);
-            if (visible.some(c => c.id === navMemory.category)) categoryId = navMemory.category;
-            const mem = navMemory.pages[categoryId];
+            homeMode = navMemory.mode === 'media' ? 'media' : 'games';
+            categoryId = homeMode === 'media' ? 'movies' : 'games';
+            const mem = navMemory.pages[homeMode] || (homeMode === 'games' ? navMemory.pages.games : null);
             if (mem) {
                 page = Math.max(0, Math.min(mem.page | 0, pageCount() - 1));
                 selectedIndex = 0;
@@ -1757,14 +1775,15 @@
             }
         }
 
-        function switchCategory(id) {
-            if (!categories.some(c => c.id === id) || (id === categoryId && !onControllers())) return;
+        function toggleMode() {
+            if (isPauseWindow || gameRunning || settingsOpen) return;
             rememberNav();
-            categoryId = id;
+            homeMode = homeMode === 'games' ? 'media' : 'games';
+            categoryId = homeMode === 'media' ? 'movies' : 'games';
             page = 0;
             selectedIndex = 0;
             zone = 'grid';
-            const mem = navMemory.pages[id];
+            const mem = navMemory.pages[homeMode];
             if (mem) {
                 page = Math.max(0, Math.min(mem.page | 0, pageCount() - 1));
                 if (mem.path) restoreSelectedGamePath(mem.path);
@@ -1774,37 +1793,13 @@
             renderPage();
         }
 
-        function categoryStep(delta) {
-            const visible = Nav.visibleCategories(categories, allGames);
-            if (visible.length < 2 && !onControllers()) return;
-            switchCategory(Nav.stepCategory(visible, categoryId, delta));
+        function syncModeHeader() {
+            document.getElementById('mode-name').textContent = onControllers() ? 'Controllers' : (homeMode === 'media' ? 'Media' : 'Games');
+            const bubble = document.getElementById('mode-bubble');
+            bubble.classList.toggle('inert', isPauseWindow);
+            document.getElementById('mode-key').hidden = isPauseWindow || onControllers();
         }
-
-        function syncCategoryHeader() {
-            const select = document.getElementById('category-select');
-            const visible = Nav.visibleCategories(categories, allGames);
-            const key = visible.map(c => `${c.id}:${c.name}`).join('|');
-            if (select.dataset.key !== key) {
-                select.dataset.key = key;
-                select.innerHTML = visible.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
-            }
-            select.value = categoryId;
-            select.disabled = onControllers() || visible.length < 2;
-            const cat = categories.find(c => c.id === categoryId);
-            document.getElementById('category-hint').hidden = onControllers() || visible.length < 2;
-            return onControllers() ? 'Controllers' : (cat ? cat.name : 'Games');
-        }
-        document.getElementById('category-select').addEventListener('change', e => switchCategory(e.target.value));
-        {
-            const pill = document.getElementById('category-pill');
-            if (!isPauseWindowEarly()) pill.classList.add('category-pill');
-            pill.addEventListener('mousedown', e => {
-                const sel = document.getElementById('category-select');
-                if (!pill.classList.contains('category-pill') || sel.disabled || gameRunning || settingsOpen) return;
-                e.preventDefault();
-                if (dd.open && dd.sel === sel) ddClose(); else ddOpen(sel);
-            });
-        }
+        document.getElementById('mode-bubble').addEventListener('click', () => { if (!onControllers()) toggleMode(); });
         function isPauseWindowEarly() { return new URLSearchParams(location.search).get('pause') === '1'; }
 
         // Centres the capital letters in each pill, whatever font is used. The letters' real ink height is measured,
@@ -1843,8 +1838,8 @@
             const cs = getComputedStyle(box);
             const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
             const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-            const cols = Math.max(4, Math.min(8, Math.floor((w + GRID_GAP) / (TILE_W + GRID_GAP))));
-            const rows = Math.max(3, Math.min(6, Math.floor((h + GRID_GAP) / (TILE_H + GRID_GAP))));
+            const cols = Math.max(6, Math.min(10, Math.floor((w + GRID_GAP) / (MIN_TILE_W + GRID_GAP))));
+            const rows = Math.max(4, Math.min(7, Math.floor((h + GRID_GAP) / (MIN_TILE_H + GRID_GAP))));
             if (cols === COLUMNS && rows * cols === CHANNELS_PER_PAGE) {
                 return false;
             }
@@ -1863,7 +1858,7 @@
         // seconds) and after other changes: when the tiles would be the same, they are kept. Rebuilt under a resting mouse,
         // the tile there lost its hover look and got it back a moment later: the flicker on the home screen.
         let gridKey = null;
-        const tilesKey = () => (onControllers() ? null : JSON.stringify([page, pageCount(), COLUMNS, CHANNELS_PER_PAGE,
+        const tilesKey = () => (onControllers() ? null : JSON.stringify([page, pageCount(), COLUMNS, CHANNELS_PER_PAGE, homeMode === 'media' ? mediaLayout() : '',
             (gamePages()[page] || []).map(g => [
                 g.path,
                 g.title,
@@ -1874,6 +1869,7 @@
                 g.lastPlayed || 0,
                 !!g.remote,
                 g.size || 0,
+                homeMode === 'media' ? [g.art, g.watched, g.unwatched, g.progress, g.resumeLabel] : 0,
                 g.validation ? `${g.validation.status}:${g.validation.code || ''}:${g.validation.reason || ''}` : ''
             ])]));
 
@@ -1895,33 +1891,127 @@
 
         function renderPage() {
             const grid = document.getElementById('channel-grid');
+            const mh = document.getElementById('media-home');
+            const media = homeMode === 'media' && !onControllers();
+            grid.style.display = media ? 'none' : '';
+            mh.style.display = media ? '' : 'none';
             const key = tilesKey();
-            if (key !== null && key === gridKey && grid.querySelector('.wii-channel')) {
+            if (key !== null && key === gridKey && !media && grid.querySelector('.wii-channel')) {
                 patchArt(grid);
                 ensureValidFocus();
                 renderFocus();
                 return;
             }
+            if (media && key === gridKey && mh.firstChild) { ensureValidFocus(); renderFocus(); return; }
             gridKey = key;
             grid.innerHTML = '';
+            if (media) {
+                mh.innerHTML = '';
+                renderMedia(mh);
+                syncModeHeader();
+                document.getElementById('page-sub').textContent = pageCount() > 1 ? `page ${page + 1} of ${pageCount()}` : '';
+                document.getElementById('prev-page').classList.toggle('hidden', !hasLeft());
+                document.getElementById('next-page').classList.toggle('hidden', !hasRight());
+                centerPills();
+                ensureValidFocus();
+                renderFocus();
+                return;
+            }
             grid.classList.toggle('pads', onControllers());
             if (onControllers()) { grid.style.gridTemplateColumns = grid.style.gridTemplateRows = grid.style.maxWidth = grid.style.maxHeight = ''; }
             else {
                 grid.style.gridTemplateColumns = `repeat(${COLUMNS}, 1fr)`;
                 grid.style.gridTemplateRows = `repeat(${CHANNELS_PER_PAGE / COLUMNS}, 1fr)`;
-                grid.style.maxWidth = `${COLUMNS * 420}px`;
-                grid.style.maxHeight = `${(CHANNELS_PER_PAGE / COLUMNS) * 300}px`;
+                grid.style.maxWidth = grid.style.maxHeight = 'none';
             }
 
             if (onControllers()) renderControllers(grid); else renderGames(grid);
 
-            document.getElementById('page-title').textContent = isPauseWindow ? 'Games' : syncCategoryHeader();
+            syncModeHeader();
             document.getElementById('page-sub').textContent = onControllers() ? '' : (pageCount() > 1 ? `page ${page + 1} of ${pageCount()}` : '');
             document.getElementById('prev-page').classList.toggle('hidden', !hasLeft());
             document.getElementById('next-page').classList.toggle('hidden', !hasRight());
             centerPills();
             ensureValidFocus();
             renderFocus();
+        }
+
+        // ---- Media page: rows of posters (Continue watching first) or a bookshelf ----
+        function mediaCardHtml(g) {
+            return `${starHtml(g)}
+                ${g.art ? `<img class="channel-art" src="${g.art}" alt="" draggable="false">` : ''}
+                ${g.resumeLabel ? `<span class="mh-ep">${escapeHtml(g.resumeLabel)}</span>` : ''}
+                ${g.unwatched && !g.resumeLabel ? `<span class="unwatched-badge" title="Unwatched episodes">${g.unwatched}</span>` : ''}
+                ${MediaHome.backlogOf(g) ? '<span class="mh-bl" title="Backlog"></span>' : ''}
+                ${g.progress ? `<div class="tile-progress"><i style="width:${Math.round(g.progress * 100)}%"></i></div>` : ''}
+                <div class="channel-title">${escapeHtml(g.title)}</div>`;
+        }
+        function wireMedia(el, g, idx) {
+            el.dataset.i = idx;
+            el.addEventListener('mouseenter', () => {
+                if (sheet.open || (window.PlayerUI && PlayerUI.open)) return;
+                if (zone !== 'grid' || selectedIndex !== idx) Sfx.play('move');
+                zone = 'grid'; selectedIndex = idx; renderFocus();
+            });
+            el.addEventListener('click', () => { zone = 'grid'; selectedIndex = idx; renderFocus(); openGame(allGames.find(x => x.path === g.path) || g); });
+            const star = el.querySelector('.fav-star');
+            if (star) star.addEventListener('click', e => { e.stopPropagation(); toggleFavorite(allGames.find(x => x.path === g.path) || g); });
+        }
+        function renderMedia(mh) {
+            const built = mediaBuilt();
+            const rows = built.rows[page] || [];
+            const layout = mediaLayout();
+            mh.className = `media-home ${layout}`;
+            if (!rows.length) {
+                mh.innerHTML = `<div class="empty-hint"><div>No movies or shows yet.<br>Put them in your Movies and Series folders, or watch a folder with Import.</div><button type="button" class="mh-import" id="mh-import">Import…</button></div>`;
+                document.getElementById('mh-import').addEventListener('click', () => { if (window.ImportUI) ImportUI.show(); });
+                return;
+            }
+            let idx = 0;
+            if (layout === 'rows') {
+                mh.style.setProperty('--mh-rows', CHANNELS_PER_PAGE / COLUMNS);
+                for (const r of rows) {
+                    const sec = document.createElement('div');
+                    sec.className = 'mh-sec';
+                    sec.innerHTML = `<div class="mh-label">${escapeHtml(r.label || '')}</div><div class="mh-row" style="grid-template-columns:repeat(${COLUMNS},1fr)"></div>`;
+                    const row = sec.querySelector('.mh-row');
+                    for (const g of r.items) {
+                        const el = document.createElement('div');
+                        el.className = `wii-channel mh-card st-${MediaHome.statusOf(g)} ${g.art ? 'has-art' : ''}`;
+                        el.dataset.path = g.path;
+                        el.innerHTML = mediaCardHtml(g);
+                        const img = el.querySelector('img.channel-art');
+                        if (img) img.addEventListener('error', () => { img.remove(); el.classList.remove('has-art'); });
+                        wireMedia(el, g, idx++);
+                        row.appendChild(el);
+                    }
+                    mh.appendChild(sec);
+                }
+            } else {
+                for (const label of ['Movies', 'Series']) {
+                    const r = rows.find(x => x.label === label);
+                    const sh = document.createElement('div');
+                    sh.className = 'mh-shelf';
+                    sh.innerHTML = `<div class="mh-label">${label}</div><div class="mh-books"></div><div class="shelf-board"></div>`;
+                    const books = sh.querySelector('.mh-books');
+                    if (!r) books.innerHTML = `<div class="mh-none">No ${label === 'Movies' ? 'movies' : 'shows'} yet</div>`;
+                    for (const g of (r ? r.items : [])) {
+                        const t = MediaHome.tone(g);
+                        const el = document.createElement('div');
+                        el.className = `mh-book st-${MediaHome.statusOf(g)}`;
+                        el.dataset.path = g.path;
+                        el.style.setProperty('--j', t.height); el.style.setProperty('--hue', t.hue);
+                        el.innerHTML = `<span class="b-spine">${escapeHtml(g.title)}</span>
+                            <span class="b-face">${g.art ? `<img class="b-cover" src="${g.art}" alt="" draggable="false">` : ''}<span class="b-name">${escapeHtml(g.title)}</span></span>
+                            ${starHtml(g)}${MediaHome.backlogOf(g) ? '<span class="mh-bl" title="Backlog"></span>' : ''}${g.progress ? `<div class="tile-progress"><i style="width:${Math.round(g.progress * 100)}%"></i></div>` : ''}`;
+                        const img = el.querySelector('img.b-cover');
+                        if (img) img.addEventListener('error', () => img.remove());
+                        wireMedia(el, g, idx++);
+                        books.appendChild(el);
+                    }
+                    mh.appendChild(sh);
+                }
+            }
         }
 
         function renderGames(grid) {
@@ -2096,8 +2186,7 @@
                     selectedIndex = Math.min(selectedIndex, Math.max(0, (pages[page] || []).length - 1));
                 }
                 zone = 'grid';
-                if (categories.length && !Nav.visibleCategories(categories, allGames).some(c => c.id === categoryId)) switchCategory('games');   // the category is now empty
-                if (categoryId === 'games' && at < 0) restoreSelectedGamePath(game.path);
+                                if (homeMode === 'games' && at < 0) restoreSelectedGamePath(game.path);
             }
             renderPage();
             const toastText = nextStatus === 'star'
@@ -2233,7 +2322,7 @@
                 const opts = g.items.map(it => optionHtml(it.value, it.label, it.value === current, it.off)).join('');
                 return g.head ? `<optgroup label="${escapeHtml(g.head)}">${opts}</optgroup>` : opts;
             }).join('');
-            const tile = document.querySelector('#channel-grid .wii-channel.selected') || document.getElementById('channel-grid');
+            const tile = document.querySelector('#channel-grid .wii-channel.selected, #media-home .selected') || document.getElementById('channel-grid');
             const r = tile.getBoundingClientRect();
             Object.assign(sel.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
             sel.onchange = () => { sel.onchange = null; onPick(sel.value); };
@@ -2662,17 +2751,19 @@
         function ensureValidFocus() {
             if (zone === 'arrow-left' && !hasLeft()) zone = 'grid';
             if (zone === 'arrow-right' && !hasRight()) zone = 'grid';
-            if (zone === 'category' && (onControllers() || isPauseWindow || document.getElementById('category-select').disabled)) zone = 'grid';
+            if (zone === 'mode' && (onControllers() || isPauseWindow)) zone = 'grid';
             if (zone === 'grid' && itemCount() === 0) zone = hasRight() ? 'arrow-right' : 'bottom';
             const n = itemCount();
             if (selectedIndex >= n) selectedIndex = Math.max(0, n - 1);
         }
 
         function renderFocus() {
-            const tiles = document.querySelectorAll('#channel-grid .wii-channel:not(.channel-empty)');
+            const mediaOn = homeMode === 'media' && !onControllers();
+            const tiles = document.querySelectorAll(mediaOn ? '#media-home [data-i]' : '#channel-grid .wii-channel:not(.channel-empty)');
             tiles.forEach((el, idx) => el.classList.toggle('selected', zone === 'grid' && idx === selectedIndex));
-            document.querySelectorAll('.page-arrow, .round-button, #category-pill').forEach(el => el.classList.remove('pad-focus'));
-            if (zone === 'category') document.getElementById('category-pill').classList.add('pad-focus');
+            if (mediaOn && zone === 'grid' && tiles[selectedIndex] && mediaLayout() === 'shelf') tiles[selectedIndex].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            document.querySelectorAll('.page-arrow, .round-button, #mode-bubble').forEach(el => el.classList.remove('pad-focus'));
+            if (zone === 'mode') document.getElementById('mode-bubble').classList.add('pad-focus');
             if (zone === 'arrow-left') document.getElementById('prev-page').classList.add('pad-focus');
             if (zone === 'arrow-right') document.getElementById('next-page').classList.add('pad-focus');
             if (zone === 'bottom') document.getElementById(BOTTOM_BUTTONS[bottomIndex]).classList.add('pad-focus');
@@ -2704,7 +2795,45 @@
             return best;
         }
 
+        // Media page: rows of different lengths (or two shelves); selectedIndex counts across them in order
+        function mediaMove(dir) {
+            const L = ((mediaBuilt().rows[page]) || []).map(r => r.items.length);
+            const n = itemCount();
+            const rowOf = i => { let c = i, r = 0; for (; r < L.length - 1 && c >= L[r]; r++) c -= L[r]; return r; };
+            const colOf = i => { let c = i; for (const l of L) { if (c < l) return c; c -= l; } return 0; };
+            const startOf = r => L.slice(0, r).reduce((a, b) => a + b, 0);
+            const toBottom = col => { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; };
+            if (zone === 'grid' && n) {
+                const res = MediaHome.move(L, selectedIndex, dir, mediaLayout() === 'shelf');
+                selectedIndex = res.idx;
+                if (res.out === 'up') zone = 'mode';
+                else if (res.out === 'down') toBottom(colOf(selectedIndex));
+                else if (res.out === 'right' && hasRight()) zone = 'arrow-right';
+                else if (res.out === 'left' && hasLeft()) zone = 'arrow-left';
+            } else if (zone === 'mode') {
+                if (dir === 'down' && n) { zone = 'grid'; selectedIndex = MediaHome.entry(L, 'top', colOf(selectedIndex)); }
+            } else if (zone === 'arrow-left' || zone === 'arrow-right') {
+                if (dir === 'down') { bottomIndex = zone === 'arrow-left' ? 0 : BOTTOM_BUTTONS.length - 1; zone = 'bottom'; }
+                else if ((dir === 'right' && zone === 'arrow-left') || (dir === 'left' && zone === 'arrow-right')) {
+                    zone = 'grid';
+                    const r = rowOf(selectedIndex);
+                    selectedIndex = startOf(r) + (dir === 'right' ? 0 : L[r] - 1);
+                }
+            } else if (zone === 'bottom') {
+                if (dir === 'left') bottomIndex = Math.max(0, bottomIndex - 1);
+                else if (dir === 'right') bottomIndex = Math.min(BOTTOM_BUTTONS.length - 1, bottomIndex + 1);
+                else if (dir === 'up') {
+                    if (n > 0) { zone = 'grid'; selectedIndex = MediaHome.entry(L, 'bottom', bottomColumn(bottomIndex)); }
+                    else if (hasRight()) zone = 'arrow-right';
+                    else if (hasLeft()) zone = 'arrow-left';
+                }
+            }
+            ensureValidFocus();
+            renderFocus();
+        }
+
         function moveWithinMenu(dir) {
+            if (homeMode === 'media' && !onControllers()) return mediaMove(dir);
             if (onControllers() && zone === 'grid' && padList.length && selectedIndex < padList.length) {
                 const cells = padCells();
                 const cell = cells[selectedIndex];
@@ -2750,9 +2879,9 @@
                     else { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; }
                 } else if (dir === 'up') {
                     if (selectedIndex - COLS >= 0) selectedIndex -= COLS;
-                    else if (!onControllers() && !isPauseWindow && !document.getElementById('category-select').disabled) zone = 'category';   // the pill at the top
+                    else if (!onControllers() && !isPauseWindow) zone = 'mode';   // the bubble at the top
                 }
-            } else if (zone === 'category') {
+            } else if (zone === 'mode') {
                 if (dir === 'down') zone = 'grid';
             } else if (zone === 'arrow-left' || zone === 'arrow-right') {
                 if (dir === 'down') { bottomIndex = zone === 'arrow-left' ? 0 : BOTTOM_BUTTONS.length - 1; zone = 'bottom'; }
@@ -2786,7 +2915,7 @@
             if (zone === 'arrow-left') return goPage(page - 1);
             if (zone === 'arrow-right') return goPage(page + 1);
             if (zone === 'bottom') return document.getElementById(BOTTOM_BUTTONS[bottomIndex]).click();
-            if (zone === 'category') return void ddOpen(document.getElementById('category-select'));
+            if (zone === 'mode') return toggleMode();
             if (onControllers()) return padAction('a');
             const game = currentGame();
             if (game) openGame(game);
@@ -2861,7 +2990,7 @@
                 else if (body.error === 'not_installed') {
                     Sfx.play('error');
                     showToast(`${body.message}. Install it from Settings.`);
-                    openSettings();
+                    openSettings('emulators');
                 }
                 else if (body.error === 'busy') {
                     let statusRunning = false;
@@ -2968,7 +3097,7 @@
         let gridShift = 0;
         // Slides the grid up so the selected game stays above the sheet (and back down when it closes)
         function setSheetHeight() {
-            const grid = document.getElementById('channel-grid');
+            const grid = document.getElementById(homeMode === 'media' && !onControllers() ? 'media-home' : 'channel-grid');
             let shift = 0;
             const openSheet = document.querySelector('.sheet.open');      // the save sheet, or the movie/show start sheet (playerui.js)
             if (openSheet) {
@@ -3285,7 +3414,7 @@
                 closeSheet();
                 Sfx.play('error');
                 showToast(`${r.body.message}. Install it from Settings.`);
-                openSettings();
+                openSettings('emulators');
             } else if (r.body.error === 'missing') {
                 closeSheet();
                 Sfx.play('error');
@@ -3565,6 +3694,7 @@
 
         // ---- Settings > Game library ----
         function renderLibrary(l) {
+            libraryData = l;
             const sh = l.sharing;
             document.getElementById('share-toggle-button').textContent = sh.enabled ? 'On' : 'Off';
             // New installs cannot turn the old share on; it only stays switchable while it is already on
@@ -3623,9 +3753,28 @@
         }
 
         // ================= SETTINGS =================
-        async function openSettings(initialTab = 'games') {
+        // Settings is the new screen (settingsui.js). Old tab names still work for callers: 'mappings' opens the old
+        // Mappings editor on its own (it keeps its own screen, and closing it returns here); 'library' is the share page.
+        const SETTINGS_PAGE = { games: 'home', general: 'sound', library: 'share', movies: 'movies', system: 'system' };
+        async function openSettings(initialTab = 'home') {
+            if (initialTab === 'mappings') return openLegacySettings('mappings');
             Sfx.play('open');
             settingsOpen = true;
+            SettingsUI.open(SETTINGS_PAGE[initialTab] || initialTab);
+            refreshSettings(); moviesRefresh(); fixitLoad();
+            sysRefresh().then(() => { if (sys.data && sys.data.platform !== 'win32') wifiRefresh(false); });
+        }
+        function openMapsFromSettings() {
+            settingsReturn = true;
+            SettingsUI.hide();
+            openLegacySettings('mappings');
+        }
+        function legacyOpen() { return document.getElementById('settings-overlay').classList.contains('open'); }
+        async function openLegacySettings(initialTab = 'mappings') {
+            Sfx.play('open');
+            settingsOpen = true;
+            document.getElementById('settings-overlay').classList.add('maps-only');
+            document.querySelector('#settings-overlay .settings-title-group h2').textContent = 'Mappings';
             setTab(TABS.includes(initialTab) ? initialTab : 'games', true);
             document.getElementById('settings-overlay').classList.add('open');
             await refreshSettings();
@@ -3686,6 +3835,7 @@
                 const d = await (await fetch('/api/settings')).json();
                 window.mediaPrefs = d.media || { autoplayNext: true };
                 const has = !!(d.tmdb && d.tmdb.hasKey);
+                moviesHasKey = has;
                 document.getElementById('tmdb-state').textContent = has ? 'Key saved. Posters and episode names come from TMDB.' : 'No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.';
                 document.getElementById('tmdb-enter').textContent = has ? 'Change key' : 'Enter key';
                 document.getElementById('tmdb-remove').style.display = has ? '' : 'none';
@@ -3714,6 +3864,7 @@
             if (window.electronAPI && window.electronAPI.pickFile) document.getElementById('ffmpeg-locate').style.display = '';
             try {
                 const d = await (await fetch('/api/fixit')).json();
+                fixitData = d.checks;
                 for (const [boxId, ids] of Object.entries(FIX_GROUPS)) {
                     const box = document.getElementById(boxId);
                     if (!box) continue;
@@ -3754,6 +3905,11 @@
                 if (p && el) el.textContent = p.running ? `Fetching ${p.done} of ${p.total}…` : `Done: ${p.done} of ${p.total}${p.failed ? `, ${p.failed} failed` : ''}`;
                 if (!p || !p.running) { clearInterval(poll); loadGames(); }
             }, 1200);
+        }
+        async function toggleAutoDone() {
+            const next = (window.mediaPrefs || {}).autoDone === false;
+            await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { autoDone: next } }) });
+            moviesRefresh();
         }
         async function toggleAutoplay() {
             const next = !(window.mediaPrefs || { autoplayNext: true }).autoplayNext;
@@ -3802,11 +3958,12 @@
         let kioskChecking = false;
         async function kioskChecks() {
             const box = document.getElementById('kiosk-checks');
-            if (!sys.data || !sys.data.kiosk.supported || kioskChecking) { if (!sys.data || !sys.data.kiosk.supported) box.innerHTML = ''; return; }
+            if (!sys.data || !sys.data.kiosk.supported || kioskChecking) { if (!sys.data || !sys.data.kiosk.supported) { box.innerHTML = ''; kioskData = null; } return; }
             kioskChecking = true;
             let c = null, login = null;
             try { const d = await (await fetch('/api/system/next-start')).json(); c = d.checks; login = d.login; } catch { /* leave it */ }
             kioskChecking = false;
+            kioskData = c ? { c, login } : null;
             if (!c) { box.innerHTML = ''; return; }
             const notes = [];
             if (c.encrypted) notes.push('<div class="notice off" style="margin-top:8px">The encrypted disk still asks for its passphrase at start.</div>');
@@ -4128,7 +4285,7 @@
 
         // Restart, shut down, sleep. The computer may want the administrator for them (more than one session signed in, or a
         // program holding them back): then the password is asked for with the controller, and it is tried again as the administrator.
-        function sysPower(action) {
+        function sysPower(action, now) {
             const labels = { restart: ['sys-restart', 'Restart', 'Restarting…'], shutdown: ['sys-shutdown', 'Shut down', 'Shutting down…'], sleep: ['sys-sleep', 'Sleep', 'Going to sleep…'] }[action];
             const send = async asAdmin => {
                 try {
@@ -4139,6 +4296,7 @@
                     Sfx.play('error'); showToast(data.message || 'That did not work');
                 } catch { showToast(labels[2]); /* the computer is going */ }
             };
+            if (now) return send(false);
             sysConfirm(labels[0], labels[1], 'Press again', () => send(false));
         }
 
@@ -4156,13 +4314,16 @@
         async function tvKey() {}
         function tvInstall() {}
 
-        function sysQuit() {
-            sysConfirm('sys-quit', 'Close menu', 'Press again', async () => {
+        function sysQuit(now) {
+            const quit = async () => {
                 try { await fetch('/api/system/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* the menu is closing */ }
-            });
+            };
+            if (now) return quit();
+            sysConfirm('sys-quit', 'Close menu', 'Press again', quit);
         }
 
         function cycleTab(delta) {
+            if (document.getElementById('settings-overlay').classList.contains('maps-only')) return;   // the old screen only hosts Mappings now
             setTab(TABS[(TABS.indexOf(settingsTab) + delta + TABS.length) % TABS.length]);
         }
 
@@ -5088,21 +5249,31 @@
         }
 
         function closeSettings() {
-            if (settingsTab === 'mappings' && mps.dirty && !mps.warned) {
+            if (legacyOpen() && settingsTab === 'mappings' && mps.dirty && !mps.warned) {
                 mps.warned = true;
                 mps.notice = 'Unsaved changes. Press Close again to throw them away.';
                 renderMaps();
                 return;
             }
             ddClose(true);
+            const wasLegacy = legacyOpen();
             mps.warned = false;
             mps.dirty = false;
             mps.open = false;
             Sfx.play('close');
-            settingsOpen = false;
             setPadFocus(null);
             document.getElementById('settings-overlay').classList.remove('open');
+            document.getElementById('settings-overlay').classList.remove('maps-only');
             lastInputTime = Date.now() + 300;
+            if (wasLegacy && settingsReturn) {          // back to the Settings screen it was opened from
+                settingsReturn = false;
+                SettingsUI.show();
+                if (plr.open) plrLoad();
+                return;
+            }
+            settingsReturn = false;
+            settingsOpen = false;
+            SettingsUI.close();
             if (plr.open) plrLoad();
             refreshControllers();
             loadGames();
@@ -5190,6 +5361,7 @@
         async function refreshSettings() {
             const focusedId = document.querySelector('#settings-overlay .pad-focus')?.id;
             const data = await (await fetch('/api/settings')).json();
+            settingsData = data;
             romsDir = data.romsDir;
             savedMediaDir = data.mediaDir || '';
             const mediaInput = document.getElementById('media-dir');
@@ -5793,7 +5965,7 @@
         // The right stick (or ZL / ZR) scrolls whatever is open, so text with nothing to focus can still be read.
         // It scrolls the panel that holds the focus, otherwise the first one in the open overlay that has more to show.
         function padScroll(amount) {
-            const overlays = ['padmap-overlay', 'players-overlay', 'pair-overlay', 'guide-overlay', 'pause-overlay', 'settings-overlay'];
+            const overlays = ['padmap-overlay', 'players-overlay', 'pair-overlay', 'guide-overlay', 'pause-overlay', 'settings2', 'settings-overlay'];
             let root = null;
             if (dd.open) root = document.querySelector('.dd');
             else if (sheet.open && !settingsOpen) root = document.getElementById('sheet');
@@ -5931,7 +6103,7 @@
                         else if (st.down) { ddMove(1); lastInputTime = now; }
                         else if (st.up) { ddMove(-1); lastInputTime = now; }
                     }
-                } else if (settingsOpen && settingsTab === 'mappings') {
+                } else if (legacyOpen() && settingsTab === 'mappings') {
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (pressA && ready) { mpsPress(1); lastInputTime = now; }
                     else if (pressB && ready) { closeSettings(); }
@@ -5975,24 +6147,20 @@
                 } else if (sheet.open) {
                     if (now - lastInputTime > 180) sheetInput(st, now);
                 }
-                else if (settingsOpen) {
-                    const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
-                    if (pressA && ready) { pressFocused(); lastInputTime = now; }
-                    else if (pressB && ready) { closeSettings(); } // B closes settings
-                    else if (now - lastInputTime > 180) {
-                        if (st.rb) { cycleTab(1); lastInputTime = now + 150; }
-                        else if (st.lb) { cycleTab(-1); lastInputTime = now + 150; }
-                        else if (dir) { moveFocus(dir); lastInputTime = now; }
+                else if (SettingsUI.visible) {
+                    if (now - lastInputTime > 150) {
+                        const w = SettingsUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
                     }
                 }
                 else if (!isPauseWindow && now - lastInputTime > 180) { // debounce
                     // Buttons first, so a held direction can never hide them
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (twoSwitchPads && (st.rb || st.lb)) { /* the bumpers join or split Joy-Cons here */ }
-                    else if (trigStep) { const d = trigStep; trigStep = 0; categoryStep(d); lastInputTime = now; }
+                    else if (trigStep) { const d = trigStep; trigStep = 0; toggleMode(); lastInputTime = now; }
                     else if (st.rb) { pagePress(1); lastInputTime = now; }
                     else if (st.lb) { pagePress(-1); lastInputTime = now; }
-                    else if (st.b && zone === 'category') { zone = 'grid'; Sfx.play('back'); ensureValidFocus(); renderFocus(); lastInputTime = now + 250; }
+                    else if (st.b && zone === 'mode') { zone = 'grid'; Sfx.play('back'); ensureValidFocus(); renderFocus(); lastInputTime = now + 250; }
                     else if (onControllers() && (st.x || st.y || (st.b && zone === 'grid'))) { padAction(st.y ? 'y' : st.b ? 'b' : 'x'); lastInputTime = now + 400; }
                     else if (st.y && zone === 'grid' && currentGame() && currentGame().kind === 'show') { PlayerUI.episodes(currentGame().itemId); lastInputTime = now + 400; }
                     else if ((st.x || st.y) && zone === 'grid') { toggleFavorite(currentGame()); lastInputTime = now + 400; }
@@ -6060,7 +6228,7 @@
                 else if (e.key === 'ArrowUp') ddMove(-1);
                 return e.preventDefault();
             }
-            if (((settingsOpen && settingsTab === 'mappings') || plr.open) && e.target.tagName === 'SELECT' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { ddOpen(e.target); return e.preventDefault(); }
+            if (((legacyOpen() && settingsTab === 'mappings') || plr.open) && e.target.tagName === 'SELECT' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { ddOpen(e.target); return e.preventDefault(); }
             if (plr.open && !settingsOpen) { if (e.key === 'Escape') closePlayers(); return; }
             if (pair.open) {
                 if (e.key === 'Escape') pairBack();
@@ -6087,16 +6255,16 @@
                 return e.preventDefault();
             }
             if (sheet.open && !settingsOpen) return sheetKey(e);
+            if (SettingsUI.visible) { if (SettingsUI.key(e)) e.preventDefault(); return; }
             if (e.key === 'Escape' && settingsOpen) return closeSettings();
-            if (settingsOpen && e.target.tagName !== 'INPUT' && (e.key === 'PageDown' || e.key === 'PageUp')) return cycleTab(e.key === 'PageDown' ? 1 : -1);
             if (isPauseWindow || settingsOpen || gameRunning || e.target.tagName === 'INPUT') {
                 return;
             }
             const dirs = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
             if (dirs[e.key]) { navigate(dirs[e.key]); e.preventDefault(); }
             else if (e.key === 'Enter') activate();
-            else if (e.key === ']' || (e.shiftKey && e.key === 'PageDown')) { categoryStep(1); e.preventDefault(); }
-            else if (e.key === '[' || (e.shiftKey && e.key === 'PageUp')) { categoryStep(-1); e.preventDefault(); }
+            else if (e.key === ']' || (e.shiftKey && e.key === 'PageDown')) { toggleMode(); e.preventDefault(); }
+            else if (e.key === '[' || (e.shiftKey && e.key === 'PageUp')) { toggleMode(); e.preventDefault(); }
             else if (e.key === 'PageDown') pagePress(1);
             else if (e.key === 'PageUp') pagePress(-1);
             else if (e.key.toLowerCase() === 'e' && zone === 'grid' && !onControllers() && currentGame() && currentGame().kind === 'show') PlayerUI.episodes(currentGame().itemId);
