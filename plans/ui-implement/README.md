@@ -121,3 +121,8 @@ item is a button that runs the same function as the pad.
    episodes: last clamp(5 %, 45 s-3 min); 80 % floor; half the film actually played), with a Settings toggle
    (default on); alt: plain 90 %.
 6. **Background import scans** every 10 minutes while idle: **not in this round** (scan when Import opens, as today); alt: add it now (`S-import-simplify.md` step 2).
+
+## Owner answers (final)
+Defaults accepted for Q1-Q5. Favorites and Backlog stay (gold star / backlog mark). Q6 changed: **scan watched folders
+once on app load** (and when Import opens), no timer. Review tab is removed: sure files are auto-sorted (Q2 yes),
+unplaceable ones appear in "Needs you".
