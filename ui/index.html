@@ -26,7 +26,7 @@
             --wii-blue: #3ab4f2;
             --wii-blue-deep: #2c9fe0;
             --wii-blue-glow: rgba(58, 180, 242, 0.55);
-            --wii-gray: #8a9199;
+            --wii-gray: #5f6a73;
             --wii-edge: #d6dce2;
         }
 
@@ -218,7 +218,7 @@
         .unwatched-badge { position: absolute; top: 9px; right: 40px; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 12px; background: #e0312c; color: #fff; font-weight: 800; font-size: 13px; z-index: 3; padding: 0 6px; }
         .tile-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; z-index: 3; }
         .tile-progress i { display: block; height: 100%; background: #fff; }
-        .badge-wii { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .badge-wii { background: linear-gradient(to bottom, #1c78ba, #14639a); }
         .badge-gamecube { background: linear-gradient(to bottom, #8a63c9, #5b3a9c); }
         .badge-switch { background: linear-gradient(to bottom, #f0525c, #d0222e); }
         .badge-empty { background: transparent; }
@@ -390,7 +390,7 @@
             letter-spacing: 0.6px; text-transform: uppercase; color: #fff; background: linear-gradient(to bottom, #9aa5af, #75818c);
             white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
         }
-        .pill.bt { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .pill.bt { background: linear-gradient(to bottom, #1c78ba, #14639a); }
         .pad-roles { font-size: 11px; font-weight: 700; color: var(--tx-7b848c); text-align: center; line-height: 1.35; min-height: 4.1em; position: relative; z-index: 3; width: 100%; }
         .pad-roles .role { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .pad-roles .role.first { color: var(--wii-blue-deep); font-weight: 800; }
@@ -429,7 +429,7 @@
             .pad-roles .role:nth-child(n+3) { display: none; }
             .pad-leds i { width: 9px; height: 9px; }
         }
-        .pad-hint { font-size: 12px; color: #9aa2a9; text-align: center; position: relative; z-index: 3; margin: auto 0; }
+        .pad-hint { font-size: 12px; color: var(--tx-8a9199); text-align: center; position: relative; z-index: 3; margin: auto 0; }
 
         /* Bottom Control Bar: white platform with a curved top edge */
         .bottom-bar {
@@ -557,7 +557,7 @@
         .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
         .tab { font: inherit; font-weight: 800; font-size: 14px; padding: 7px 16px; border-radius: 18px; border: 2px solid var(--wii-edge); background: var(--bg-ffffff); color: var(--tx-6b747c); cursor: pointer; }
         .tab:hover { border-color: var(--wii-blue); color: var(--wii-blue-deep); }
-        .tab.active { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); border-color: #2c9fe0; color: #fff; }
+        .tab.active { background: linear-gradient(to bottom, #1c78ba, #14639a); border-color: #2c9fe0; color: #fff; }
         .tab-pane[hidden] { display: none; }
         .wifi-details { margin: 6px 0 10px; padding: 10px 12px; max-height: 150px; overflow: auto; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-all; border-radius: 10px; background: var(--bg-f3f6f8); color: var(--tx-6b747c); }
         .panel { min-height: 440px; }
@@ -680,7 +680,7 @@
         .dd-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 4px 0; padding: 10px 18px; border-radius: 22px; border: 2px solid var(--wii-edge); background: linear-gradient(to bottom, var(--bg-ffffff), var(--bg-eef2f6)); font-size: 15px; font-weight: 800; color: var(--tx-4a5258); cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
         .dd-item.cur { color: var(--wii-blue-deep); border-color: var(--bd-9bd4f2); }
         .dd-item.cur::after { content: "✓"; font-weight: 800; }
-        .dd-item.on { color: #fff; border-color: #2c9fe0; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); transform: scale(1.03); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 16px var(--wii-blue-glow); }
+        .dd-item.on { color: #fff; border-color: #2c9fe0; background: linear-gradient(to bottom, #1c78ba, #14639a); transform: scale(1.03); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 16px var(--wii-blue-glow); }
         .dd-item.off { opacity: .4; cursor: default; }
         .sel.pad-focus, .pl-foot .btn.pad-focus, .mp-actions .btn.pad-focus, .mp-item.pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
         .pl-head, .pl-row { display: grid; grid-template-columns: 124px 1.3fr 1fr 1fr 1fr; gap: 10px; align-items: center; }
@@ -729,7 +729,7 @@
         .pair-buttons .btn.pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
         #controller-status { cursor: pointer; }
         .pad-card.connect { border: 3px dashed var(--bd-9bd4f2); background: rgba(var(--glass-rgb), 0.55); justify-content: center; text-align: center; cursor: pointer; }
-        .pad-card.connect .plus { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); color: #fff; display: flex; align-items: center; justify-content: center; }
+        .pad-card.connect .plus { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(to bottom, #1c78ba, #14639a); color: #fff; display: flex; align-items: center; justify-content: center; }
         .pad-card.connect .pad-name { color: var(--wii-blue-deep); }
         .pad-card.connect.selected { border-style: solid; }
         .guide-dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
@@ -767,7 +767,7 @@
             box-shadow: 0 0 14px var(--wii-blue-glow);
         }
 
-        .btn.primary { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); border-color: #2c9fe0; color: #fff; }
+        .btn.primary { background: linear-gradient(to bottom, #1c78ba, #14639a); border-color: #2c9fe0; color: #fff; }
 
         .emu-row {
             display: flex;
@@ -825,7 +825,7 @@
         body.on-pads .pad-hints { display: flex; }
         .pad-hints .chip { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 800; color: var(--tx-4a5258); cursor: pointer; white-space: nowrap; }
         .pad-hints .chip.dim { color: var(--tx-8a9199); font-weight: 700; cursor: default; }
-        .pad-hints kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px; font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); box-shadow: 0 2px 4px rgba(44, 159, 224, 0.4); }
+        .pad-hints kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px; font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(to bottom, #1c78ba, #14639a); box-shadow: 0 2px 4px rgba(44, 159, 224, 0.4); }
         .pad-hints .chip.dim kbd { background: linear-gradient(to bottom, #b9c2ca, #98a3ad); box-shadow: none; }
         #pad-picker { position: fixed; opacity: 0; pointer-events: none; }
 
@@ -937,7 +937,7 @@
         .channel-remote { background: linear-gradient(to bottom, var(--bg-f7fafc) 0%, var(--bg-edf2f6) 100%); border-style: dashed; }
         .channel-remote .channel-title { opacity: 0.75; }
         .remote-dl { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 3;
-            background: linear-gradient(to bottom, #5cc6fa, #1a78b8); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+            background: linear-gradient(to bottom, #1c78ba, #14639a); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
         .remote-dl svg { width: 18px; height: 18px; }
         .remote-note { color: var(--tx-14659a); }
 
@@ -992,10 +992,10 @@
             --tx-4f5860: #4f5860;
             --tx-5d666e: #5d666e;
             --tx-6b3b00: #6b3b00;
-            --tx-6b747c: #6b747c;
-            --tx-7b848c: #7b848c;
+            --tx-6b747c: #55606a;
+            --tx-7b848c: #55606a;
             --tx-8a1a14: #8a1a14;
-            --tx-8a9199: #8a9199;
+            --tx-8a9199: #5f6a73;
             --tx-c0762a: #c0762a;
             --tx-e0a820: #e0a820;
             --tx-f2b01e: #f2b01e;
@@ -1048,7 +1048,7 @@
             --tx-6b747c: #969da4;
             --tx-7b848c: #889097;
             --tx-8a1a14: #ee8f8a;
-            --tx-8a9199: #848c94;
+            --tx-8a9199: #a6b0b8;
             --tx-c0762a: #db9c5c;
             --tx-e0a820: #e4b440;
             --tx-f2b01e: #f2b326;
