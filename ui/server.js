@@ -87,7 +87,8 @@ const contentTypes = {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
-    '.js': 'text/javascript'
+    '.js': 'text/javascript',
+    '.woff2': 'font/woff2'
 };
 
 // ---------- State ----------
