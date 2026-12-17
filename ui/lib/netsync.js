@@ -56,14 +56,16 @@ function createNetSync({ devices, items, itemState, fullHashes, getPaths, deboun
         if (timer.unref) timer.unref();
     }
 
-    /** itemState onChange -> state.push */
+    /** itemState onChange -> state.push. If netd is not running the change stays "pending" in itemState and is sent by catchUp(). */
     function onLocalChange(c) {
         if (applying) return;
         let contentKey = c.contentKey;
         if (!contentKey && c.itemId) { const rec = items.get(c.itemId); contentKey = rec && rec.contentKey; }
         if (!contentKey) return;
-        devices.statePush([{ contentKey, field: c.field, value: c.value }]).catch(() => { /* netd not running: nothing to share with */ });
+        devices.statePush([{ contentKey, field: c.field, value: c.value }]).then(() => { if (c.pkey) itemState.clearPending(c.pkey, c.seq); }).catch(() => { /* netd not running: stays pending */ });
     }
+
+    const wallOf = hlc => { const n = parseInt(String(hlc || '').split('.')[0], 10); return Number.isFinite(n) ? n : 0; };
 
     /** netd `state.apply` ({ ops }) and the catch-up list from `state.all` */
     function applyOps(ops) {
@@ -73,16 +75,56 @@ function createNetSync({ devices, items, itemState, fullHashes, getPaths, deboun
             const byKey = new Map();
             for (const rec of items.list()) if (rec.contentKey) byKey.set(rec.contentKey, rec);
             for (const op of ops || []) {
-                if (op.field === 'watch') { if (itemState.applyWatch(op.contentKey, op.value)) n++; continue; }
+                const at = wallOf(op.hlc);
+                if (op.field === 'watch') { if (itemState.applyWatch(op.contentKey, op.value, at)) n++; continue; }
                 const rec = byKey.get(op.contentKey);
                 if (!rec) continue;
-                if (op.field === 'mark' && itemState.applyMark(rec, op.value)) n++;
+                if (op.field === 'mark' && itemState.applyMark(rec, op.value, at)) n++;
                 else if (op.field === 'lastPlayedAt' && Number.isFinite(op.value) && itemState.applyLastPlayed(rec, op.value)) n++;
             }
         } finally { applying = false; }
         return n;
     }
-    async function catchUp() { return applyOps(await devices.stateAll()); }
+
+    const keyOf = c => {
+        if (c.contentKey) return c.contentKey;
+        const rec = items.get(c.itemId);
+        return rec && rec.contentKey;
+    };
+    async function pushAll(list) {
+        for (let i = 0; i < list.length; i += 500) {
+            const part = list.slice(i, i + 500);
+            await devices.statePush(part.map(c => ({ contentKey: c.ck, field: c.field, value: c.value })));
+            for (const c of part) if (c.key) itemState.clearPending(c.key, c.seq);
+        }
+    }
+
+    /**
+     * netd is (back) up: first send what was changed here while it was not running, and what this device set before
+     * state sync existed (only where no other device has a newer value), then take over the other devices' values.
+     * A value of mine that is newer than theirs, or not sent yet, is never overwritten.
+     */
+    async function catchUp() {
+        const remote = await devices.stateAll();
+        const send = [];
+        for (const c of itemState.pendingChanges()) {
+            const ck = keyOf(c);
+            if (ck) send.push({ ...c, ck });
+        }
+        if (!itemState.isNetSeeded()) {
+            const theirs = new Map((remote || []).map(o => [`${o.field}\u0000${o.contentKey}`, wallOf(o.hlc)]));
+            const queued = new Set(send.map(c => `${c.field}\u0000${c.ck}`));
+            for (const c of itemState.allChanges()) {
+                const ck = keyOf(c);
+                if (!ck || queued.has(`${c.field}\u0000${ck}`)) continue;
+                const t = theirs.get(`${c.field}\u0000${ck}`);
+                if (t === undefined || (c.at > 0 && c.at > t)) send.push({ ...c, ck });
+            }
+        }
+        await pushAll(send);
+        if (!itemState.isNetSeeded()) itemState.setNetSeeded();
+        return applyOps(send.length ? await devices.stateAll() : remote);
+    }
 
     function onEvent(name, data) {
         if (name === 'state.apply' && data) applyOps(data.ops);

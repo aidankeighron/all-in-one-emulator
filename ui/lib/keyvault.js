@@ -69,19 +69,28 @@ function createKeyVault({ devices, keys, configDir, getDataRoot, statusFile, isG
     }
 
     /** netd events. Auto-sent keys install only when this device has none; anything I asked for installs at once. */
+    const handled = new Set();   // vault.received job ids already installed (or being installed): a repeat never installs again
     async function onEvent(name, data) {
         if (!data) return;
         if (name === 'vault.received') {
-            const w = data.jobId && waiters.get(data.jobId);
-            if (data.jobId && !w) early.set(data.jobId, { ok: data });
+            if (data.jobId) {
+                if (handled.has(data.jobId)) return;
+                handled.add(data.jobId);
+                if (handled.size > 200) handled.delete(handled.values().next().value);
+            }
+            let result = null, error = null;
             try {
-                const r = await installEntry(data.entry, { replace: !data.auto });
-                if (w) { waiters.delete(data.jobId); w.resolve({ ...r, entry: data.entry }); }
-                if (data.auto) notify(r.installed ? `Received ${data.label || 'keys'} from ${data.fromName || 'a device'} and installed them` : `${data.fromName || 'A device'} sent ${data.label || 'keys'}. You already have keys here: open Keys and firmware to replace them`);
+                result = { ...(await installEntry(data.entry, { replace: !data.auto })), entry: data.entry };
+                if (data.auto) notify(result.installed ? `Received ${data.label || 'keys'} from ${data.fromName || 'a device'} and installed them` : `${data.fromName || 'A device'} sent ${data.label || 'keys'}. You already have keys here: open Keys and firmware to replace them`);
             } catch (e) {
+                error = e;
                 log(`[KEYS] could not install a received item: ${e.code || 'error'}`);
-                if (w) { waiters.delete(data.jobId); w.reject(e); }
                 notify(`Received ${data.label || 'keys'} but could not install it: ${e.message}`);
+            }
+            if (data.jobId) {
+                const w = waiters.get(data.jobId);     // looked up after the install: request() may have started waiting meanwhile
+                if (w) { waiters.delete(data.jobId); if (error) w.reject(error); else w.resolve(result); }
+                else early.set(data.jobId, error ? { error } : { done: result });
             }
         } else if (name === 'vault.failed') {
             const w = data.jobId && waiters.get(data.jobId);
@@ -94,12 +103,16 @@ function createKeyVault({ devices, keys, configDir, getDataRoot, statusFile, isG
     async function request(deviceId, entryId) {
         const { jobId } = await devices.vaultRequest(deviceId, entryId);
         const hit = early.get(jobId);
-        if (hit) { early.delete(jobId); if (hit.fail) throw Object.assign(new Error(hit.fail.message), { code: hit.fail.code }); }
+        if (hit) {
+            early.delete(jobId);
+            if (hit.fail) throw Object.assign(new Error(hit.fail.message), { code: hit.fail.code });
+            if (hit.error) throw hit.error;
+            if (hit.done) return hit.done;
+        }
         return new Promise((resolve, reject) => {
             const t = setTimeout(() => { waiters.delete(jobId); reject(Object.assign(new Error('Timed out waiting for the other device.'), { code: 'timeout' })); }, waitMs);
             if (t.unref) t.unref();
             waiters.set(jobId, { resolve: v => { clearTimeout(t); resolve(v); }, reject: e => { clearTimeout(t); reject(e); } });
-            if (hit && hit.ok) onEvent('vault.received', hit.ok);
         });
     }
 

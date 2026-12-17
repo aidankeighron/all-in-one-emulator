@@ -223,7 +223,7 @@ let netdGameSent = null;
 netdSupervisor.on('ready', async () => {
     netdGameSent = null;
     try { await netSync.syncServe(); await netSync.catchUp(); } catch (e) { console.error(`[NETSYNC] ${e.message}`); }
-    downloads.pump();
+    downloads.onNetdReady();
 });
 setInterval(() => {   // tell netd when a game runs, so downloads wait (and go on by themselves afterwards)
     if (!netdSupervisor.status().running) return;

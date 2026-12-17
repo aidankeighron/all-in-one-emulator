@@ -110,3 +110,19 @@ test('firmware from a folder, and scan finds keys, firmware zips and firmware fo
     await keys.installFirmware({ dataRoot: root, source: path.join(src, 'fw') });
     assert.equal(fs.readFileSync(path.join(root, 'bis', 'system', 'Contents', 'registered', `${id}.nca`, '00'), 'utf8'), 'N');
 });
+
+test('firmware: if putting the new firmware in place fails, the old firmware is put back', async () => {
+    const root = tmp(), src = tmp();
+    const zip = path.join(src, 'fw.zip');
+    await zipOf(zip, [[`${hex(16)}.nca`, 'NEW']]);
+    const reg = path.join(root, 'bis', 'system', 'Contents', 'registered');
+    fs.mkdirSync(path.join(reg, 'old.nca'), { recursive: true });
+    fs.writeFileSync(path.join(reg, 'old.nca', '00'), 'old');
+    const real = fs.renameSync;
+    fs.renameSync = (a, b) => { if (path.basename(a) === 'temp') throw Object.assign(new Error('EBUSY: file in use'), { code: 'EBUSY' }); return real(a, b); };
+    try {
+        await assert.rejects(keys.installFirmware({ dataRoot: root, source: zip }), e => e.code === 'swap_failed');
+    } finally { fs.renameSync = real; }
+    assert.equal(fs.readFileSync(path.join(reg, 'old.nca', '00'), 'utf8'), 'old', 'the old firmware is back');
+    assert.ok(!fs.existsSync(path.join(root, 'bis', 'system', 'Contents', 'temp')));
+});

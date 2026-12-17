@@ -14,9 +14,15 @@ const hex = n => crypto.randomBytes(n).toString('hex');
 const pad2 = n => String(n).padStart(2, '0');
 const stripExt = n => n.slice(0, n.length - path.extname(n).length);
 
-// File-system safe folder name
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+const MAX_NAME_BYTES = 255;
+
+// File-system safe folder name (also used for downloads from other devices, so both put things in the same folder)
 function safeName(s) {
-    const t = String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
+    let t = String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
+    while (Buffer.byteLength(t) > 200) t = t.slice(0, -1);
+    t = t.replace(/[\s.]+$/g, '');
+    if (RESERVED.test(t)) t = `${t}_`;       // CON, NUL, COM1 ... cannot be names on Windows
     return t || 'Unknown';
 }
 
@@ -323,4 +329,4 @@ function createImporter({
     return { listWatched, addWatched, removeWatched, scan, review, decide, commit, cancel, recent, undo, recover, progress: () => progress && { ...progress }, isRunning: () => !!running };
 }
 
-module.exports = { createImporter, safeName, sha256File };
+module.exports = { createImporter, safeName, sha256File, RESERVED, MAX_NAME_BYTES };

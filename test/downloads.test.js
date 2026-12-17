@@ -124,3 +124,37 @@ test('bad input is refused', async () => {
     await assert.rejects(s.dl.enqueue({ ...game(), sha256: 'nope' }), e => e.code === 'invalid');
     await assert.rejects(s.dl.enqueue({ ...game(), game: { emulator: 'dolphin', fileName: '..\\x.iso' } }), e => e.code === 'bad_dest');
 });
+
+test('netd restarted while jobs were active: they are started again (netd lost its job list) and the queue moves on', async () => {
+    const s = setup();
+    for (const [i, c] of ['a', 'b', 'c'].entries()) await s.dl.enqueue(game({ sha256: sha(c), game: { emulator: 'dolphin', fileName: `G${i}.iso` } }));
+    await tick();
+    assert.equal(s.dl.activeCount(), 2);
+    const starts = () => s.calls.filter(c => c[0] === 'start').length;
+    assert.equal(starts(), 2);
+    await s.dl.onNetdReady();                    // netd came back with an empty job list
+    await tick();
+    assert.equal(starts(), 4, 'both active jobs were started again');
+    assert.equal(s.dl.activeCount(), 2);
+    assert.deepEqual(s.dl.list().map(j => j.state), ['active', 'active', 'queued']);
+});
+
+test('two different files with the same name are not both queued (they would share one .part)', async () => {
+    const s = setup();
+    await s.dl.enqueue(game());
+    await assert.rejects(s.dl.enqueue(game({ sha256: sha('b') })), e => e.code === 'name_taken');
+    assert.equal(s.dl.list().length, 1);
+});
+
+test('folder names match the importer\'s; reserved Windows names and over-long names are refused', () => {
+    const { safeName } = require('../ui/lib/importer');
+    const p = { romsDir: '/r', mediaDir: '/m', manifest };
+    const movie = t => destFor({ kind: 'movie', title: t, media: { year: 2006, fileName: 'x.mkv' } }, p).abs;
+    for (const t of ['.hack', 'Alien: Covenant', 'Why?', 'NUL', 'Dr. Strangelove...']) assert.equal(movie(t), path.join('/m', 'Movies', `${safeName(t)} (2006)`, 'x.mkv'), t);
+    assert.ok(!path.basename(path.dirname(movie('.hack'))).startsWith('.'), 'never a hidden folder');
+    assert.notEqual(path.basename(path.dirname(movie('NUL'))).split(' ')[0].toLowerCase(), 'nul');
+    for (const n of ['CON.iso', 'nul.iso', 'COM1.iso', 'lpt9.iso', 'aux.txt']) assert.equal(safeFileName(n), null, n);
+    assert.equal(safeFileName('Console.iso'), 'Console.iso');
+    assert.equal(safeFileName(`${'a'.repeat(250)}.iso`), null);
+    assert.equal(safeFileName(`${'é'.repeat(125)}.iso`), null, 'counted in bytes');
+});

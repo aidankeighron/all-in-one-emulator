@@ -8,18 +8,18 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const jsonstore = require('./jsonstore');
+const { safeName, RESERVED, MAX_NAME_BYTES } = require('./importer');
 
 const MAX_ACTIVE = 2;
 const SPACE_MARGIN = 200 * 1024 * 1024;
 const BAD = /[\\/:*?"<>|\u0000-\u001f]/;
 
-const safeName = n => String(n || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
 const pad2 = n => String(n).padStart(2, '0');
 
 /** A file name from another device is only ever used as a base name. */
 function safeFileName(name) {
-    if (typeof name !== 'string' || !name || name.length > 200) return null;
-    if (name !== path.basename(name) || name.startsWith('.') || BAD.test(name) || /[. ]$/.test(name)) return null;
+    if (typeof name !== 'string' || !name || Buffer.byteLength(name) + '.part.json'.length > MAX_NAME_BYTES) return null;
+    if (name !== path.basename(name) || name.startsWith('.') || BAD.test(name) || /[. ]$/.test(name) || RESERVED.test(name)) return null;
     return name;
 }
 
@@ -45,12 +45,12 @@ function destFor(entry, { romsDir, mediaDir, manifest }) {
     if (!file) return { error: 'That file has an unsafe name.' };
     if (!mediaDir) return { error: 'No movies and shows folder is set.' };
     if (entry.kind === 'movie') {
+        if (!String(entry.title || '').trim()) return { error: 'That movie has no usable title.' };
         const folder = safeName(entry.title) + (m.year ? ` (${m.year})` : '');
-        if (!safeName(entry.title)) return { error: 'That movie has no usable title.' };
         return { root: 'media', abs: path.join(mediaDir, 'Movies', folder, file) };
     }
     if (entry.kind === 'episode') {
-        if (!safeName(m.show)) return { error: 'That episode has no show name.' };
+        if (!String(m.show || '').trim()) return { error: 'That episode has no show name.' };
         const season = m.season === 0 || m.season == null ? 'Specials' : `Season ${pad2(m.season)}`;
         return { root: 'media', abs: path.join(mediaDir, 'Series', safeName(m.show), season, file) };
     }
@@ -84,6 +84,8 @@ function createDownloads({ file, devices, getPaths, manifest, hashFile, freeByte
         const paths = getPaths();
         const d = destFor(entry, { ...paths, manifest });
         if (d.error) throw Object.assign(new Error(d.error), { code: 'bad_dest' });
+        const clash = jobs.find(j => live(j) && j.finalPath === d.abs);
+        if (clash) throw Object.assign(new Error('A different file with this name is already being downloaded.'), { code: 'name_taken' });
         if (fs.existsSync(d.abs)) {
             const same = hashFile ? (await hashFile(d.abs)) === entry.sha256 : false;
             if (!same) throw Object.assign(new Error('A different file already has this name here.'), { code: 'name_taken' });
@@ -169,9 +171,16 @@ function createDownloads({ file, devices, getPaths, manifest, hashFile, freeByte
         if (!j || j.state !== 'failed') return null;
         j.state = 'queued'; j.error = null; save(); pump(); return j;
     }
+    /** netd (re)started: its job list is empty, so whatever we think is active must be started again (it resumes from the .part). */
+    function onNetdReady() {
+        let changed = false;
+        for (const j of jobs) if (j.state === 'active') { j.state = 'queued'; j.netState = undefined; changed = true; }
+        if (changed) save();
+        return pump();
+    }
     function clearFinished() { jobs = jobs.filter(live); save(); }
 
-    return { enqueue, list: () => jobs.map(j => ({ ...j })), cancel, front, retry, clearFinished, onEvent, pump, destFor: e => destFor(e, { ...getPaths(), manifest }),
+    return { enqueue, list: () => jobs.map(j => ({ ...j })), cancel, front, retry, clearFinished, onEvent, pump, onNetdReady, destFor: e => destFor(e, { ...getPaths(), manifest }),
         activeCount: () => jobs.filter(j => j.state === 'active').length };
 }
 
