@@ -11,6 +11,7 @@
 mod app;
 mod blob;
 mod control;
+mod farewell;
 mod files;
 mod log;
 mod mdns;

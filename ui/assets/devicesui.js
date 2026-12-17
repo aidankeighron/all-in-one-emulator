@@ -317,10 +317,11 @@
         closeMenu();
         let added = [];
         try { added = await j(`/api/devices/added-by/${encodeURIComponent(m.deviceId)}`); } catch { /* none */ }
-        const cutoff = Date.now() - sinceMs;
+        const cutoff = Math.max(0, Date.now() - sinceMs);
         const doomed = added.filter(a => a.at >= cutoff && a.deviceId !== (S.st.group.me && S.st.group.me.deviceId || S.st.group.me));
-        for (const d of doomed) await post('/api/devices/remove', { deviceId: d.deviceId });
-        await post('/api/devices/remove', { deviceId: m.deviceId });
+        // One remove with a cutoff: everything the lost device did from then on (devices it added, removes, renames) is undone.
+        const cutoffHlc = `${String(Math.floor(cutoff)).padStart(13, '0')}.0000.${m.deviceId}`;
+        if (!await post('/api/devices/remove', { deviceId: m.deviceId, cutoffHlc })) return load();
         toast(doomed.length ? `Removed it and ${doomed.length} device${doomed.length > 1 ? 's' : ''} it added since then` : 'Removed it');
         await load();
     }

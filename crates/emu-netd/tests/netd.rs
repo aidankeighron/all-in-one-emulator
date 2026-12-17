@@ -580,3 +580,76 @@ fn group_survives_restart() {
     c.call("group.leave", json!({}));
     assert_eq!(c.call("group.state", json!({}))["inGroup"], false);
 }
+
+fn pair_qr(ca: &mut Client, cn: &mut Client) {
+    let qr = cn.call("pair.start", json!({ "mode": "qr" }))["qrText"].as_str().unwrap().to_string();
+    ca.call("pair.scan", json!({ "qrText": qr }));
+    ca.wait_phase(&["sas"]);
+    cn.wait_phase(&["sas"]);
+    cn.call("pair.decide", json!({ "accept": true }));
+    ca.call("pair.decide", json!({ "accept": true }));
+    ca.wait_phase(&["done"]);
+    cn.wait_phase(&["done"]);
+}
+
+fn wait_members(c: &mut Client, n: usize, secs: u64) -> Value {
+    let t = Instant::now();
+    loop {
+        let st = c.call("group.state", json!({}));
+        if st["members"].as_array().map(|m| m.len()) == Some(n) {
+            return st;
+        }
+        assert!(t.elapsed() < Duration::from_secs(secs), "never {n} members: {st}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn leaving_is_seen_by_the_others_and_the_device_can_pair_again() {
+    let root = tmp();
+    let lan = root.path().join("lan");
+    std::fs::create_dir_all(&lan).unwrap();
+    let d1 = Netd::spawn(&root.path().join("d1"), &lan, "Desk PC", None);
+    let d2cfg = root.path().join("d2");
+    let d2 = Netd::spawn(&d2cfg, &lan, "Laptop", None);
+    let (mut c1, mut c2) = (d1.client(), d2.client());
+    c1.call("group.create", json!({}));
+    pair_qr(&mut c1, &mut c2);
+    let d2id = d2.device_id.clone();
+
+    // Device 2 leaves: device 1 hears it (signed leave, sent when it dials device 2) and drops it.
+    c2.call("group.leave", json!({}));
+    assert_eq!(c2.call("group.state", json!({}))["inGroup"], false);
+    let st = wait_members(&mut c1, 1, 30);
+    assert!(st["removed"].as_array().unwrap().iter().any(|r| r == d2id.as_str()));
+    c1.wait_event("group.removed", |d| d["deviceId"] == d2id.as_str() && d["me"] == false);
+    let t = Instant::now();
+    while d2cfg.join("identity/parting.json").exists() {
+        assert!(t.elapsed() < Duration::from_secs(10), "parting.json kept after everyone was told");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+
+    // It pairs again (used to fail with "already a member").
+    pair_qr(&mut c1, &mut c2);
+    wait_members(&mut c1, 2, 10);
+    wait_members(&mut c2, 2, 10);
+
+    // It leaves again while device 1 is off; the leave is kept on disk and delivered after both restart.
+    let d1cfg = d1.cfg.clone();
+    drop(c1);
+    d1.stop();
+    c2.call("group.leave", json!({}));
+    assert!(d2cfg.join("identity/parting.json").exists());
+    drop(c2);
+    d2.stop();
+    let d2 = Netd::spawn(&d2cfg, &lan, "Laptop", None);
+    let d1 = Netd::spawn(&d1cfg, &lan, "Desk PC", None);
+    let mut c1 = d1.client();
+    wait_members(&mut c1, 1, 60);
+    let t = Instant::now();
+    while d2cfg.join("identity/parting.json").exists() {
+        assert!(t.elapsed() < Duration::from_secs(10), "parting.json kept after everyone was told");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    drop(d2);
+}
