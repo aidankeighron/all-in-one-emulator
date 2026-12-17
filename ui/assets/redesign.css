@@ -172,3 +172,10 @@ kbd.kc[hidden] { display: none; }
 :root[data-theme="dark"] .wii-channel:hover, :root[data-theme="dark"] .wii-channel.selected { transform: scale(1.04); box-shadow: 0 0 0 3px rgba(58, 180, 242, .45), 0 0 8px var(--wii-blue-glow); }
 .imp-panel2 { box-shadow: 0 4px 10px rgba(80, 100, 120, .18); margin-bottom: 14px; }
 @media (max-width: 1100px) { .wii-channel .validation-badge { bottom: auto; top: 34px; right: 6px; width: 20px; height: 20px; } }
+
+/* controller mapping picker: rings stay inside their own column and between items */
+:root .dd-item { margin: 7px 0; }
+:root .dd-item.on { transform: none; box-shadow: 0 0 0 3px rgba(58, 180, 242, .45); }
+:root .pm-col { padding: 14px 16px; }
+:root .pm-col.active { box-shadow: 0 0 0 3px rgba(58, 180, 242, .45), 0 0 8px var(--wii-blue-glow); }
+:root .pm-cols { gap: 24px; }
