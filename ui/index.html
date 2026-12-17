@@ -1139,77 +1139,6 @@
     </div>
 
     <div id="settings2" aria-label="Settings"></div>
-    <!-- Text and buttons the old settings code still writes into (the new Settings reads them). Not shown. -->
-    <div id="legacy-sinks" hidden>
-        <div id="settings-overlay"></div>
-        <div id="keys-checks"></div>
-        <input id="roms-dir" type="text">
-        <div id="folder-list"></div>
-        <input id="media-dir" type="text">
-        <div id="flatpak-warning"></div>
-        <div id="windows-note"></div>
-        <div id="emulator-list"></div>
-        <button id="switch-tuning-button"></button>
-        <div id="sound-desc"></div>
-        <button id="sound-toggle-button"></button>
-        <button id="sfx-volume-button"></button>
-        <button id="music-volume-button"></button>
-        <button id="auto-controllers-button"></button>
-        <div id="pause-hold-value"></div>
-        <input id="pause-hold" type="range" min="0" max="2" step="0.5" value="1.5">
-        <div id="theme-desc"></div>
-        <button id="theme-button"></button>
-        <button id="launch-fullscreen-button"></button>
-        <div id="tmdb-state"></div>
-        <button id="tmdb-enter"></button>
-        <button id="tmdb-remove"></button>
-        <div id="tmdb-progress"></div>
-        <button id="autoplay-toggle"></button>
-        <button id="ffmpeg-locate"></button>
-        <div id="video-checks"></div>
-        <div id="network-checks"></div>
-        <div id="build-version"></div>
-        <div id="build-number"></div>
-        <div id="build-date"></div>
-        <div id="update-name"></div>
-        <div id="update-desc"></div>
-        <button id="update-button"></button>
-        <div id="update-tools"></div>
-        <div id="update-tools-desc"></div>
-        <button id="update-hand"></button>
-        <textarea id="update-log"></textarea>
-        <div id="update-job"></div>
-        <button id="sys-restart"></button>
-        <button id="sys-sleep"></button>
-        <button id="sys-shutdown"></button>
-        <button id="sys-quit"></button>
-        <div id="idle-desc"></div>
-        <button id="idle-action"></button>
-        <button id="idle-minutes"></button>
-        <div id="kiosk-state"></div>
-        <div id="kiosk-desc"></div>
-        <button id="kiosk-button"></button>
-        <div id="kiosk-job"></div>
-        <div id="kiosk-checks"></div>
-        <div id="wifi-card"></div>
-        <div id="wifi-section"></div>
-        <div id="wifi-verdict"></div>
-        <button id="wifi-more"></button>
-        <button id="wifi-repair"></button>
-        <div id="wifi-details"></div>
-        <div id="wifi-fix-state"></div>
-        <button id="wifi-fix"></button>
-        <div id="wifi-job"></div>
-        <div id="share-status"></div>
-        <button id="share-toggle-button"></button>
-        <div id="share-details"></div>
-        <div id="share-address"></div>
-        <div id="share-key"></div>
-        <input id="remote-address" type="text">
-        <input id="remote-key" type="password">
-        <div id="remote-status"></div>
-        <div id="settings-build-summary"></div>
-    </div>
 
     <div class="overlay" id="settings-overlay" style="z-index:57" onclick="if (event.target === this) closeSettings()">
         <div class="panel">
@@ -1363,6 +1292,85 @@
 
         let allGames = [];
         let categories = [];                  // from /api/games: [{id, name, type, ...}]
+        // The old settings code still writes text and states into these. They are not in the page any more: the new
+        // Settings reads them from here. (Ids that exist in the page win.)
+        const OLD_SETTINGS_NODES = {
+            'keys-checks': ['span'],
+            'roms-dir': ['input', {'type': 'text'}],
+            'folder-list': ['span'],
+            'media-dir': ['input', {'type': 'text'}],
+            'flatpak-warning': ['span'],
+            'windows-note': ['span'],
+            'emulator-list': ['span'],
+            'switch-tuning-button': ['button'],
+            'sound-desc': ['span'],
+            'sound-toggle-button': ['button'],
+            'sfx-volume-button': ['button'],
+            'music-volume-button': ['button'],
+            'auto-controllers-button': ['button'],
+            'pause-hold-value': ['span'],
+            'pause-hold': ['input', {'type': 'range', 'min': '0', 'max': '2', 'step': '0.5', 'value': '1.5'}],
+            'theme-desc': ['span'],
+            'theme-button': ['button'],
+            'launch-fullscreen-button': ['button'],
+            'tmdb-state': ['span'],
+            'tmdb-enter': ['button'],
+            'tmdb-remove': ['button'],
+            'tmdb-progress': ['span'],
+            'autoplay-toggle': ['button'],
+            'ffmpeg-locate': ['button'],
+            'video-checks': ['span'],
+            'network-checks': ['span'],
+            'build-version': ['span'],
+            'build-number': ['span'],
+            'build-date': ['span'],
+            'update-name': ['span'],
+            'update-desc': ['span'],
+            'update-button': ['button'],
+            'update-tools': ['span'],
+            'update-tools-desc': ['span'],
+            'update-hand': ['button'],
+            'update-log': ['textarea'],
+            'update-job': ['span'],
+            'sys-restart': ['button'],
+            'sys-sleep': ['button'],
+            'sys-shutdown': ['button'],
+            'sys-quit': ['button'],
+            'idle-desc': ['span'],
+            'idle-action': ['button'],
+            'idle-minutes': ['button'],
+            'kiosk-state': ['span'],
+            'kiosk-desc': ['span'],
+            'kiosk-button': ['button'],
+            'kiosk-job': ['span'],
+            'kiosk-checks': ['span'],
+            'wifi-card': ['span'],
+            'wifi-section': ['span'],
+            'wifi-verdict': ['span'],
+            'wifi-more': ['button'],
+            'wifi-repair': ['button'],
+            'wifi-details': ['span'],
+            'wifi-fix-state': ['span'],
+            'wifi-fix': ['button'],
+            'wifi-job': ['span'],
+            'share-status': ['span'],
+            'share-toggle-button': ['button'],
+            'share-details': ['span'],
+            'share-address': ['span'],
+            'share-key': ['span'],
+            'remote-address': ['input', {'type': 'text'}],
+            'remote-key': ['input', {'type': 'password'}],
+            'remote-status': ['span'],
+            'settings-build-summary': ['span']
+        };
+        const oldNodes = {};
+        const realGetById = document.getElementById.bind(document);
+        document.getElementById = id => {
+            const el = realGetById(id);
+            if (el || !OLD_SETTINGS_NODES[id]) return el;
+            if (!oldNodes[id]) { const [tag, attrs] = OLD_SETTINGS_NODES[id]; const n = document.createElement(tag); n.id = id; Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v)); oldNodes[id] = n; }
+            return oldNodes[id];
+        };
         let categoryId = 'games';        // 'games' or 'movies' (Media): kept in step with homeMode for code that reads it
         let homeMode = 'games';          // 'games' | 'media': what the home grid shows (the Controllers page is page -1 of Games)
         const navStorage = (() => { try { return window.localStorage; } catch { return null; } })();
