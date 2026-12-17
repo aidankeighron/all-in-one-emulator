@@ -234,11 +234,11 @@
         /* Static ROM validation warning/error badge and hover/focus tooltip */
         .validation-badge {
             position: absolute;
-            top: 38px;
+            top: 36px;
             right: 8px;
             z-index: 7;
-            width: 28px;
-            height: 28px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -1284,7 +1284,7 @@
         // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 6 x 4)
         let COLUMNS = 6;
         let CHANNELS_PER_PAGE = 24;
-        const MIN_TILE_W = 270, MIN_TILE_H = 200, GRID_GAP = 14;
+        const MIN_TILE_W = 270, MIN_TILE_H = 200, GRID_GAP = 20;
         const CONTROLLERS_PAGE = -1;          // the page to the left of the first games page
         const BOTTOM_BUTTONS = ['bb-rescan', 'bb-import', 'bb-settings'];
         const cols = () => onControllers() ? 4 : COLUMNS;
@@ -1588,7 +1588,7 @@
             const cs = getComputedStyle(box);
             const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
             const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-            const cols = Math.max(6, Math.min(10, Math.floor((w + GRID_GAP) / (MIN_TILE_W + GRID_GAP))));
+            const cols = Math.max(window.innerWidth < 1100 ? 5 : 6, Math.min(10, Math.floor((w + GRID_GAP) / (MIN_TILE_W + GRID_GAP))));
             const rows = Math.max(4, Math.min(7, Math.floor((h + GRID_GAP) / (MIN_TILE_H + GRID_GAP))));
             if (cols === COLUMNS && rows * cols === CHANNELS_PER_PAGE) {
                 return false;

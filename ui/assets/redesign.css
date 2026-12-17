@@ -8,8 +8,8 @@ button { font-family: inherit; }
 .mode-bubble.inert { cursor: default; pointer-events: none; padding-right: 20px; }
 kbd.kc { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 22px; padding: 0 9px; box-sizing: border-box; border-radius: 11px; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: .5px; color: #fff; background: linear-gradient(to bottom, #1c78ba, #14639a); box-shadow: 0 2px 4px rgba(44, 159, 224, .35); text-transform: none; }
 kbd.kc[hidden] { display: none; }
-.grid-container { padding: 4px 92px 12px; }
-.wii-grid { max-width: none; max-height: none; width: 100%; height: 100%; gap: 14px; }
+.grid-container { padding: 18px 92px 12px; }
+.wii-grid { max-width: none; max-height: none; width: 100%; height: 100%; gap: 20px; }
 .wii-grid .wii-channel { cursor: pointer; }
 .bottom-bar { height: 120px; }
 .bottom-bar .center-time { align-self: flex-end; padding-bottom: 17px; }
@@ -118,7 +118,7 @@ kbd.kc[hidden] { display: none; }
 .mh-import { border: 0; border-radius: 26px; padding: 12px 34px; font: 800 18px inherit; background: linear-gradient(#5cc4f8, #2f9fe0); color: #fff; cursor: pointer; box-shadow: 0 3px 8px rgba(40,120,180,.35); }
 .mh-label { height: 22px; line-height: 22px; font-size: 13px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; color: var(--tx-4a5258); opacity: .75; padding-left: 6px; }
 .media-home.rows .mh-sec { flex: 0 0 calc((100% - 10px * (var(--mh-rows) - 1)) / var(--mh-rows)); min-height: 0; display: flex; flex-direction: column; }
-.mh-row { flex: 1; min-height: 0; display: grid; gap: 14px; }
+.mh-row { flex: 1; min-height: 0; display: grid; gap: 20px; }
 .mh-card { position: relative; min-width: 0; min-height: 0; }
 .mh-card.st-fav { border-color: #f0b73a; background: linear-gradient(#fff6d8, #f7dc8c); }
 .mh-card.st-done { border-color: #5cbf6e; background: linear-gradient(#e6f7e8, #bfe8c6); }
@@ -166,3 +166,9 @@ kbd.kc[hidden] { display: none; }
 :root[data-theme="dark"] .kc-b, :root[data-theme="dark"] kbd.kc { background: linear-gradient(to bottom, #1c78ba, #14639a); }
 :root[data-theme="dark"] .b2:not(.cf) { color: #e3eaef; }
 :root[data-theme="dark"] .dock-caption { color: #b8c4cc; }
+
+/* focus glow stays inside the gap between tiles (checked with verify/borders.js) */
+:root .wii-channel:hover, :root .wii-channel.selected, :root .wii-channel.has-art:hover, :root .wii-channel.has-art.selected,
+:root[data-theme="dark"] .wii-channel:hover, :root[data-theme="dark"] .wii-channel.selected { transform: scale(1.04); box-shadow: 0 0 0 3px rgba(58, 180, 242, .45), 0 0 8px var(--wii-blue-glow); }
+.imp-panel2 { box-shadow: 0 4px 10px rgba(80, 100, 120, .18); margin-bottom: 14px; }
+@media (max-width: 1100px) { .wii-channel .validation-badge { bottom: auto; top: 34px; right: 6px; width: 20px; height: 20px; } }

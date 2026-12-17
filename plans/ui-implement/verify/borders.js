@@ -33,7 +33,7 @@ const SC = {
           const bw = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderLeftWidth);
           const hasBorder = bw > 0 && cs.borderTopStyle !== 'none' && !/rgba\(\d+, \d+, \d+, 0\)/.test(cs.borderTopColor);
           const ring = /\d+px/.test(cs.boxShadow) && cs.boxShadow !== 'none' && /rgb/.test(cs.boxShadow) && / 0px 0px \d+px (\d+)px|0px 0px 0px \d+px/.test(cs.boxShadow);
-          if (!hasBorder && !ring) continue;
+          if (!hasBorder && !ring && !(cs.boxShadow !== 'none' && /rgba?\(\d+, \d+, \d+, (0\.[2-9]|1)/.test(cs.boxShadow))) continue;
           if (!vis(el)) continue;
           // only the part not clipped by a scrolling / hidden-overflow ancestor counts
           let cl = { l: r.left, t: r.top, r: r.right, b: r.bottom };
@@ -44,6 +44,14 @@ const SC = {
           boxes.push({ el, l: cl.l, t: cl.t, r: cl.r, b: cl.b, id: el.tagName + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') });
         }
         const out = [];
+        // shadows and glows: a visible (alpha >= .2) non-inset shadow reaching into another bordered box
+        const reach = el => { const bs = getComputedStyle(el).boxShadow; if (!bs || bs === 'none') return null; let best = null;
+          for (const part of bs.split(/,(?![^(]*\))/)) { if (/inset/.test(part)) continue; const col = /rgba?\(([^)]*)\)/.exec(part); const nums = part.replace(/rgba?\([^)]*\)/, '').trim().split(/\s+/).map(parseFloat).filter(n => !isNaN(n)); if (!col || nums.length < 2) continue; const [ox, oy, blur = 0, spread = 0] = nums; const al = col[1].split(',').length > 3 ? parseFloat(col[1].split(',')[3]) : 1; if (al < 0.2) continue; const e = Math.max(0, blur * 0.6 + spread); const r = { l: -e + ox + 0, t: -e + oy, r: e + ox, b: e + oy, e: Math.round(e), al }; if (!best || r.e > best.e) best = r; }
+          return best; };
+        for (const a of boxes) { const rc = reach(a.el); if (!rc) continue; const s = { l: a.l + rc.l, t: a.t + rc.t, r: a.r + rc.r, b: a.b + rc.b };
+          for (const c of boxes) { if (c === a || a.el.contains(c.el) || c.el.contains(a.el)) continue;
+            const ox = Math.min(s.r, c.r) - Math.max(s.l, c.l), oy = Math.min(s.b, c.b) - Math.max(s.t, c.t);
+            if (ox > 3 && oy > 3) out.push(`GLOW ${a.id} (reach ${rc.e}px) into ${c.id} [${Math.round(c.l)},${Math.round(c.t)} ${Math.round(c.r - c.l)}x${Math.round(c.b - c.t)}] ${Math.round(ox)}x${Math.round(oy)}`); } }
         for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
           const a = boxes[i], c = boxes[j];
           if (a.el.contains(c.el) || c.el.contains(a.el)) continue;
