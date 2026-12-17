@@ -3906,6 +3906,11 @@
                 if (!p || !p.running) { clearInterval(poll); loadGames(); }
             }, 1200);
         }
+        async function toggleAutoDone() {
+            const next = (window.mediaPrefs || {}).autoDone === false;
+            await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { autoDone: next } }) });
+            moviesRefresh();
+        }
         async function toggleAutoplay() {
             const next = !(window.mediaPrefs || { autoplayNext: true }).autoplayNext;
             await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { autoplayNext: next } }) });

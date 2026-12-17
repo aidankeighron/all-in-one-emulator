@@ -64,7 +64,8 @@ test('media tiles, file range, progress, rename, marks, settings', async () => {
         r = await api(port, 'POST', `/api/media/${movie.id}/start-over`);
         assert.strictEqual((await api(port, 'GET', `/api/media/${movie.id}/watch`)).body.positionSec, 0);
         r = await api(port, 'POST', `/api/media/${movie.id}/progress`, { positionSec: 5600, durationSec: 6000, playing: false });
-        assert.strictEqual(r.body.watched, true);
+        assert.strictEqual(r.body.watched, false, 'jumping to the end is not watching it');
+        await api(port, 'POST', '/api/media/watched', { itemIds: [movie.id], watched: true });
 
         // show view, next episode, season marking
         r = await api(port, 'GET', `/api/media/show/${shows[0].id}`);
@@ -147,5 +148,27 @@ test('GET /api/fixit lists the four video checks first, then the network and key
         assert.strictEqual(r.status, 400);
         r = await api(port, 'POST', '/api/video/ffmpeg/install');
         assert.ok(r.status === 400 || r.status === 200);   // Linux: manual hint
+    } finally { srv.close(); }
+});
+
+test('auto Done: the last minutes mark it, seeking does not, the setting turns it off', async () => {
+    const { server: srv, port } = await server.start({ port: 0 });
+    try {
+        let r = await api(port, 'GET', '/api/games');
+        const movie = r.body.games.find(g => g.kind === 'movie');
+        await api(port, 'POST', '/api/media/watched', { itemIds: [movie.id], watched: false });
+        await api(port, 'POST', `/api/media/${movie.id}/start-over`, {});
+        // seek to 95 % and play a few seconds: not Done
+        r = await api(port, 'POST', `/api/media/${movie.id}/progress`, { positionSec: 5700, durationSec: 6000, playing: true });
+        assert.strictEqual(r.body.watched, false);
+        // play through from 0 in 5-second steps up to the zone (jump in big steps with playing:false does not add played time)
+        await api(port, 'POST', `/api/media/${movie.id}/progress`, { positionSec: 0, durationSec: 6000, playing: false });
+        for (let p = 5; p <= 3000; p += 5) await api(port, 'POST', `/api/media/${movie.id}/progress`, { positionSec: p, durationSec: 6000, playing: true });
+        await api(port, 'POST', `/api/media/${movie.id}/progress`, { positionSec: 5500, durationSec: 6000, playing: false });
+        r = await api(port, 'POST', `/api/media/${movie.id}/progress`, { positionSec: 5500, durationSec: 6000, playing: false });
+        assert.strictEqual(r.body.watched, true);
+        r = await api(port, 'POST', '/api/settings', { media: { autoDone: false } });
+        r = await api(port, 'GET', '/api/settings');
+        assert.strictEqual(r.body.media.autoDone, false);
     } finally { srv.close(); }
 });

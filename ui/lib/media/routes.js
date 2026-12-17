@@ -1,6 +1,6 @@
 // Movies and shows: tiles for the grid, watch state, show views. Playback itself is in lib/video/routes.js.
 const { groupShows, nextEpisode, unwatchedCount, showIdOf } = require('./series');
-const { isWatched, resumeFrom } = require('./watch');
+const { isDone, resumeFrom } = require('./watch');
 
 const RESERVED = new Set(['items', 'show', 'art', 'tmdb', 'watched']);
 
@@ -128,13 +128,22 @@ function createMedia({ items, itemState, tmdb = null, config = null, onPlaying =
             if (m[2] === 'progress' && req.method === 'POST') {
                 const b = await readJson(req);
                 const pos = Math.max(0, Number(b.positionSec) || 0), dur = Math.max(0, Number(b.durationSec) || 0);
-                const watched = !!(w && w.watched) || isWatched(pos, dur);
-                itemState.setWatch(key, { positionSec: pos, durationSec: dur || (w ? w.durationSec : 0), watched });
+                // seconds really played: forward steps of a few seconds while playing (a jump to the end adds nothing)
+                let played = w && w.playedSec !== undefined ? w.playedSec : (w && w.positionSec > 0 ? w.positionSec : 0);
+                const delta = pos - (w ? w.positionSec : 0);
+                if (b.playing && delta > 0 && delta <= 10) played += delta;
+                let watched = !!(w && w.watched), doneBy = w && w.doneBy, doneAt = w && w.doneAt, autoHold = !!(w && w.autoHold);
+                const total = dur || (w ? w.durationSec : 0);
+                if (autoHold && total > 0 && pos < 0.5 * total) autoHold = false;       // a new pass: automatic marking is back
+                if (!watched && !autoHold && (!config || config.getMediaPrefs().autoDone !== false) && isDone(pos, total, rec.kind === 'episode' ? 'episode' : 'movie', played)) {
+                    watched = true; doneBy = 'auto'; doneAt = Date.now();
+                }
+                itemState.setWatch(key, { positionSec: pos, durationSec: total, watched, playedSec: played, doneAt, doneBy, autoHold });
                 onPlaying(!!b.playing);
                 return sendJson(res, 200, { watched }), true;
             }
             if (m[2] === 'start-over' && req.method === 'POST') {
-                itemState.setWatch(key, { positionSec: 0, durationSec: w ? w.durationSec : 0, watched: !!(w && w.watched) });
+                itemState.setWatch(key, { positionSec: 0, durationSec: w ? w.durationSec : 0, watched: !!(w && w.watched), playedSec: 0, doneAt: w && w.doneAt, doneBy: w && w.doneBy, autoHold: false });
                 return sendJson(res, 200, { ok: true }), true;
             }
         }

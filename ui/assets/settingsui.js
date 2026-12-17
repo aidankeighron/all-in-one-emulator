@@ -240,6 +240,7 @@
                 btns('TMDB key', T('tmdb-state'), [B(hasKey ? 'Key saved' : 'Not set', () => tmdbEnterKey(), { field: true, ph: !hasKey }), ...(hasKey ? [B('Remove key', () => tmdbRemoveKey())] : [])]),
                 btns('Posters and episode names', T('tmdb-progress') || 'Looks up each movie and show once and keeps the answer on this computer.', [B('Fetch posters now', () => tmdbFetch()), B('Fix matches', () => PlayerUI.matches())]),
                 { k: 'choice', label: 'Media page layout', desc: 'Continue watching shows rows of posters. Shelf is a bookshelf of spines.', opts: ['Continue watching', 'Shelf'], i: safe(() => (mediaPrefs || {}).layout, 'rows') === 'shelf' ? 1 : 0, set: i => setMediaLayout(i === 1 ? 'shelf' : 'rows') },
+                tog('Mark as Done automatically', 'A movie or episode turns green a little before the credits. You can still mark it yourself.', safe(() => (mediaPrefs || {}).autoDone !== false, true), () => toggleAutoDone()),
                 tog('Autoplay next episode', 'After an episode ends, the next one starts after 10 seconds. B cancels.', safe(() => (mediaPrefs || { autoplayNext: true }).autoplayNext !== false, true), () => toggleAutoplay())
             ];
             const bad = fixit(FIX_IDS.video).filter(c => c.status !== 'ok').length;
