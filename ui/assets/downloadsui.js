@@ -21,6 +21,7 @@
     document.body.appendChild(el);
     el.addEventListener('click', e => { if (e.target === el) api.close(); });
     const body = el.querySelector('#dls-body'), hint = el.querySelector('#dls-hint');
+    Hints.bind(hint, k => api.pad({ [k]: true }));
     const S = { open: false, jobs: [], i: 0, timer: null };
     const tx = (t, cls, text) => { const e = document.createElement(t); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const j = async (url, method = 'GET', data) => {

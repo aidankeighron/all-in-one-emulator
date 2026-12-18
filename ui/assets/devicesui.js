@@ -8,6 +8,7 @@
     .dev-head{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin:12px 4px 4px}
     .dev-row{display:flex;gap:12px;align-items:center;padding:9px 12px;border-radius:10px;border:2px solid transparent;cursor:pointer}
     .dev-row.sel{border-color:currentColor;background:rgba(127,127,127,.15)}
+    .dev-row:hover{background:rgba(58,180,242,.14)}   /* colour only: rows never change size on hover */
     .dev-row .main{flex:1;min-width:0}
     .dev-row .t{font-weight:700}
     .dev-row .s{font-size:13px;opacity:.7}
@@ -34,6 +35,7 @@
     el.addEventListener('click', e => { if (e.target === el) api.close(); });
     const panel = el.querySelector('.dev-panel');
     const body = el.querySelector('#dev-body');
+    Hints.bind(el.querySelector('#dev-hint'), k => api.pad({ [k]: true }));
 
     const S = { open: false, st: null, i: 0, rows: [], view: 'main', menu: null, kb: null, lan: [], peers: {}, net: null, busy: false, since: 0, polling: false, err: null, lanTimer: null };
     const j = async (url, method = 'GET', data) => {
@@ -146,7 +148,7 @@
         if (S.view === 'joining') return renderJoining(p, hint);
         if (p && p.phase === 'failed' && S.view !== 'main') {
             body.appendChild(tx('div', 'dev-msg', p.message || 'That did not work.'));
-            hint.textContent = 'A or B: back'; return renderKb();
+            hint.textContent = 'A: back · B: back'; return renderKb();
         }
         S.rows = buildRows();
         if (S.i >= S.rows.length) S.i = Math.max(0, S.rows.length - 1);
@@ -190,9 +192,9 @@
         if (p.phase === 'busy') { c.appendChild(tx('div', 'dev-label', 'Connecting…')); body.appendChild(c); hint.textContent = 'B: cancel'; return; }
         if (p.phase === 'expired' || p.phase === 'cancelled' || p.phase === 'failed' || p.phase === 'locked-out') {
             c.appendChild(tx('div', 'dev-label', p.phase === 'locked-out' ? 'Too many wrong codes. Try again later.' : (p.message || (p.phase === 'expired' ? 'The code expired.' : 'Cancelled.'))));
-            body.appendChild(c); hint.textContent = 'A or B: back'; return;
+            body.appendChild(c); hint.textContent = 'A: back · B: back'; return;
         }
-        if (p.phase === 'done') { c.appendChild(tx('div', 'dev-label', 'This device is now in My devices.')); body.appendChild(c); hint.textContent = 'A or B: done'; return; }
+        if (p.phase === 'done') { c.appendChild(tx('div', 'dev-label', 'This device is now in My devices.')); body.appendChild(c); hint.textContent = 'A: done · B: done'; return; }
         c.appendChild(tx('div', null, 'On a device that is already in My devices, choose Add a device' + (p.mode === 'qr' ? ' and scan this picture' : ' and type this code') + '.'));
         if (p.mode === 'qr' && p.qrSvg) {
             const img = document.createElement('img'); img.className = 'dev-qr'; img.alt = 'Pairing QR code';
@@ -217,7 +219,7 @@
         else if (end) msg = p.message || (p.phase === 'expired' ? 'The code expired. Ask the new device for a new one.' : 'That did not work. Check the code and try again.');
         c.appendChild(tx('div', 'dev-label', msg));
         body.appendChild(c);
-        hint.textContent = end ? 'A or B: back' : 'B: cancel';
+        hint.textContent = end ? 'A: back · B: back' : 'B: cancel';
     }
     function renderLan(hint) {
         body.appendChild(tx('div', 'dev-head', 'New devices showing a code nearby'));

@@ -19,6 +19,7 @@
     el.innerHTML = `<div class="panel setup-panel"><div class="wiihead"><div class="eyebrow" style="font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase">Welcome</div><h2>Set up the menu</h2></div>
         <div class="setup-list" id="setup-list"></div><div class="setup-foot"><span id="setup-hint">D-pad: move · A: do this step · Start: finish · B: close</span><span id="setup-status"></span></div></div>`;
     document.body.appendChild(el);
+    Hints.bind(document.getElementById('setup-hint'), k => api.pad({ [k]: true }));
 
     const S = { open: false, i: 0, items: [], busy: '', timer: null };
     const j = async (url, method = 'GET') => {
@@ -83,21 +84,22 @@
     const api = {
         get open() { return S.open; },
         async show() { S.open = true; S.i = 0; el.classList.add('open'); await load(); },
-        async finish() { try { await j('/api/setup/done', 'POST'); } catch { /* shown again next time */ } api.close(); },
+        async finish() { api.close(); try { await j('/api/setup/done', 'POST'); } catch { /* shown again next time */ } },
+        // Closing by any route (B, Escape, Start, clicking outside) counts as finished, so it is not shown again at every start
         close() { S.open = false; clearInterval(S.timer); el.classList.remove('open'); },
         pad(p) {
             if (p.start) { api.finish(); return 400; }
-            if (p.b) { api.close(); return 350; }
+            if (p.b) { api.finish(); return 350; }
             if (p.a) { run(); return 300; }
             if (p.down || p.up) { const n = S.i + (p.down ? 1 : -1); if (n >= 0 && n < S.items.length) { S.i = n; render(); } return 0; }
             return 0;
         },
         key(e) {
-            const m = { Escape: () => api.close(), Enter: () => run(), ' ': () => run(), ArrowDown: () => api.pad({ down: true }), ArrowUp: () => api.pad({ up: true }) };
+            const m = { Escape: () => api.finish(), Enter: () => run(), ' ': () => run(), ArrowDown: () => api.pad({ down: true }), ArrowUp: () => api.pad({ up: true }) };
             if (!m[e.key]) return false; m[e.key](); return true;
         }
     };
-    el.addEventListener('click', e => { if (e.target === el) api.close(); });
+    el.addEventListener('click', e => { if (e.target === el) api.finish(); });
     window.SetupUI = api;
     // A fresh packaged install shows the setup once
     window.addEventListener('load', () => setTimeout(async () => {

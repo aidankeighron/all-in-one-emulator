@@ -256,13 +256,15 @@ async function remoteDeviceTiles(records, installed) {
     for (const r of items.list()) { if (r.sha256) have.add(r.sha256); if (r.contentKey) have.add(r.contentKey); }
     const queued = new Set(downloads.list().filter(j => j.state === 'queued' || j.state === 'active').map(j => j.sha256));
     const out = [];
-    for (const e of catalog) {
+    for (const e of Array.isArray(catalog) ? catalog : []) {
+        // A file the other device has not hashed yet has no sha256 (it is optional): nothing to download by, so no tile yet
+        if (!e || typeof e.sha256 !== 'string' || !e.sha256) continue;
         if (have.has(e.sha256) || have.has(e.contentKey)) continue;
         if (e.kind !== 'game' && e.kind !== 'movie') continue;     // episodes arrive with their show later
         const fileName = e.kind === 'game' ? (e.game && e.game.fileName) : (e.media && e.media.fileName);
         const online = (e.sources || []).filter(x => x.online);
         out.push({
-            id: `dev-${e.sha256.slice(0, 16)}`, itemId: `dev-${e.sha256.slice(0, 16)}`, title: e.title, kind: e.kind, categoryId: e.categoryId,
+            id: `dev-${e.sha256.slice(0, 16)}`, itemId: `dev-${e.sha256.slice(0, 16)}`, title: String(e.title || fileName || 'Untitled'), kind: e.kind, categoryId: e.categoryId,
             console: e.kind === 'game' ? ((e.game && e.game.console) || e.categoryId) : e.categoryId, emulator: e.game ? e.game.emulator : null,
             remote: true, deviceTile: true, sha256: e.sha256, size: e.size, fileName, sources: e.sources || [], online: online.length > 0,
             downloading: queued.has(e.sha256), installed: e.game ? installed.has(e.game.emulator) : true, art: null, path: null
@@ -1790,7 +1792,7 @@ function createServer(onGameState) {
                     const have = new Set(scanned.map(g => g.path));
                     const onServer = theirs ? theirs.games.filter(g => !have.has(g.path)).map(g => ({ ...g, kind: 'game', categoryId: g.console, remote: true, installed: installed.has(g.emulator), art: null })) : [];
                     // Games and movies my other paired devices have (S6): shown when netd is already running, never starts it
-                    const deviceTiles = await remoteDeviceTiles(records, installed);
+                    const deviceTiles = await remoteDeviceTiles(records, installed).catch(err => { console.error(`[DEVICES] tiles: ${err.message}`); return []; });
                     if (deviceTiles.length) {
                         const bySha = new Set(deviceTiles.map(t => `${t.categoryId}/${t.fileName}`));
                         for (let k = onServer.length - 1; k >= 0; k--) if (bySha.has(`${onServer[k].categoryId}/${path.basename(onServer[k].path)}`)) onServer.splice(k, 1);   // same file offered by a device: show only the device tile

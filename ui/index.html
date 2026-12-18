@@ -1271,6 +1271,7 @@
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
     <script src="/assets/mediahome.js"></script>
+    <script src="/assets/hints.js"></script>
     <script src="/assets/importui.js"></script>
     <script src="/assets/devicesui.js"></script>
     <script src="/assets/downloadsui.js"></script>
@@ -1797,7 +1798,7 @@
                         zone = 'grid';
                         selectedIndex = i;
                         renderFocus();
-                        const live = allGames.find(g => g.path === game.path) || game;
+                        const live = game.deviceTile ? game : (allGames.find(g => g.path === game.path) || game);   // device tiles have no path
                         openGame(live);
                     });
                 }

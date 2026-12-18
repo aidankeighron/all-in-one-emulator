@@ -26,6 +26,7 @@
     document.body.appendChild(el);
     el.addEventListener('click', e => { if (e.target === el) api.close(); });
     const panel = el.querySelector('.keys-panel'), body = el.querySelector('#keys-body'), hint = el.querySelector('#keys-hint');
+    Hints.bind(hint, k => api.pad({ [k]: true }));
 
     const S = { open: false, st: null, i: 0, rows: [], view: 'main', browse: null, found: [], remote: [], kb: null, busy: '', ask: null };
     const tx = (t, cls, text) => { const e = document.createElement(t); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
