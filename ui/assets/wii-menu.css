@@ -1,5 +1,24 @@
 /* Dark-mode-first Wii System Menu aesthetic & clean cross-platform Settings UI */
 
+/* Nunito ships with the app (SIL Open Font License, fonts/OFL.txt), so the menu has the same rounded type on every
+   computer. Without it Windows falls back to Arial. One variable file per script covers every weight the menu uses. */
+@font-face {
+    font-family: "Nunito";
+    font-style: normal;
+    font-display: block;
+    font-weight: 200 1000;
+    src: url("fonts/nunito-latin-ext-wght-normal.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+    font-family: "Nunito";
+    font-style: normal;
+    font-display: block;
+    font-weight: 200 1000;
+    src: url("fonts/nunito-latin-wght-normal.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
     --wii-blue: #3ab4f2;
     --wii-cyan: #67d1ff;
@@ -24,7 +43,7 @@
     --input-bg: #ffffff;
     --input-fg: #2b343d;
     --tx-strong: #2b343d;
-    --tx-muted: #65727e;
+    --tx-muted: #55626e;
     --empty-emblem: rgba(90, 115, 140, 0.28);
     --scanline-alpha: 0.025;
     --fav-color: rgba(110, 128, 146, 0.92);
@@ -1201,32 +1220,3 @@ body.on-pads .wii-dock-svg .dock-pads-shape {
         grid-template-columns: 1fr;
     }
 }
-
-/* ---- Category pill (home grid header): the category name, with a list behind it ---- */
-#category-pill { position: relative; display: inline-block; }
-#category-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
-.category-pill {
-    cursor: pointer;
-    padding: 5px 30px 5px 14px;
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
-}
-.category-pill::after {
-    content: '';
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    width: 7px;
-    height: 7px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: translateY(-70%) rotate(45deg);
-}
-.category-pill:hover,
-.category-pill.pad-focus {
-    border-color: var(--wii-cyan);
-    box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 20px var(--wii-blue-glow);
-}
-#category-hint { font-size: 11px; letter-spacing: 0.08em; opacity: 0.6; }
-#category-hint[hidden] { display: none; }

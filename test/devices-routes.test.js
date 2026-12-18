@@ -56,3 +56,49 @@ test('netd errors map to 503, 423 and 400', async () => {
     assert.strictEqual(bad.body.error, 'already_in_group');
     assert.ok(bad.body.message.length <= 200);
 });
+
+// ---- /api/devices/{peers,catalog,settings} and /api/downloads/* ----
+function dlHarness(devices, downloads) {
+    const sendJson = (res, code, body) => { res.code = code; res.body = body; };
+    return { routes: createDeviceRoutes({ devices, downloads, sendJson, readJson: req => Promise.resolve(req.body || {}) }) };
+}
+const SHA = 'a'.repeat(64);
+
+test('peers, catalog and settings: reads pass through; a settings change only takes the known fields', async () => {
+    const seen = [];
+    const d = { peers: async () => [{ deviceId: 'p1' }], catalog: async () => [{ sha256: SHA }], settings: async () => ({ relays: [] }), setSettings: async p => { seen.push(p); return { ...p }; } };
+    const h = harness(d);
+    assert.deepStrictEqual((await call(h, 'GET', '/api/devices/peers')).body, [{ deviceId: 'p1' }]);
+    assert.deepStrictEqual((await call(h, 'GET', '/api/devices/catalog')).body, [{ sha256: SHA }]);
+    assert.deepStrictEqual((await call(h, 'GET', '/api/devices/settings')).body, { relays: [] });
+    const r = await call(h, 'POST', '/api/devices/settings', { pauseWhilePlaying: 1, evil: 'x', manualAddrs: ['1.2.3.4:5'] });
+    assert.strictEqual(r.code, 200);
+    assert.deepStrictEqual(seen[0], { pauseWhilePlaying: true, manualAddrs: ['1.2.3.4:5'] });
+    const down = harness({ peers: async () => { throw err('not_running', 'netd is not running'); } });
+    assert.ok((await call(down, 'GET', '/api/devices/peers')).code >= 400);
+});
+
+test('/api/downloads: list, start (validates, checks the catalog and that a source is online), cancel, front, retry, clear', async () => {
+    const calls = [];
+    const dl = { list: () => [{ id: 'j1' }], enqueue: async e => { calls.push(['enqueue', e.sha256]); if (e.title === 'taken') throw err('name_taken', 'A different file already has this name here.'); return { id: 'j2' }; },
+        cancel: async id => { calls.push(['cancel', id]); return { id, state: 'cancelled' }; }, front: id => { calls.push(['front', id]); return { id }; },
+        retry: id => { calls.push(['retry', id]); return { id }; }, clearFinished: () => calls.push(['clear']) };
+    const devices = { catalog: async () => [{ sha256: SHA, title: 'ok', sources: [{ online: true }] }, { sha256: 'b'.repeat(64), title: 'off', sources: [{ online: false }] }, { sha256: 'c'.repeat(64), title: 'taken', sources: [{ online: true }] }] };
+    const h = dlHarness(devices, dl);
+    assert.deepStrictEqual((await call(h, 'GET', '/api/downloads')).body, { jobs: [{ id: 'j1' }] });
+    assert.strictEqual((await call(h, 'POST', '/api/downloads/start', {})).code, 400);
+    assert.strictEqual((await call(h, 'POST', '/api/downloads/start', { sha256: 'd'.repeat(64) })).code, 404);
+    assert.strictEqual((await call(h, 'POST', '/api/downloads/start', { sha256: 'b'.repeat(64) })).code, 409);
+    const taken = await call(h, 'POST', '/api/downloads/start', { sha256: 'c'.repeat(64) });
+    assert.strictEqual(taken.code, 400);
+    assert.strictEqual(taken.body.error, 'name_taken');
+    assert.deepStrictEqual((await call(h, 'POST', '/api/downloads/start', { sha256: SHA })).body, { id: 'j2' });
+    await call(h, 'POST', '/api/downloads/cancel', { id: 'j1' });
+    await call(h, 'POST', '/api/downloads/front', { id: 'j1' });
+    await call(h, 'POST', '/api/downloads/retry', { id: 'j1' });
+    assert.deepStrictEqual((await call(h, 'POST', '/api/downloads/cancel', {})).body, {}, 'no id: nothing happens');
+    await call(h, 'POST', '/api/downloads/clear', {});
+    assert.deepStrictEqual(calls.map(c => c.join(':')), ['enqueue:' + 'c'.repeat(64), 'enqueue:' + SHA, 'cancel:j1', 'front:j1', 'retry:j1', 'clear']);
+    assert.strictEqual((await call(h, 'POST', '/api/downloads/nope', {})).handled, false);
+    assert.strictEqual((await call(harness({}), 'GET', '/api/downloads')).handled, false, 'no queue: not handled');
+});

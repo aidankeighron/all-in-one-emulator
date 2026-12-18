@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup 7 · Index (bespoke)</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  /* Bespoke: a "find it fast" console. One dense grid of everything (or one category), a permanent A–Z rail,
+     filter + sort chips, a density toggle and a search that is one button away. Optimised for libraries that
+     will grow past 60 titles. */
+  .ix { display: grid; grid-template-columns: minmax(0, 1fr) 3rem; gap: var(--sp-4); min-height: 0; height: 100%; }
+  .ix__left { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; }
+  .ix__bar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+  .ix__bar .sep { width: var(--bw); height: 2rem; background: var(--c-rim); }
+  .ix__grid { flex: 1; min-height: 0; overflow: hidden; display: grid; gap: var(--sp-3) var(--sp-3); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; padding: var(--sp-2); }
+  .ix__grid .c-tile__title { font-size: var(--fs-caption); -webkit-line-clamp: 1; }
+  .ix__grid .c-tile__sub { font-size: calc(var(--fs-caption) * .85); }
+  .ix__grid[data-d="dense"] .c-tile__sub { display: none; }
+  .ix__head { grid-column: 1 / -1; font-size: var(--fs-caption); font-weight: var(--fw-heavy); color: var(--c-text-2); border-bottom: var(--bw) solid var(--c-rim); padding-bottom: .1rem; margin-top: var(--sp-1); }
+  .ix__rail { display: flex; flex-direction: column; justify-content: space-between; padding: var(--sp-2) 0; }
+  .ix__rail .c-letters { height: 100%; justify-content: space-between; }
+  .kindtag { position: absolute; left: .4rem; bottom: .4rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; }
+  .kindtag svg { width: 1rem; height: 1rem; }
+  .c-tile__art { position: relative; }
+  /* search */
+  .sr { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: var(--sp-4); height: 100%; min-height: 0; }
+  .sr__res { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-3); align-content: start; overflow: hidden; }
+  .sr__res .c-tile__title { font-size: var(--fs-caption); }
+  .sr__res .c-tile__sub { display: none; }
+  .ix__bar .c-chip { min-height: 2.75rem; padding: 0 var(--sp-3); font-size: var(--fs-caption); }
+  .ix__bar .c-chips { gap: var(--sp-1); flex-wrap: nowrap; }
+  .ix__grid .c-tile__art, .sr__res .c-tile__art { aspect-ratio: 3 / 4; }
+  .ix__grid .c-tile__art > span:not(.kindtag):not(.c-system), .sr__res .c-tile__art > span:not(.kindtag):not(.c-system) { font-size: var(--fs-body); }
+  .c-osk__field svg { width: 2.25rem; height: 2.25rem; flex: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="c-app" data-pad="xbox">
+<div class="c-screen">
+  <div class="c-topbar"><h1 class="c-title" id="ttl">Everything</h1><span class="c-meta" id="cnt" style="margin-left:var(--sp-4)"></span><span class="c-topbar__spacer"></span>
+    <div class="c-tabs" id="tabs"></div><span class="c-topbar__spacer"></span>
+    <div class="c-round c-focusable" id="bsrch" style="width:4.25rem;height:4.25rem" title="Search (Y)"></div><div class="c-round c-focusable" id="bimp" style="width:4.25rem;height:4.25rem" title="Import"></div><div class="c-round c-focusable" id="bset" style="width:4.25rem;height:4.25rem" title="Settings"></div><span class="c-meta" style="font-size:var(--fs-label)">20:41</span></div>
+  <div id="main" style="min-height:0"></div>
+  <div class="c-hintbar" id="hints"></div>
+</div>
+<script src="shared/mock.js"></script>
+<script src="shared/screens.js"></script>
+<script>
+const M = Mock, I = M.I, $ = id => document.getElementById(id);
+$('bsrch').innerHTML = I.search; $('bimp').innerHTML = I.folder; $('bset').innerHTML = I.gear;
+$('bsrch').onclick = () => location.hash = 'search'; $('bset').onclick = () => location.hash = 'settings'; $('bimp').onclick = () => location.hash = 'import';
+const CATS = [['all', 'Everything', M.all], ['game', 'Games', M.games], ['movie', 'Movies', M.movies], ['show', 'TV', M.shows]];
+const FILTERS = ['All', 'Favorites', 'Backlog', 'Not done', 'Wii', 'GC', 'Switch'];
+const SORTS = ['Recent', 'A–Z', 'Most played', 'Added'];
+const DENS = { normal: 8, dense: 10, large: 6 };
+let st = { cat: 0, filter: 0, sort: 0, dens: 'dense' };
+const key = t => t.replace(/^(The|A) /, '').toUpperCase();
+function items() {
+  let l = CATS[st.cat][2].slice(); const f = FILTERS[st.filter];
+  if (f === 'Favorites') l = l.filter(i => i.mark === 'fav'); else if (f === 'Backlog') l = l.filter(i => i.mark === 'backlog');
+  else if (f === 'Not done') l = l.filter(i => i.kind === 'game' || !i.done); else if (['Wii', 'GC', 'Switch'].includes(f)) l = l.filter(i => M.SYS[i.system] === f);
+  const s = SORTS[st.sort];
+  if (s === 'Recent') l.sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0) || key(a.title).localeCompare(key(b.title)));
+  else if (s === 'Most played') l.sort((a, b) => (b.plays || 0) - (a.plays || 0)); else l.sort((a, b) => key(a.title).localeCompare(key(b.title)));
+  return l;
+}
+function tileOf(it) {
+  const kind = it.kind === 'game' ? '' : `<span class="kindtag">${it.kind === 'movie' ? I.film : I.tv}</span>`;
+  return M.tile(it, { cls: it.kind === 'game' ? '' : 'c-tile--poster' }).replace('<span>' + it.title + '</span>', '<span>' + it.title + '</span>' + kind);
+}
+function drawHome(keepFocusId) {
+  $('ttl').textContent = CATS[st.cat][1];
+  $('tabs').innerHTML = CATS.map((c, i) => `<div class="c-tab ${i === st.cat ? 'is-on' : ''}" data-c="${i}">${c[1]} <span class="c-count">${c[2].length}</span></div>`).join('');
+  $('tabs').querySelectorAll('[data-c]').forEach(t => t.onclick = () => { st.cat = +t.dataset.c; drawHome(); });
+  const l = items(); $('cnt').textContent = `${l.length} shown · ${SORTS[st.sort]}`;
+  let grid = '', lastH = '';
+  l.forEach((it, i) => {
+    let h = '';
+    if (SORTS[st.sort] === 'A–Z') h = key(it.title)[0];
+    else if (SORTS[st.sort] === 'Recent') h = it.lastPlayed ? (M.now - it.lastPlayed < 7 * M.DAY ? 'This week' : 'Earlier') : 'Never played · A–Z';
+    if (h && h !== lastH) { grid += `<div class="ix__head">${h}</div>`; lastH = h; }
+    grid += tileOf(it);
+  });
+  const lets = M.letters(CATS[st.cat][2]);
+  $('main').innerHTML = `<div class="ix"><div class="ix__left">
+    <div class="ix__bar"><span class="c-eyebrow">Show</span><div class="c-chips">${FILTERS.map((f, i) => `<span class="c-chip ${i === st.filter ? 'is-on' : ''}" data-f="${i}">${f}</span>`).join('')}</div><span class="sep"></span>
+      <span class="c-eyebrow">Sort</span><div class="c-chips">${SORTS.map((s, i) => `<span class="c-chip ${i === st.sort ? 'is-on' : ''}" data-s="${i}">${s}</span>`).join('')}</div><span class="sep"></span>
+      <div class="c-chips"><span class="c-chip is-on" data-d="cycle">Size: ${st.dens[0].toUpperCase() + st.dens.slice(1)}</span></div></div>
+    <div class="ix__grid" data-d="${st.dens}" style="--cols:${DENS[st.dens]}">${grid}</div></div>
+    <div class="ix__rail"><div class="c-letters">${'#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c => `<span class="${lets.includes(c) ? 'has' : ''}" data-l="${c}">${c}</span>`).join('')}</div></div></div>`;
+  $('main').querySelectorAll('[data-f]').forEach(c => c.onclick = () => { st.filter = +c.dataset.f; drawHome(); });
+  $('main').querySelectorAll('[data-s]').forEach(c => c.onclick = () => { st.sort = +c.dataset.s; drawHome(); });
+  $('main').querySelectorAll('[data-d]').forEach(c => c.onclick = () => { const k = Object.keys(DENS); st.dens = k[(k.indexOf(st.dens) + 1) % k.length]; drawHome(); });
+  $('main').querySelectorAll('[data-l]').forEach(c => c.onclick = () => jump(c.dataset.l));
+  M.scope(document.querySelector('.c-screen'), el => { const id = el.dataset.id; const it = id && M.all.find(i => i.id === id); markLetter(it); });
+  if (keepFocusId) M.setFocus(document.querySelector(`[data-id="${keepFocusId}"]`));
+  markLetter(M.all.find(i => i.id === (M.focused && M.focused.dataset.id)));
+  M.hints($('hints'), [{ btn: 'a', label: 'Play', act: () => M.toast('Play') }, { btn: 'x', label: 'Mark…', act: () => M.toast('Favorite · Backlog · Done') }, { btn: 'y', label: 'Search', act: () => location.hash = 'search' },
+    { btn: 'lb', glyph: 'LB', label: 'Category', act: () => { st.cat = (st.cat + 3) % 4; drawHome(); } }, { btn: 'rb', act: () => { st.cat = (st.cat + 1) % 4; drawHome(); }, hide: true },
+    { btn: 'lt', glyph: 'LT', label: 'Letter', act: () => step(-1) }, { btn: 'rt', act: () => step(1), hide: true },
+    { btn: 'select', glyph: '⧉', label: 'Sort', act: () => { st.sort = (st.sort + 1) % SORTS.length; drawHome(); } },
+    { btn: 'start', glyph: '≡', label: 'Size', act: () => { const k = Object.keys(DENS); st.dens = k[(k.indexOf(st.dens) + 1) % k.length]; drawHome(); } }]);
+}
+function markLetter(it) { document.querySelectorAll('.c-letters span').forEach(s => s.classList.toggle('is-on', !!it && s.dataset.l === key(it.title)[0])); }
+function jump(L) { const t = [...document.querySelectorAll('.ix__grid [data-id]')].find(e => key(M.all.find(i => i.id === e.dataset.id).title)[0] >= L); if (t) M.setFocus(t); }
+function step(d) { const it = M.all.find(i => i.id === (M.focused && M.focused.dataset.id)); const A = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'; let c = it ? key(it.title)[0] : 'A';
+  const has = M.letters(items()); let i = A.indexOf(c); do { i += d; } while (i > 0 && i < A.length && !has.includes(A[i])); if (A[i]) jump(A[i]); }
+
+let q = 'ma';
+function drawSearch() {
+  $('ttl').textContent = 'Search'; $('cnt').textContent = 'type on any keyboard, or use the one below'; $('tabs').innerHTML = '';
+  const rows = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL\'', 'ZXCVBNM-:!'];
+  const res = () => M.all.filter(i => i.title.toLowerCase().includes(q.toLowerCase()));
+  $('main').innerHTML = `<div class="sr"><div class="c-osk" style="align-items:stretch"><div class="c-osk__field">${I.search}<span id="q" style="font-size:var(--fs-title);font-weight:700">${q}</span><span class="c-osk__caret"></span><span class="c-osk__count" id="rc"></span></div></div>
+    <div class="c-osk">${rows.map(r => `<div class="c-osk__row">${r.split('').map(k => `<div class="c-key c-focusable" data-k="${k}">${k}</div>`).join('')}</div>`).join('')}
+      <div class="c-osk__row"><div class="c-key c-key--wide c-focusable" data-k="⌫">⌫ Delete</div><div class="c-key c-key--space c-focusable" data-k=" ">Space</div><div class="c-key c-key--wide c-key--primary c-focusable" data-k="go">Results ▼</div></div></div>
+    <div class="sr__res" id="res"></div></div>`;
+  const upd = () => { $('q').textContent = q; const r = res(); $('rc').textContent = `${r.length} found`; $('res').innerHTML = r.slice(0, 16).map(tileOf).join(''); };
+  upd();
+  const type = k => { if (k === '⌫') q = q.slice(0, -1); else if (k === 'go') M.setFocus(document.querySelector('#res [data-id]')); else q += k.toLowerCase(); upd(); };
+  $('main').querySelectorAll('[data-k]').forEach(k => k.onclick = () => type(k.dataset.k));
+  M.scope(document.querySelector('.sr'));
+  M.setFocus(document.querySelector('[data-k="A"]'));
+  M.keyHook = e => { if (M.view() !== 'search') return false; if (e.key.length === 1 && /[\w '\-:!]/.test(e.key)) { q += e.key.toLowerCase(); upd(); return true; } if (e.key === 'Backspace') { type('⌫'); return true; } return false; };
+  M.hints($('hints'), [{ btn: 'a', label: 'Type', act: () => { const f = M.focused; if (f && f.dataset.k) type(f.dataset.k); else M.toast('Play'); } }, { btn: 'x', label: 'Delete', act: () => type('⌫') }, { btn: 'y', label: 'Space', act: () => type(' ') },
+    { btn: 'start', glyph: '≡', label: 'Results', act: () => type('go') }, { btn: 'b', label: 'Back', act: () => location.hash = 'home' }]);
+}
+function drawOther(v) {
+  $('ttl').textContent = v === 'settings' ? 'Settings' : 'Import'; $('cnt').textContent = ''; $('tabs').innerHTML = '';
+  $('main').innerHTML = `<div style="height:100%" id="pane"></div>`;
+  if (v === 'settings') Screens.settings($('pane'), { section: 'media' }); else Screens.importer($('pane'));
+  M.scope(document.querySelector('.c-screen'));
+  M.hints($('hints'), [{ btn: 'a', label: 'Open', act: () => M.toast('Open') }, ...(v === 'import' ? [{ btn: 'x', label: 'Stop watching', act: () => M.toast('Asks first') }, { btn: 'y', label: 'Scan now', act: () => M.toast('Scanning') }] : [{ btn: 'rb', glyph: 'RB', label: 'Section', act: () => M.toast('Next section') }]), { btn: 'b', label: 'Back', act: () => location.hash = 'home' }]);
+}
+function route() { const v = M.view(); M.keyHook = null; if (v === 'home') drawHome(); else if (v === 'search') drawSearch(); else drawOther(v); }
+addEventListener('hashchange', route); route();
+M.rationale(`<h2>7 · Index (bespoke)</h2><p>The “find it fast” console. One screen, one dense grid (10 per row by default, 6 or 8 with the size chip) of <b>everything</b> or one category, grouped under headings (This week · Earlier · Never played, or letters in A–Z). Movies and shows carry a small film/TV badge so a mixed grid stays readable. Filters, sort and size are visible chips, not hidden menus. A permanent A–Z rail shows where you are and which letters exist.</p>
+<h3>Controller map</h3><table>
+<tr><td>D-pad / stick</td><td>Grid; up from the first row reaches the chips, right from the last column the A–Z rail</td></tr>
+<tr><td>LB / RB</td><td>Category: Everything · Games · Movies · TV (counts on the tabs)</td></tr>
+<tr><td>LT / RT</td><td>Previous / next letter that exists (rail highlights it)</td></tr>
+<tr><td>Y</td><td>Search: full-screen keyboard, results update live; physical keyboard types straight in</td></tr>
+<tr><td>X</td><td>Mark: Favorite · Backlog · Done (Done only for movies/episodes)</td></tr>
+<tr><td>View / Menu</td><td>Cycle sort / cycle size</td></tr>
+<tr><td>A / B</td><td>Play / back</td></tr></table>
+<h3>Mouse &amp; keyboard</h3><p>Every chip, tab, letter and hint is clickable; typing on the Search screen goes into the field; 1/2 and Q/E map to triggers and bumpers in the mockup.</p>
+<h3>Trade-offs</h3><p>Least “console-themed” of the seven: it looks like a tool. Small titles at 10 per row (still ≥ caption size). Scales best: 200+ titles stay two presses away (letter + a few moves).</p>`);
+</script>
+</body>
+</html>

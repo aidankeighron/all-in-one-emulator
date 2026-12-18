@@ -300,14 +300,34 @@ fn progress(app: &App, job_id: &str, run: u64, received: u64, rate: u64, active:
     app.emit("transfer.progress", v);
 }
 
-/// Is `p` a `.part` file inside one of Node's registered roots (also after resolving its parent's symlinks)?
+/// `p` with symlinks (and on Windows the `\\?\` form) resolved: the deepest existing ancestor is canonicalized and the
+/// rest is appended as is. Both sides of a root comparison go through this, so they are always in the same form.
+fn canonical_lenient(p: &Path) -> PathBuf {
+    let mut rest: Vec<std::ffi::OsString> = vec![];
+    let mut cur = p;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(cur) {
+            return rest.iter().rev().fold(real, |acc, c| acc.join(c));
+        }
+        match (cur.parent(), cur.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                cur = parent;
+            }
+            _ => return p.to_path_buf(),
+        }
+    }
+}
+
+/// Is `p` a `.part` file inside one of Node's registered roots? Only canonical forms are compared (`roots` are stored
+/// canonical, and Node sends the plain path), so Windows `\\?\C:\..` roots and symlinked folders both work.
 fn part_path_ok(roots: &[PathBuf], p: &Path) -> bool {
     if p.extension().and_then(|e| e.to_str()) != Some("part") || roots.is_empty() {
         return false;
     }
     let Some(parent) = p.parent() else { return false };
-    let real_parent = std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
-    roots.iter().any(|r| p.starts_with(r) && real_parent.starts_with(r)) && std::fs::symlink_metadata(p).map(|m| !m.file_type().is_symlink()).unwrap_or(true)
+    let real_parent = canonical_lenient(parent);
+    roots.iter().any(|r| real_parent.starts_with(canonical_lenient(r))) && std::fs::symlink_metadata(p).map(|m| !m.file_type().is_symlink()).unwrap_or(true)
 }
 
 pub fn call(app: &Arc<App>, method: &str, p: &Value) -> Result<Value, CallError> {
@@ -790,4 +810,46 @@ fn cancel_job(app: &App, job_id: &str) -> Option<()> {
     let j = m.jobs.get(job_id)?;
     let _ = j.cancel.send(true);
     Some(())
+}
+
+#[cfg(test)]
+mod part_path_tests {
+    use super::*;
+
+    #[test]
+    fn part_path_is_checked_on_canonical_forms() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        std::fs::create_dir_all(real.join("snes")).unwrap();
+        // roots are stored canonical (`\\?\C:\...` on Windows), Node sends the plain path
+        let roots = vec![std::fs::canonicalize(&real).unwrap()];
+        assert!(part_path_ok(&roots, &real.join("snes").join("a.sfc.part")));
+        // a folder that does not exist yet is judged by its nearest existing parent
+        assert!(part_path_ok(&roots, &real.join("new").join("deeper").join("a.sfc.part")));
+        // not a .part, no roots, outside the root, a sibling that merely shares the prefix, `..` escapes
+        assert!(!part_path_ok(&roots, &real.join("snes").join("a.sfc")));
+        assert!(!part_path_ok(&[], &real.join("a.part")));
+        assert!(!part_path_ok(&roots, &tmp.path().join("other").join("a.part")));
+        std::fs::create_dir_all(tmp.path().join("real-evil")).unwrap();
+        assert!(!part_path_ok(&roots, &tmp.path().join("real-evil").join("a.part")));
+        assert!(!part_path_ok(&roots, &real.join("..").join("other").join("a.part")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_root_works_but_a_link_out_of_the_root_does_not() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let roots = vec![std::fs::canonicalize(&real).unwrap()];
+        assert!(part_path_ok(&roots, &link.join("a.part")), "a path through a symlinked root folder");
+        std::os::unix::fs::symlink(&outside, real.join("escape")).unwrap();
+        assert!(!part_path_ok(&roots, &real.join("escape").join("a.part")), "a folder inside the root that links outside it");
+        std::os::unix::fs::symlink(outside.join("x"), real.join("b.part")).unwrap();
+        assert!(!part_path_ok(&roots, &real.join("b.part")), "the .part itself is a symlink");
+    }
 }

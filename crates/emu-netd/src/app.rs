@@ -1,5 +1,6 @@
 //! netd state and the control methods (S5 part): identity, profile, group, pairing sessions.
 
+use crate::farewell::{self, Parting};
 use crate::{log, mdns, mesh, net, testlan, Args};
 use emu_core::group::{DeviceRecord, Group, GroupState};
 use emu_core::hlc::Clock;
@@ -50,6 +51,8 @@ pub struct State {
     pub my_addrs: Vec<String>,
     advertised: Option<String>,
     mdns: Option<mdns::Mdns>,
+    /// This device left a group and some members have not heard it yet (see farewell.rs).
+    parting: Option<Parting>,
 }
 
 pub struct App {
@@ -142,6 +145,7 @@ impl App {
         }
         let mut clock = Clock::new(if device_id.is_empty() { "x" } else { &device_id });
         let group = if identity.is_some() { load_group(&identity_dir) } else { None };
+        let parting = if identity.is_some() { farewell::load(&identity_dir) } else { None };
         if let Some(h) = group.as_ref().and_then(|g| g.max_hlc()) {
             let _ = clock.observe(h, u64::MAX / 2);
         }
@@ -167,6 +171,7 @@ impl App {
             my_addrs: vec![],
             advertised: None,
             mdns: None,
+            parting,
         };
         let test = if test_lan.is_some() { mesh::TestOpts::from_env() } else { mesh::TestOpts::default() };
         let mesh = mesh::Mesh::open(&args.config_dir, test);
@@ -209,13 +214,32 @@ impl App {
         (wall_ms() as i64).saturating_add(self.mesh.test.clock_offset_ms).max(0) as u64
     }
 
-    /// Group ops received over sync/1: merge, save, observe their HLCs, tell Node. Returns how many were new.
+    /// Group ops received over sync/1: merge, save, observe their HLCs, tell Node. Returns how many were new. The merge
+    /// (which evaluates the whole log) runs on a copy without holding the main lock; if the group changed meanwhile it
+    /// is done again under the lock.
     pub fn merge_group_ops(&self, ops: Vec<emu_core::group::GroupOp>) -> usize {
         let wall = wall_ms();
+        let Some(mut copy) = self.lock().group.clone() else { return 0 };
+        let stamp = |g: &Group| (g.group_id().to_string(), g.ops().len(), g.pending_count(), g.heads().to_vec());
+        let before_stamp = stamp(&copy);
+        let mut before: std::collections::HashSet<String> = copy.removed().into_iter().collect();
+        let (mut added, mut refused) = copy.merge(&ops, Some(wall));
+        if added == 0 && copy.pending_count() == before_stamp.2 {
+            if refused > 0 {
+                log::line("warn", &format!("{refused} group ops from a peer were refused"));
+            }
+            return 0;
+        }
         let mut st = self.lock();
         let Some(g) = st.group.as_mut() else { return 0 };
-        let before: std::collections::HashSet<String> = g.removed().into_iter().collect();
-        let (added, refused) = g.merge(&ops, Some(wall));
+        if stamp(g) == before_stamp {
+            *g = copy;
+        } else {
+            before = g.removed().into_iter().collect();
+            let before_len = g.ops().len();
+            refused = g.merge(&ops, Some(wall)).1;
+            added = g.ops().len() - before_len;
+        }
         if refused > 0 {
             log::line("warn", &format!("{refused} group ops from a peer were refused"));
         }
@@ -421,6 +445,11 @@ impl App {
                 NOut::Joined(g) => {
                     if let Some(h) = g.max_hlc() {
                         let _ = st.clock.observe(h, wall_ms());
+                    }
+                    // Joined the group it once left: its new log holds the leave, nothing more to tell.
+                    if st.parting.as_ref().is_some_and(|p| p.group_id == g.group_id()) {
+                        st.parting = None;
+                        farewell::save(&self.identity_dir, None);
                     }
                     st.group = Some(*g);
                     self.save_group(st);
@@ -669,8 +698,23 @@ impl App {
                 let wall = wall_ms();
                 let me = st.device_id.clone();
                 let State { identity, group, clock, .. } = &mut *st;
-                // Sign our own remove (others learn it by gossip in S6), then forget the group.
-                let _ = group.as_mut().unwrap().remove(identity.as_ref().unwrap(), clock, wall, &me, None);
+                let g = group.as_mut().unwrap();
+                // Sign our own remove, keep it (with its past) for the members still to tell, then forget the group.
+                // Members keep dialling this device; farewell.rs answers them with the leave (see net.rs).
+                let mut parting = None;
+                if g.is_member(&me) {
+                    let tell: Vec<String> = g.members().into_iter().map(|m| m.device_id).filter(|d| *d != me).collect();
+                    match g.leave(identity.as_ref().unwrap(), clock, wall) {
+                        Ok(_) => parting = Some(Parting { group_id: g.group_id().to_string(), ops: g.removal_proof(&me), tell }),
+                        Err(e) => {
+                            log::line("warn", &format!("could not sign the leave: {e}"));
+                        }
+                    }
+                }
+                if let Some(p) = parting {
+                    farewell::save(&self.identity_dir, Some(&p));
+                    st.parting = (!p.tell.is_empty()).then_some(p);
+                }
                 st.group = None;
                 self.save_group(&st);
                 log::line("info", "this device left its group");
@@ -868,6 +912,24 @@ impl App {
     pub fn is_member(&self, device_id: &str) -> bool {
         let st = self.lock();
         st.group.as_ref().is_some_and(|g| g.is_member(device_id) && g.is_member(&st.device_id))
+    }
+
+    /// A member of the group this device left that has not been told yet: the leave to send it.
+    pub fn parting_for(&self, device_id: &str) -> Option<Parting> {
+        let st = self.lock();
+        st.parting.as_ref().filter(|p| p.tell.iter().any(|d| d == device_id)).cloned()
+    }
+
+    /// `device_id` got the leave.
+    pub fn parting_told(&self, device_id: &str) {
+        let mut st = self.lock();
+        if let Some(p) = st.parting.as_mut() {
+            p.tell.retain(|d| d != device_id);
+            farewell::save(&self.identity_dir, Some(p));
+            if p.tell.is_empty() {
+                st.parting = None;
+            }
+        }
     }
 
     /// For a device our group removed (and only while this device is a member): the signed ops that prove the

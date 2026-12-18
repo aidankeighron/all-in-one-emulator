@@ -251,9 +251,18 @@ async function installFirmware({ dataRoot, source, label = '', statusFile = null
             count = await extractZipNca(source, nca, temp);
         }
     } catch (e) { fs.rmSync(temp, { recursive: true, force: true }); throw e; }
-    fs.rmSync(bak, { recursive: true, force: true });
-    if (fs.existsSync(registered)) fs.renameSync(registered, bak);
-    fs.renameSync(temp, registered);
+    // Swap in the new firmware. If any step fails (a file lock on Windows, say) the old firmware goes back where it was.
+    const hadOld = fs.existsSync(registered);
+    let movedOld = false;
+    try {
+        fs.rmSync(bak, { recursive: true, force: true });
+        if (hadOld) { fs.renameSync(registered, bak); movedOld = true; }
+        fs.renameSync(temp, registered);
+    } catch (e) {
+        if (movedOld && !fs.existsSync(registered)) { try { fs.renameSync(bak, registered); } catch { /* the old firmware stays in the backup folder */ } }
+        fs.rmSync(temp, { recursive: true, force: true });
+        throw Object.assign(new Error(`Could not put the new firmware in place: ${e.message}`), { code: 'swap_failed', cause: e });
+    }
     if (statusFile) writeStatus(statusFile, { firmwareVersion: label || null, versionSource: label ? 'label' : null });
     return { installed: registered, ncaCount: count };
 }

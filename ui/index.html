@@ -26,7 +26,7 @@
             --wii-blue: #3ab4f2;
             --wii-blue-deep: #2c9fe0;
             --wii-blue-glow: rgba(58, 180, 242, 0.55);
-            --wii-gray: #8a9199;
+            --wii-gray: #5f6a73;
             --wii-edge: #d6dce2;
         }
 
@@ -218,7 +218,7 @@
         .unwatched-badge { position: absolute; top: 9px; right: 40px; min-width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 12px; background: #e0312c; color: #fff; font-weight: 800; font-size: 13px; z-index: 3; padding: 0 6px; }
         .tile-progress { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; z-index: 3; }
         .tile-progress i { display: block; height: 100%; background: #fff; }
-        .badge-wii { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .badge-wii { background: linear-gradient(to bottom, #1c78ba, #14639a); }
         .badge-gamecube { background: linear-gradient(to bottom, #8a63c9, #5b3a9c); }
         .badge-switch { background: linear-gradient(to bottom, #f0525c, #d0222e); }
         .badge-empty { background: transparent; }
@@ -234,11 +234,11 @@
         /* Static ROM validation warning/error badge and hover/focus tooltip */
         .validation-badge {
             position: absolute;
-            top: 9px;
-            right: 44px;
+            top: 36px;
+            right: 8px;
             z-index: 7;
-            width: 28px;
-            height: 28px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -390,7 +390,7 @@
             letter-spacing: 0.6px; text-transform: uppercase; color: #fff; background: linear-gradient(to bottom, #9aa5af, #75818c);
             white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
         }
-        .pill.bt { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); }
+        .pill.bt { background: linear-gradient(to bottom, #1c78ba, #14639a); }
         .pad-roles { font-size: 11px; font-weight: 700; color: var(--tx-7b848c); text-align: center; line-height: 1.35; min-height: 4.1em; position: relative; z-index: 3; width: 100%; }
         .pad-roles .role { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .pad-roles .role.first { color: var(--wii-blue-deep); font-weight: 800; }
@@ -429,7 +429,7 @@
             .pad-roles .role:nth-child(n+3) { display: none; }
             .pad-leds i { width: 9px; height: 9px; }
         }
-        .pad-hint { font-size: 12px; color: #9aa2a9; text-align: center; position: relative; z-index: 3; margin: auto 0; }
+        .pad-hint { font-size: 12px; color: var(--tx-8a9199); text-align: center; position: relative; z-index: 3; margin: auto 0; }
 
         /* Bottom Control Bar: white platform with a curved top edge */
         .bottom-bar {
@@ -557,7 +557,7 @@
         .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
         .tab { font: inherit; font-weight: 800; font-size: 14px; padding: 7px 16px; border-radius: 18px; border: 2px solid var(--wii-edge); background: var(--bg-ffffff); color: var(--tx-6b747c); cursor: pointer; }
         .tab:hover { border-color: var(--wii-blue); color: var(--wii-blue-deep); }
-        .tab.active { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); border-color: #2c9fe0; color: #fff; }
+        .tab.active { background: linear-gradient(to bottom, #1c78ba, #14639a); border-color: #2c9fe0; color: #fff; }
         .tab-pane[hidden] { display: none; }
         .wifi-details { margin: 6px 0 10px; padding: 10px 12px; max-height: 150px; overflow: auto; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-break: break-all; border-radius: 10px; background: var(--bg-f3f6f8); color: var(--tx-6b747c); }
         .panel { min-height: 440px; }
@@ -680,7 +680,7 @@
         .dd-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 4px 0; padding: 10px 18px; border-radius: 22px; border: 2px solid var(--wii-edge); background: linear-gradient(to bottom, var(--bg-ffffff), var(--bg-eef2f6)); font-size: 15px; font-weight: 800; color: var(--tx-4a5258); cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
         .dd-item.cur { color: var(--wii-blue-deep); border-color: var(--bd-9bd4f2); }
         .dd-item.cur::after { content: "✓"; font-weight: 800; }
-        .dd-item.on { color: #fff; border-color: #2c9fe0; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); transform: scale(1.03); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 16px var(--wii-blue-glow); }
+        .dd-item.on { color: #fff; border-color: #2c9fe0; background: linear-gradient(to bottom, #1c78ba, #14639a); transform: scale(1.03); box-shadow: 0 0 0 3px rgba(58, 180, 242, 0.35), 0 0 16px var(--wii-blue-glow); }
         .dd-item.off { opacity: .4; cursor: default; }
         .sel.pad-focus, .pl-foot .btn.pad-focus, .mp-actions .btn.pad-focus, .mp-item.pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
         .pl-head, .pl-row { display: grid; grid-template-columns: 124px 1.3fr 1fr 1fr 1fr; gap: 10px; align-items: center; }
@@ -729,7 +729,7 @@
         .pair-buttons .btn.pad-focus { outline: 3px solid var(--wii-blue); outline-offset: 2px; box-shadow: 0 0 14px var(--wii-blue-glow); }
         #controller-status { cursor: pointer; }
         .pad-card.connect { border: 3px dashed var(--bd-9bd4f2); background: rgba(var(--glass-rgb), 0.55); justify-content: center; text-align: center; cursor: pointer; }
-        .pad-card.connect .plus { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); color: #fff; display: flex; align-items: center; justify-content: center; }
+        .pad-card.connect .plus { width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(to bottom, #1c78ba, #14639a); color: #fff; display: flex; align-items: center; justify-content: center; }
         .pad-card.connect .pad-name { color: var(--wii-blue-deep); }
         .pad-card.connect.selected { border-style: solid; }
         .guide-dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
@@ -767,7 +767,7 @@
             box-shadow: 0 0 14px var(--wii-blue-glow);
         }
 
-        .btn.primary { background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); border-color: #2c9fe0; color: #fff; }
+        .btn.primary { background: linear-gradient(to bottom, #1c78ba, #14639a); border-color: #2c9fe0; color: #fff; }
 
         .emu-row {
             display: flex;
@@ -825,7 +825,7 @@
         body.on-pads .pad-hints { display: flex; }
         .pad-hints .chip { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 800; color: var(--tx-4a5258); cursor: pointer; white-space: nowrap; }
         .pad-hints .chip.dim { color: var(--tx-8a9199); font-weight: 700; cursor: default; }
-        .pad-hints kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px; font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(to bottom, #5cc6fa, #2c9fe0); box-shadow: 0 2px 4px rgba(44, 159, 224, 0.4); }
+        .pad-hints kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px; font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(to bottom, #1c78ba, #14639a); box-shadow: 0 2px 4px rgba(44, 159, 224, 0.4); }
         .pad-hints .chip.dim kbd { background: linear-gradient(to bottom, #b9c2ca, #98a3ad); box-shadow: none; }
         #pad-picker { position: fixed; opacity: 0; pointer-events: none; }
 
@@ -937,7 +937,7 @@
         .channel-remote { background: linear-gradient(to bottom, var(--bg-f7fafc) 0%, var(--bg-edf2f6) 100%); border-style: dashed; }
         .channel-remote .channel-title { opacity: 0.75; }
         .remote-dl { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 3;
-            background: linear-gradient(to bottom, #5cc6fa, #1a78b8); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+            background: linear-gradient(to bottom, #1c78ba, #14639a); color: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
         .remote-dl svg { width: 18px; height: 18px; }
         .remote-note { color: var(--tx-14659a); }
 
@@ -992,10 +992,10 @@
             --tx-4f5860: #4f5860;
             --tx-5d666e: #5d666e;
             --tx-6b3b00: #6b3b00;
-            --tx-6b747c: #6b747c;
-            --tx-7b848c: #7b848c;
+            --tx-6b747c: #55606a;
+            --tx-7b848c: #55606a;
             --tx-8a1a14: #8a1a14;
-            --tx-8a9199: #8a9199;
+            --tx-8a9199: #5f6a73;
             --tx-c0762a: #c0762a;
             --tx-e0a820: #e0a820;
             --tx-f2b01e: #f2b01e;
@@ -1048,7 +1048,7 @@
             --tx-6b747c: #969da4;
             --tx-7b848c: #889097;
             --tx-8a1a14: #ee8f8a;
-            --tx-8a9199: #848c94;
+            --tx-8a9199: #a6b0b8;
             --tx-c0762a: #db9c5c;
             --tx-e0a820: #e4b440;
             --tx-f2b01e: #f2b326;
@@ -1065,11 +1065,12 @@
         :root[data-theme="dark"] .toast, :root[data-theme="dark"] .dd { color: #dbe3ea; }
 </style>
     <link rel="stylesheet" href="/assets/wii-menu.css">
+    <link rel="stylesheet" href="/assets/redesign.css">
 </head>
 <body>
 
     <div class="top-bar">
-        <div class="system-title"><span id="category-pill"><span id="page-title">Games</span><select id="category-select" tabindex="-1" aria-label="Category"></select></span><small id="category-hint">LT / RT</small><small id="page-sub"></small></div>
+        <div class="system-title"><button type="button" class="mode-bubble" id="mode-bubble" aria-label="Switch between Games and Media"><span id="mode-name">Games</span><kbd class="kc" id="mode-key">LT / RT</kbd></button><small id="page-sub"></small></div>
         <div class="controller-status" id="controller-status">No controller detected</div>
     </div>
 
@@ -1081,6 +1082,7 @@
         <div class="wii-grid" id="channel-grid">
             <!-- channels or controller cards rendered here -->
         </div>
+        <div class="media-home" id="media-home" style="display:none"></div>
 
         <div class="page-arrow right" id="next-page" onclick="goPage(page + 1)" title="Next page (RB)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
@@ -1096,8 +1098,8 @@
                     <stop offset="100%" stop-color="var(--wii-dock-fill-bottom)"/>
                 </linearGradient>
             </defs>
-            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
-            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,46 495,46 L 945,46 C 1052,46 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,38 495,38 L 945,38 C 1052,38 1095,10 1195,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
+            <path class="dock-default-shape" d="M 0,10 L 245,10 C 345,10 388,38 495,38 L 945,38 C 1052,38 1095,10 1195,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
             <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10 L 1440,118 L 0,118 Z" fill="url(#wiiDockGrad)"/>
             <path class="dock-pads-shape" d="M 0,10 L 230,10 C 300,10 330,16 390,16 L 1050,16 C 1110,16 1140,10 1210,10 L 1440,10" fill="none" stroke="var(--wii-dock-rim)" stroke-width="2.5"/>
         </svg>
@@ -1136,6 +1138,8 @@
         </div>
     </div>
 
+    <div id="settings2" aria-label="Settings"></div>
+
     <div class="overlay" id="settings-overlay" style="z-index:57" onclick="if (event.target === this) closeSettings()">
         <div class="panel">
             <div class="settings-head">
@@ -1143,144 +1147,10 @@
                     <h2>Settings</h2>
                 </div>
                 <div class="tabs" role="tablist" aria-label="Settings sections">
-                    <button class="tab active" role="tab" data-tab="games" onclick="setTab('games')">Games</button>
-                    <button class="tab" role="tab" data-tab="general" onclick="setTab('general')">Sound &amp; controls</button>
                     <button class="tab" role="tab" data-tab="mappings" onclick="setTab('mappings')">Mappings</button>
-                    <button class="tab" role="tab" data-tab="library" onclick="setTab('library')">Game library</button>
-                    <button class="tab" role="tab" data-tab="movies" onclick="setTab('movies')">Movies</button>
-                    <button class="tab" role="tab" data-tab="system" onclick="setTab('system')">System</button>
                 </div>
             </div>
 
-            <div class="tab-pane" data-pane="games">
-                <section class="set-card wide">
-                <h3>Switch keys and firmware</h3>
-                <div class="row">
-                    <span style="flex:1">Switch games need your console's keys and firmware. Add your own files, or get them from another of your devices.</span>
-                    <button class="btn primary" onclick="closeSettings(); KeysUI.show()">Open</button>
-                </div>
-                <div class="row"><span style="flex:1"><b>Keys checks</b></span><button class="btn" onclick="fixitLoad()">Check again</button></div>
-                <div id="keys-checks"></div>
-                </section>
-                <section class="set-card wide">
-                <h3>ROMs folder</h3>
-                <div class="row">
-                    <input type="text" id="roms-dir" spellcheck="false">
-                    <button class="btn" id="open-roms-dir" onclick="openDataFolder('roms')" title="Open this folder in the file manager to drag games in">Open folder</button>
-                    <button class="btn" id="browse-button" onclick="browseRomsDir()" title="Pick another folder to keep games in">Change folder</button>
-                    <button class="btn primary" onclick="saveRomsDir()">Save</button>
-                </div>
-                <div class="folder-chips"><span>Console folders:</span><span id="folder-list" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span></div>
-                <div class="row import-row">
-                    <button class="btn" id="import-from-roms" onclick="openImportFromSettings()">Import…</button>
-                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
-                </div>
-                </section>
-
-                <section class="set-card wide">
-                <h3>Movies and shows folder</h3>
-                <div class="row">
-                    <input type="text" id="media-dir" spellcheck="false">
-                    <button class="btn" id="open-media-dir" onclick="openDataFolder('media')" title="Open this folder in the file manager to drag movies and shows in">Open folder</button>
-                    <button class="btn" id="browse-media-button" onclick="browseMediaDir()" title="Pick another folder to keep movies and shows in">Change folder</button>
-                    <button class="btn primary" onclick="saveMediaDir()">Save</button>
-                </div>
-                <div class="row import-row">
-                    <button class="btn" id="import-from-media" onclick="openImportFromSettings()">Import…</button>
-                    <span class="import-note">Watched folders, what is waiting to be imported, and recent imports</span>
-                </div>
-                </section>
-
-                <section class="set-card wide">
-                <h3>Emulators</h3>
-                <div id="flatpak-warning" class="notice" style="display:none">Needs Flatpak: run <code>sudo apt install flatpak</code>, then reopen the menu.</div>
-                <div id="windows-note" class="notice" style="display:none"></div>
-                <div id="emulator-list"></div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Smoother Switch games</div>
-                        <div class="desc">Ryujinx keeps built shaders and uses spare memory to avoid pauses. Stutter in a new area fades as you play.</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="switch-tuning-button" onclick="toggleSwitchTuning()">On</button>
-                    </div>
-                </div>
-                </section>
-            </div>
-
-            <div class="tab-pane" data-pane="general" hidden>
-                <section class="set-card">
-                <h3>Menu audio</h3>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Menu sounds</div>
-                        <div class="desc" id="sound-desc">Built-in Wii-inspired audio</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="sound-toggle-button" onclick="toggleSound()">On</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Effects volume</div>
-                        <div class="desc">Click, navigation, and launch sounds</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="sfx-volume-button" onclick="cycleVolume('sfxVolume')">Effects</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Music volume</div>
-                        <div class="desc">Background menu ambiance</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="music-volume-button" onclick="cycleVolume('musicVolume')">Music</button>
-                    </div>
-                </div>
-                </section>
-
-                <section class="set-card">
-                <h3>Controllers &amp; Look</h3>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Auto-configure before launch</div>
-                        <div class="desc">Write connected controllers into emulator configs automatically</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="auto-controllers-button" onclick="toggleAutoControllers()">On</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Pause hold · <span id="pause-hold-value">1.5 s</span></div>
-                        <div class="desc">Hold Back + Start while playing to pause</div>
-                    </div>
-                    <div class="slider-box">
-                        <input type="range" id="pause-hold" min="0" max="2" step="0.5" value="1.5" aria-label="Seconds to hold Back and Start">
-                        <div class="slider-ticks"><span>0</span><span>0.5</span><span>1</span><span>1.5</span><span>2 s</span></div>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Theme</div>
-                        <div class="desc" id="theme-desc">Follows this computer's setting.</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="theme-button" onclick="cycleTheme()">System</button>
-                    </div>
-                </div>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Launch in full screen</div>
-                        <div class="desc">Start full screen when the menu opens (press F11 anytime to toggle)</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="launch-fullscreen-button" onclick="toggleLaunchFullscreen()">Yes</button>
-                    </div>
-                </div>
-                </section>
-            </div>
 
             <div class="tab-pane maps-pane" data-pane="mappings" hidden>
                 <div class="mp-wrap settings-mp-wrap">
@@ -1292,204 +1162,9 @@
                 </div>
             </div>
 
-            <div class="tab-pane" data-pane="movies" hidden>
-                <section class="set-card wide">
-                    <div class="emu-row">
-                        <div class="info"><div class="name">TMDB key</div><div class="desc" id="tmdb-state">No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.</div></div>
-                        <button class="btn" id="tmdb-enter" onclick="tmdbEnterKey()">Enter key</button>
-                        <button class="btn" id="tmdb-remove" onclick="tmdbRemoveKey()" style="display:none">Remove key</button>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">Posters and episode names</div><div class="desc" id="tmdb-progress">Looks up each movie and show once and keeps the answer on this computer.</div></div>
-                        <button class="btn" onclick="tmdbFetch()">Fetch posters now</button>
-                        <button class="btn" onclick="PlayerUI.matches()">Fix matches</button>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">Autoplay next episode</div><div class="desc">After an episode ends, the next one starts after 10 seconds. B cancels.</div></div>
-                        <button class="btn" id="autoplay-toggle" onclick="toggleAutoplay()">On</button>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">About movie data</div><div class="desc">This product uses the TMDB API but is not endorsed or certified by TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noopener">themoviedb.org</a></div></div>
-                    </div>
-                    <div class="emu-row">
-                        <div class="info"><div class="name">Video checks</div><div class="desc">Whether movies can play and convert on this computer.</div></div>
-                        <button class="btn" onclick="fixitLoad()">Check again</button>
-                        <button class="btn" id="ffmpeg-locate" onclick="locateFfmpeg()" style="display:none">Locate ffmpeg…</button>
-                    </div>
-                    <div id="video-checks"></div>
-                </section>
-            </div>
-
-            <div class="tab-pane" data-pane="system" hidden>
-                <section class="set-card wide">
-                <h3>My devices</h3>
-                <div class="row">
-                    <span style="flex:1">Link your own computers and phone so they can share what you own. Nothing leaves your devices.</span>
-                    <button class="btn" onclick="closeSettings(); DownloadsUI.show()">Downloads</button>
-                    <button class="btn primary" id="btn-my-devices" onclick="closeSettings(); DevicesUI.show()">Open My devices</button>
-                </div>
-                <div class="row"><span style="flex:1"><b>Network checks</b></span><button class="btn" onclick="fixitLoad()">Check again</button></div>
-                <div id="network-checks"></div>
-                </section>
-                <section class="set-card wide">
-                <h3>Software &amp; Build</h3>
-                <div class="software-bar">
-                    <div class="build-grid">
-                        <div class="build-stat">
-                            <div class="build-stat-label">Version</div>
-                            <div class="build-stat-value" id="build-version">—</div>
-                        </div>
-                        <div class="build-stat">
-                            <div class="build-stat-label">Build Number</div>
-                            <div class="build-stat-value" id="build-number">—</div>
-                        </div>
-                        <div class="build-stat">
-                            <div class="build-stat-label">Build Date</div>
-                            <div class="build-stat-value" id="build-date">—</div>
-                        </div>
-                    </div>
-                    <div class="emu-row software-update-row">
-                        <div class="info">
-                            <div class="name" id="update-name">Updates</div>
-                            <div class="desc" id="update-desc">Checking for updates…</div>
-                        </div>
-                        <div class="setting-actions">
-                            <button class="btn" id="update-button" onclick="sysUpdate()" disabled>…</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="emu-row" id="update-tools" style="display:none">
-                    <div class="info"><div class="name">Update trouble?</div><div class="desc" id="update-tools-desc">Download the new version by hand, or copy the log and send it to be looked at.</div></div>
-                    <div class="setting-actions">
-                        <button class="btn" id="update-hand" style="display:none" onclick="updateByHand()">Download by hand</button>
-                        <button class="btn" onclick="updateShowLog()">Show log</button>
-                        <button class="btn" onclick="updateCopyLog()">Copy log</button>
-                    </div>
-                </div>
-                <textarea id="update-log" readonly style="display:none;width:100%;box-sizing:border-box;height:220px;font:12px/1.4 monospace;white-space:pre"></textarea>
-                <div class="emu-row">
-                    <div class="info"><div class="name">First-run setup</div><div class="desc">Games folder, controllers, emulators and install, step by step.</div></div>
-                    <div class="setting-actions"><button class="btn" onclick="closeSettings(); SetupUI.show()">Open</button></div>
-                </div>
-                <div id="update-job" class="notice" style="display:none;white-space:pre-line"></div>
-                </section>
-
-                <section class="set-card">
-                <h3>Power</h3>
-                <div class="power-row">
-                    <button class="btn" id="sys-restart" onclick="sysPower('restart')">Restart</button>
-                    <button class="btn" id="sys-sleep" onclick="sysPower('sleep')">Sleep</button>
-                    <button class="btn" id="sys-shutdown" onclick="sysPower('shutdown')">Shut down</button>
-                    <button class="btn" id="sys-quit" onclick="sysQuit()">Close menu</button>
-                </div>
-                <div class="emu-row" id="idle-row">
-                    <div class="info">
-                        <div class="name">When idle</div>
-                        <div class="desc" id="idle-desc"></div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="idle-action" onclick="idleCycle('action')">Off</button>
-                        <button class="btn" id="idle-minutes" onclick="idleCycle('minutes')">30 min</button>
-                    </div>
-                </div>
-                </section>
-
-                <section class="set-card">
-                <h3>Kiosk mode</h3>
-                <div class="emu-row" id="kiosk-row">
-                    <div class="info">
-                        <div class="name" id="kiosk-state"></div>
-                        <div class="desc" id="kiosk-desc"></div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="kiosk-button" onclick="sysKiosk()" disabled>…</button>
-                    </div>
-                </div>
-                <div id="kiosk-job" class="notice" style="display:none"></div>
-                <div id="kiosk-checks"></div>
-                </section>
-
-                <section class="set-card wide" id="wifi-card" style="display:none">
-                <div id="wifi-section" style="display:none">
-                    <h3>Wi-Fi</h3>
-                    <div class="emu-row">
-                        <div class="info">
-                            <div class="name">Status</div>
-                            <div class="desc" id="wifi-verdict">Checking…</div>
-                        </div>
-                        <div class="setting-actions">
-                            <button class="btn" id="wifi-more" onclick="wifiState.details = !wifiState.details; renderWifi()">Details</button>
-                            <button class="btn" id="wifi-check" onclick="wifiRefresh(true)">Check</button>
-                            <button class="btn primary" id="wifi-repair" onclick="wifiRepair()">Repair</button>
-                        </div>
-                    </div>
-                    <pre id="wifi-details" class="wifi-details" style="display:none"></pre>
-                    <div class="emu-row">
-                        <div class="info">
-                            <div class="name">Keep Wi-Fi working after sleep <span id="wifi-fix-state"></span></div>
-                        </div>
-                        <div class="setting-actions">
-                            <button class="btn" id="wifi-fix" onclick="wifiSleepFix()" disabled>…</button>
-                        </div>
-                    </div>
-                    <div id="wifi-job" class="notice" style="display:none"></div>
-                </div>
-                </section>
-            </div>
-
-            <div class="tab-pane" data-pane="library" hidden>
-                <section class="set-card wide">
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Share games between computers</div>
-                        <div class="desc">Stream your game library over your home network or Tailscale so another PC can browse and download games.</div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn primary" id="guide-button" onclick="openGuide()">How it works</button>
-                    </div>
-                </div>
-                </section>
-
-                <details class="set-card" id="legacy-sharing" style="padding:12px 16px">
-                <summary style="cursor:pointer"><b>Legacy sharing (old)</b></summary>
-                <div class="desc" style="margin:8px 0">Replaced by My devices. Still works until a later update removes it.</div>
-                <section class="set-card">
-                <h3>Host · Share this computer</h3>
-                <div class="emu-row">
-                    <div class="info">
-                        <div class="name">Share this computer's games</div>
-                        <div class="progress" id="share-status"></div>
-                    </div>
-                    <div class="setting-actions">
-                        <button class="btn" id="share-toggle-button" onclick="toggleShare()">Off</button>
-                    </div>
-                </div>
-                <div id="share-details" style="display:none;margin-top:8px">
-                    <div class="share-box">
-                        <div class="share-item"><div class="share-label">Address</div><div class="share-value" id="share-address"></div></div>
-                        <div class="share-item"><div class="share-label">Access key</div><div class="share-value key" id="share-key"></div></div>
-                        <button class="btn" onclick="newShareKey()">New key</button>
-                    </div>
-                    <div class="desc" style="margin-top:8px">Enter both on the other computer.</div>
-                </div>
-                </section>
-
-                <section class="set-card">
-                <h3>Client · Get games from another PC</h3>
-                <div class="setting-field-group">
-                    <div class="setting-field-label">Host address</div>
-                    <div class="row"><input type="text" id="remote-address" spellcheck="false" placeholder="e.g. 192.168.1.20:8765"><button class="btn" onclick="testRemote()">Test</button></div>
-                    <div class="setting-field-label">Access key</div>
-                    <div class="row"><input type="password" id="remote-key" spellcheck="false" placeholder="Access key"><button class="btn primary" onclick="saveRemote()">Save</button></div>
-                    <div class="desc" id="remote-status"></div>
-                </div>
-                </section>
-                </details>
-            </div>
-
             <div class="settings-foot">
                 <div class="settings-foot-meta">
-                    <span>LB / RB: switch sections</span>
+                    <span class="maps-hide">LB / RB: switch sections</span>
                     <span id="settings-build-summary"></span>
                 </div>
                 <button class="btn" onclick="closeSettings()">Close (B)</button>
@@ -1571,7 +1246,7 @@
         </div>
     </div>
 
-    <div class="overlay" id="guide-overlay" style="z-index:55" onclick="if (event.target === this) closeGuide()">
+    <div class="overlay" id="guide-overlay" style="z-index:58" onclick="if (event.target === this) closeGuide()">
         <div class="panel guide">
             <div class="eyebrow" id="guide-label"></div>
             <h2 id="guide-title" style="margin-top:4px"></h2>
@@ -1595,19 +1270,21 @@
     <script src="/assets/audio.js"></script>
     <script src="/assets/padart.js"></script>
     <script src="/assets/nav.js"></script>
+    <script src="/assets/mediahome.js"></script>
     <script src="/assets/importui.js"></script>
     <script src="/assets/devicesui.js"></script>
     <script src="/assets/downloadsui.js"></script>
     <script src="/assets/keysui.js"></script>
     <script>window.addEventListener('load', () => setTimeout(() => { if (window.DevicesUI) DevicesUI.watch(); }, 2000));</script>
+    <script src="/assets/settingsui.js"></script>
     <script src="/assets/playerlogic.js"></script>
     <script src="/assets/playerui.js"></script>
     <script src="/assets/setupui.js"></script>
     <script>
-        // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 4 x 3)
-        let COLUMNS = 4;
-        let CHANNELS_PER_PAGE = 12;
-        const TILE_W = 300, TILE_H = 190, GRID_GAP = 18;
+        // The games grid fills the window: as many columns and rows as fit tiles of a comfortable size (never fewer than 6 x 4)
+        let COLUMNS = 6;
+        let CHANNELS_PER_PAGE = 24;
+        const MIN_TILE_W = 270, MIN_TILE_H = 200, GRID_GAP = 20;
         const CONTROLLERS_PAGE = -1;          // the page to the left of the first games page
         const BOTTOM_BUTTONS = ['bb-rescan', 'bb-import', 'bb-settings'];
         const cols = () => onControllers() ? 4 : COLUMNS;
@@ -1615,7 +1292,87 @@
 
         let allGames = [];
         let categories = [];                  // from /api/games: [{id, name, type, ...}]
-        let categoryId = 'games';        // the category the grid shows (the Controllers page is page -1 of every category)
+        // The old settings code still writes text and states into these. They are not in the page any more: the new
+        // Settings reads them from here. (Ids that exist in the page win.)
+        const OLD_SETTINGS_NODES = {
+            'keys-checks': ['span'],
+            'roms-dir': ['input', {'type': 'text'}],
+            'folder-list': ['span'],
+            'media-dir': ['input', {'type': 'text'}],
+            'flatpak-warning': ['span'],
+            'windows-note': ['span'],
+            'emulator-list': ['span'],
+            'switch-tuning-button': ['button'],
+            'sound-desc': ['span'],
+            'sound-toggle-button': ['button'],
+            'sfx-volume-button': ['button'],
+            'music-volume-button': ['button'],
+            'auto-controllers-button': ['button'],
+            'pause-hold-value': ['span'],
+            'pause-hold': ['input', {'type': 'range', 'min': '0', 'max': '2', 'step': '0.5', 'value': '1.5'}],
+            'theme-desc': ['span'],
+            'theme-button': ['button'],
+            'launch-fullscreen-button': ['button'],
+            'tmdb-state': ['span'],
+            'tmdb-enter': ['button'],
+            'tmdb-remove': ['button'],
+            'tmdb-progress': ['span'],
+            'autoplay-toggle': ['button'],
+            'ffmpeg-locate': ['button'],
+            'video-checks': ['span'],
+            'network-checks': ['span'],
+            'build-version': ['span'],
+            'build-number': ['span'],
+            'build-date': ['span'],
+            'update-name': ['span'],
+            'update-desc': ['span'],
+            'update-button': ['button'],
+            'update-tools': ['span'],
+            'update-tools-desc': ['span'],
+            'update-hand': ['button'],
+            'update-log': ['textarea'],
+            'update-job': ['span'],
+            'sys-restart': ['button'],
+            'sys-sleep': ['button'],
+            'sys-shutdown': ['button'],
+            'sys-quit': ['button'],
+            'idle-desc': ['span'],
+            'idle-action': ['button'],
+            'idle-minutes': ['button'],
+            'kiosk-state': ['span'],
+            'kiosk-desc': ['span'],
+            'kiosk-button': ['button'],
+            'kiosk-job': ['span'],
+            'kiosk-checks': ['span'],
+            'wifi-card': ['span'],
+            'wifi-section': ['span'],
+            'wifi-verdict': ['span'],
+            'wifi-more': ['button'],
+            'wifi-repair': ['button'],
+            'wifi-details': ['span'],
+            'wifi-fix-state': ['span'],
+            'wifi-fix': ['button'],
+            'wifi-job': ['span'],
+            'share-status': ['span'],
+            'share-toggle-button': ['button'],
+            'share-details': ['span'],
+            'share-address': ['span'],
+            'share-key': ['span'],
+            'remote-address': ['input', {'type': 'text'}],
+            'remote-key': ['input', {'type': 'password'}],
+            'remote-status': ['span'],
+            'settings-build-summary': ['span']
+        };
+        const oldNodes = {};
+        const realGetById = document.getElementById.bind(document);
+        document.getElementById = id => {
+            const el = realGetById(id);
+            if (el || !OLD_SETTINGS_NODES[id]) return el;
+            if (!oldNodes[id]) { const [tag, attrs] = OLD_SETTINGS_NODES[id]; const n = document.createElement(tag); n.id = id; Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v)); oldNodes[id] = n; }
+            return oldNodes[id];
+        };
+        let categoryId = 'games';        // 'games' or 'movies' (Media): kept in step with homeMode for code that reads it
+        let homeMode = 'games';          // 'games' | 'media': what the home grid shows (the Controllers page is page -1 of Games)
         const navStorage = (() => { try { return window.localStorage; } catch { return null; } })();
         let navMemory = Nav.readMemory(navStorage);   // last category, and page + selected game per category
         let navReady = false;                 // the remembered category is applied after the first load; nothing is written before that
@@ -1625,7 +1382,7 @@
         let padProfiles = [];                 // the mappings: [{id, name, target, family}]
         let padJson = '';
         let page = 0;                         // CONTROLLERS_PAGE, or a games page
-        let zone = 'grid';                    // 'grid' | 'arrow-left' | 'arrow-right' | 'bottom' | 'category'
+        let zone = 'grid';                    // 'grid' | 'arrow-left' | 'arrow-right' | 'bottom' | 'mode'
         let selectedIndex = 0;                // within the grid on this page
         let bottomIndex = 0;
         let lastInputTime = 0;
@@ -1635,6 +1392,8 @@
         let gameRunning = false;
         let launchInFlight = false;
         let settingsOpen = false;
+        let settingsData = null, fixitData = [], libraryData = null, moviesHasKey = false, kioskData = null;   // what the new Settings screen reads
+        let settingsReturn = false;           // Mappings (the old editor) was opened from Settings: closing it goes back there
 
         // Clock Update
         function updateClock() {
@@ -1659,12 +1418,23 @@
         // ================= PAGES =================
         // Games you have fill the first pages; the ones only on the other computer start on a page of their own
         function gamePages() {
-            return Nav.pagesFor(Nav.itemsIn(categoryId, categories, allGames), CHANNELS_PER_PAGE);
+            if (homeMode === 'media') return mediaBuilt().pages;
+            return Nav.pagesFor(Nav.itemsForMode(homeMode, categories, allGames), CHANNELS_PER_PAGE);
+        }
+        // Media page: rows (Continue watching first) or shelves. See assets/mediahome.js
+        const mediaLayout = () => ((window.mediaPrefs || {}).layout === 'shelf' ? 'shelf' : 'rows');
+        function mediaBuilt() { return MediaHome.build(Nav.itemsForMode('media', categories, allGames), mediaLayout(), COLUMNS, CHANNELS_PER_PAGE); }
+        async function setMediaLayout(layout) {
+            window.mediaPrefs = { ...(window.mediaPrefs || {}), layout };
+            try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { layout } }) }); } catch { /* shown next time */ }
+            gridKey = null; page = 0; selectedIndex = 0;
+            if (homeMode === 'media') renderPage();
         }
         function pageCount() { return Math.max(1, gamePages().length); }
         function currentGame() { const p = gamePages()[page]; return p && p[selectedIndex]; }
         function onControllers() { return page === CONTROLLERS_PAGE; }
-        function hasLeft() { return page > CONTROLLERS_PAGE; }
+        function minPage() { return homeMode === 'games' ? CONTROLLERS_PAGE : 0; }   // Media has no Controllers page
+        function hasLeft() { return page > minPage(); }
         function hasRight() { return page < pageCount() - 1; }
 
         // How many tiles/cards on this page can be selected
@@ -1705,8 +1475,6 @@
                 romsDir = data.romsDir;
                 serverName = data.server ? data.server.name : '';
                 if (!navReady) applyRemembered();
-                const visible = Nav.visibleCategories(categories, allGames);
-                if (categories.length && !visible.some(c => c.id === categoryId)) { categoryId = 'games'; page = Math.min(page, 0); selectedIndex = 0; }
                 if (!restoreSelectedGamePath(selectedPath) && page >= pageCount()) {
                     page = 0;
                 }
@@ -1722,34 +1490,35 @@
         }
 
         function goPage(target) {
-            if (target < CONTROLLERS_PAGE || target >= pageCount()) return;
+            if (target < minPage() || target >= pageCount()) return;
             Sfx.play('page');
             page = target;
             selectedIndex = 0;
             renderPage(); // keeps focus on the arrow if it is still there, otherwise moves it to the grid
         }
 
-        // ---- Categories: LT / RT, the pill at the top, [ and ] ----
-        // Writes where we are (category, page, selected game) so the menu opens there next time. Not in the pause window.
+        // ---- Home modes: Games / Media. LT / RT, the bubble at the top, [ and ] ----
+        // Writes where we are (mode, page, selected game) so the menu opens there next time. Not in the pause window.
         function rememberNav() {
             if (!navReady || isPauseWindow) return;
+            navMemory.mode = homeMode;
             navMemory.category = categoryId;
             if (!onControllers()) {
                 const g = zone === 'grid' ? currentGame() : null;
-                const prev = navMemory.pages[categoryId];
-                navMemory.pages[categoryId] = { page, path: g ? g.path : (prev && prev.page === page ? prev.path : null) };
+                const prev = navMemory.pages[homeMode];
+                navMemory.pages[homeMode] = { page, path: g ? g.path : (prev && prev.page === page ? prev.path : null) };
             }
             clearTimeout(navTimer);
             navTimer = setTimeout(() => Nav.writeMemory(navStorage, navMemory), 500);
         }
 
-        // First load: open on the last category (if it still has anything) at its remembered page and game
+        // First load: open in the last mode at its remembered page and game
         function applyRemembered() {
             navReady = true;
             if (isPauseWindow) return;
-            const visible = Nav.visibleCategories(categories, allGames);
-            if (visible.some(c => c.id === navMemory.category)) categoryId = navMemory.category;
-            const mem = navMemory.pages[categoryId];
+            homeMode = navMemory.mode === 'media' ? 'media' : 'games';
+            categoryId = homeMode === 'media' ? 'movies' : 'games';
+            const mem = navMemory.pages[homeMode] || (homeMode === 'games' ? navMemory.pages.games : null);
             if (mem) {
                 page = Math.max(0, Math.min(mem.page | 0, pageCount() - 1));
                 selectedIndex = 0;
@@ -1757,14 +1526,15 @@
             }
         }
 
-        function switchCategory(id) {
-            if (!categories.some(c => c.id === id) || (id === categoryId && !onControllers())) return;
+        function toggleMode() {
+            if (isPauseWindow || gameRunning || settingsOpen) return;
             rememberNav();
-            categoryId = id;
+            homeMode = homeMode === 'games' ? 'media' : 'games';
+            categoryId = homeMode === 'media' ? 'movies' : 'games';
             page = 0;
             selectedIndex = 0;
             zone = 'grid';
-            const mem = navMemory.pages[id];
+            const mem = navMemory.pages[homeMode];
             if (mem) {
                 page = Math.max(0, Math.min(mem.page | 0, pageCount() - 1));
                 if (mem.path) restoreSelectedGamePath(mem.path);
@@ -1774,38 +1544,13 @@
             renderPage();
         }
 
-        function categoryStep(delta) {
-            const visible = Nav.visibleCategories(categories, allGames);
-            if (visible.length < 2 && !onControllers()) return;
-            switchCategory(Nav.stepCategory(visible, categoryId, delta));
+        function syncModeHeader() {
+            document.getElementById('mode-name').textContent = onControllers() ? 'Controllers' : (homeMode === 'media' ? 'Media' : 'Games');
+            const bubble = document.getElementById('mode-bubble');
+            bubble.classList.toggle('inert', isPauseWindow);
+            document.getElementById('mode-key').hidden = isPauseWindow || onControllers();
         }
-
-        function syncCategoryHeader() {
-            const select = document.getElementById('category-select');
-            const visible = Nav.visibleCategories(categories, allGames);
-            const key = visible.map(c => `${c.id}:${c.name}`).join('|');
-            if (select.dataset.key !== key) {
-                select.dataset.key = key;
-                select.innerHTML = visible.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
-            }
-            select.value = categoryId;
-            select.disabled = onControllers() || visible.length < 2;
-            const cat = categories.find(c => c.id === categoryId);
-            document.getElementById('category-hint').hidden = onControllers() || visible.length < 2;
-            return onControllers() ? 'Controllers' : (cat ? cat.name : 'Games');
-        }
-        document.getElementById('category-select').addEventListener('change', e => switchCategory(e.target.value));
-        {
-            const pill = document.getElementById('category-pill');
-            if (!isPauseWindowEarly()) pill.classList.add('category-pill');
-            pill.addEventListener('mousedown', e => {
-                const sel = document.getElementById('category-select');
-                if (!pill.classList.contains('category-pill') || sel.disabled || gameRunning || settingsOpen) return;
-                e.preventDefault();
-                if (dd.open && dd.sel === sel) ddClose(); else ddOpen(sel);
-            });
-        }
-        function isPauseWindowEarly() { return new URLSearchParams(location.search).get('pause') === '1'; }
+        document.getElementById('mode-bubble').addEventListener('click', () => { if (!onControllers()) toggleMode(); });
 
         // Centres the capital letters in each pill, whatever font is used. The letters' real ink height is measured,
         // the pill is sized to leave equal whole-pixel margins above and below, and the text is shifted so its
@@ -1843,8 +1588,8 @@
             const cs = getComputedStyle(box);
             const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
             const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-            const cols = Math.max(4, Math.min(8, Math.floor((w + GRID_GAP) / (TILE_W + GRID_GAP))));
-            const rows = Math.max(3, Math.min(6, Math.floor((h + GRID_GAP) / (TILE_H + GRID_GAP))));
+            const cols = Math.max(window.innerWidth < 1100 ? 5 : 6, Math.min(10, Math.floor((w + GRID_GAP) / (MIN_TILE_W + GRID_GAP))));
+            const rows = Math.max(4, Math.min(7, Math.floor((h + GRID_GAP) / (MIN_TILE_H + GRID_GAP))));
             if (cols === COLUMNS && rows * cols === CHANNELS_PER_PAGE) {
                 return false;
             }
@@ -1863,7 +1608,7 @@
         // seconds) and after other changes: when the tiles would be the same, they are kept. Rebuilt under a resting mouse,
         // the tile there lost its hover look and got it back a moment later: the flicker on the home screen.
         let gridKey = null;
-        const tilesKey = () => (onControllers() ? null : JSON.stringify([page, pageCount(), COLUMNS, CHANNELS_PER_PAGE,
+        const tilesKey = () => (onControllers() ? null : JSON.stringify([page, pageCount(), COLUMNS, CHANNELS_PER_PAGE, homeMode === 'media' ? mediaLayout() : '',
             (gamePages()[page] || []).map(g => [
                 g.path,
                 g.title,
@@ -1874,6 +1619,7 @@
                 g.lastPlayed || 0,
                 !!g.remote,
                 g.size || 0,
+                homeMode === 'media' ? [g.art, g.watched, g.unwatched, g.progress, g.resumeLabel] : 0,
                 g.validation ? `${g.validation.status}:${g.validation.code || ''}:${g.validation.reason || ''}` : ''
             ])]));
 
@@ -1895,33 +1641,127 @@
 
         function renderPage() {
             const grid = document.getElementById('channel-grid');
+            const mh = document.getElementById('media-home');
+            const media = homeMode === 'media' && !onControllers();
+            grid.style.display = media ? 'none' : '';
+            mh.style.display = media ? '' : 'none';
             const key = tilesKey();
-            if (key !== null && key === gridKey && grid.querySelector('.wii-channel')) {
+            if (key !== null && key === gridKey && !media && grid.querySelector('.wii-channel')) {
                 patchArt(grid);
                 ensureValidFocus();
                 renderFocus();
                 return;
             }
+            if (media && key === gridKey && mh.firstChild) { ensureValidFocus(); renderFocus(); return; }
             gridKey = key;
             grid.innerHTML = '';
+            if (media) {
+                mh.innerHTML = '';
+                renderMedia(mh);
+                syncModeHeader();
+                document.getElementById('page-sub').textContent = pageCount() > 1 ? `page ${page + 1} of ${pageCount()}` : '';
+                document.getElementById('prev-page').classList.toggle('hidden', !hasLeft());
+                document.getElementById('next-page').classList.toggle('hidden', !hasRight());
+                centerPills();
+                ensureValidFocus();
+                renderFocus();
+                return;
+            }
             grid.classList.toggle('pads', onControllers());
             if (onControllers()) { grid.style.gridTemplateColumns = grid.style.gridTemplateRows = grid.style.maxWidth = grid.style.maxHeight = ''; }
             else {
                 grid.style.gridTemplateColumns = `repeat(${COLUMNS}, 1fr)`;
                 grid.style.gridTemplateRows = `repeat(${CHANNELS_PER_PAGE / COLUMNS}, 1fr)`;
-                grid.style.maxWidth = `${COLUMNS * 420}px`;
-                grid.style.maxHeight = `${(CHANNELS_PER_PAGE / COLUMNS) * 300}px`;
+                grid.style.maxWidth = grid.style.maxHeight = 'none';
             }
 
             if (onControllers()) renderControllers(grid); else renderGames(grid);
 
-            document.getElementById('page-title').textContent = isPauseWindow ? 'Games' : syncCategoryHeader();
+            syncModeHeader();
             document.getElementById('page-sub').textContent = onControllers() ? '' : (pageCount() > 1 ? `page ${page + 1} of ${pageCount()}` : '');
             document.getElementById('prev-page').classList.toggle('hidden', !hasLeft());
             document.getElementById('next-page').classList.toggle('hidden', !hasRight());
             centerPills();
             ensureValidFocus();
             renderFocus();
+        }
+
+        // ---- Media page: rows of posters (Continue watching first) or a bookshelf ----
+        function mediaCardHtml(g) {
+            return `${starHtml(g)}
+                ${g.art ? `<img class="channel-art" src="${g.art}" alt="" draggable="false">` : ''}
+                ${g.resumeLabel ? `<span class="mh-ep">${escapeHtml(g.resumeLabel)}</span>` : ''}
+                ${g.unwatched && !g.resumeLabel ? `<span class="unwatched-badge" title="Unwatched episodes">${g.unwatched}</span>` : ''}
+                ${MediaHome.backlogOf(g) ? '<span class="mh-bl" title="Backlog"></span>' : ''}
+                ${g.progress ? `<div class="tile-progress"><i style="width:${Math.round(g.progress * 100)}%"></i></div>` : ''}
+                <div class="channel-title">${escapeHtml(g.title)}</div>`;
+        }
+        function wireMedia(el, g, idx) {
+            el.dataset.i = idx;
+            el.addEventListener('mouseenter', () => {
+                if (sheet.open || (window.PlayerUI && PlayerUI.open)) return;
+                if (zone !== 'grid' || selectedIndex !== idx) Sfx.play('move');
+                zone = 'grid'; selectedIndex = idx; renderFocus();
+            });
+            el.addEventListener('click', () => { zone = 'grid'; selectedIndex = idx; renderFocus(); openGame(allGames.find(x => x.path === g.path) || g); });
+            const star = el.querySelector('.fav-star');
+            if (star) star.addEventListener('click', e => { e.stopPropagation(); toggleFavorite(allGames.find(x => x.path === g.path) || g); });
+        }
+        function renderMedia(mh) {
+            const built = mediaBuilt();
+            const rows = built.rows[page] || [];
+            const layout = mediaLayout();
+            mh.className = `media-home ${layout}`;
+            if (!rows.length) {
+                mh.innerHTML = `<div class="empty-hint"><div>No movies or shows yet.<br>Put them in your Movies and Series folders, or watch a folder with Import.</div><button type="button" class="mh-import" id="mh-import">Import…</button></div>`;
+                document.getElementById('mh-import').addEventListener('click', () => { if (window.ImportUI) ImportUI.show(); });
+                return;
+            }
+            let idx = 0;
+            if (layout === 'rows') {
+                mh.style.setProperty('--mh-rows', CHANNELS_PER_PAGE / COLUMNS);
+                for (const r of rows) {
+                    const sec = document.createElement('div');
+                    sec.className = 'mh-sec';
+                    sec.innerHTML = `<div class="mh-label">${escapeHtml(r.label || '')}</div><div class="mh-row" style="grid-template-columns:repeat(${COLUMNS},1fr)"></div>`;
+                    const row = sec.querySelector('.mh-row');
+                    for (const g of r.items) {
+                        const el = document.createElement('div');
+                        el.className = `wii-channel mh-card st-${MediaHome.statusOf(g)} ${g.art ? 'has-art' : ''}`;
+                        el.dataset.path = g.path;
+                        el.innerHTML = mediaCardHtml(g);
+                        const img = el.querySelector('img.channel-art');
+                        if (img) img.addEventListener('error', () => { img.remove(); el.classList.remove('has-art'); });
+                        wireMedia(el, g, idx++);
+                        row.appendChild(el);
+                    }
+                    mh.appendChild(sec);
+                }
+            } else {
+                for (const label of ['Movies', 'Series']) {
+                    const r = rows.find(x => x.label === label);
+                    const sh = document.createElement('div');
+                    sh.className = 'mh-shelf';
+                    sh.innerHTML = `<div class="mh-label">${label}</div><div class="mh-books"></div><div class="shelf-board"></div>`;
+                    const books = sh.querySelector('.mh-books');
+                    if (!r) books.innerHTML = `<div class="mh-none">No ${label === 'Movies' ? 'movies' : 'shows'} yet</div>`;
+                    for (const g of (r ? r.items : [])) {
+                        const t = MediaHome.tone(g);
+                        const el = document.createElement('div');
+                        el.className = `mh-book st-${MediaHome.statusOf(g)}`;
+                        el.dataset.path = g.path;
+                        el.style.setProperty('--j', t.height); el.style.setProperty('--hue', t.hue);
+                        el.innerHTML = `<span class="b-spine">${escapeHtml(g.title)}</span>
+                            <span class="b-face">${g.art ? `<img class="b-cover" src="${g.art}" alt="" draggable="false">` : ''}<span class="b-name">${escapeHtml(g.title)}</span></span>
+                            ${starHtml(g)}${MediaHome.backlogOf(g) ? '<span class="mh-bl" title="Backlog"></span>' : ''}${g.progress ? `<div class="tile-progress"><i style="width:${Math.round(g.progress * 100)}%"></i></div>` : ''}`;
+                        const img = el.querySelector('img.b-cover');
+                        if (img) img.addEventListener('error', () => img.remove());
+                        wireMedia(el, g, idx++);
+                        books.appendChild(el);
+                    }
+                    mh.appendChild(sh);
+                }
+            }
         }
 
         function renderGames(grid) {
@@ -2096,8 +1936,7 @@
                     selectedIndex = Math.min(selectedIndex, Math.max(0, (pages[page] || []).length - 1));
                 }
                 zone = 'grid';
-                if (categories.length && !Nav.visibleCategories(categories, allGames).some(c => c.id === categoryId)) switchCategory('games');   // the category is now empty
-                if (categoryId === 'games' && at < 0) restoreSelectedGamePath(game.path);
+                                if (homeMode === 'games' && at < 0) restoreSelectedGamePath(game.path);
             }
             renderPage();
             const toastText = nextStatus === 'star'
@@ -2233,7 +2072,7 @@
                 const opts = g.items.map(it => optionHtml(it.value, it.label, it.value === current, it.off)).join('');
                 return g.head ? `<optgroup label="${escapeHtml(g.head)}">${opts}</optgroup>` : opts;
             }).join('');
-            const tile = document.querySelector('#channel-grid .wii-channel.selected') || document.getElementById('channel-grid');
+            const tile = document.querySelector('#channel-grid .wii-channel.selected, #media-home .selected') || document.getElementById('channel-grid');
             const r = tile.getBoundingClientRect();
             Object.assign(sel.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
             sel.onchange = () => { sel.onchange = null; onPick(sel.value); };
@@ -2662,17 +2501,19 @@
         function ensureValidFocus() {
             if (zone === 'arrow-left' && !hasLeft()) zone = 'grid';
             if (zone === 'arrow-right' && !hasRight()) zone = 'grid';
-            if (zone === 'category' && (onControllers() || isPauseWindow || document.getElementById('category-select').disabled)) zone = 'grid';
+            if (zone === 'mode' && (onControllers() || isPauseWindow)) zone = 'grid';
             if (zone === 'grid' && itemCount() === 0) zone = hasRight() ? 'arrow-right' : 'bottom';
             const n = itemCount();
             if (selectedIndex >= n) selectedIndex = Math.max(0, n - 1);
         }
 
         function renderFocus() {
-            const tiles = document.querySelectorAll('#channel-grid .wii-channel:not(.channel-empty)');
+            const mediaOn = homeMode === 'media' && !onControllers();
+            const tiles = document.querySelectorAll(mediaOn ? '#media-home [data-i]' : '#channel-grid .wii-channel:not(.channel-empty)');
             tiles.forEach((el, idx) => el.classList.toggle('selected', zone === 'grid' && idx === selectedIndex));
-            document.querySelectorAll('.page-arrow, .round-button, #category-pill').forEach(el => el.classList.remove('pad-focus'));
-            if (zone === 'category') document.getElementById('category-pill').classList.add('pad-focus');
+            if (mediaOn && zone === 'grid' && tiles[selectedIndex] && mediaLayout() === 'shelf') tiles[selectedIndex].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            document.querySelectorAll('.page-arrow, .round-button, #mode-bubble').forEach(el => el.classList.remove('pad-focus'));
+            if (zone === 'mode') document.getElementById('mode-bubble').classList.add('pad-focus');
             if (zone === 'arrow-left') document.getElementById('prev-page').classList.add('pad-focus');
             if (zone === 'arrow-right') document.getElementById('next-page').classList.add('pad-focus');
             if (zone === 'bottom') document.getElementById(BOTTOM_BUTTONS[bottomIndex]).classList.add('pad-focus');
@@ -2704,7 +2545,45 @@
             return best;
         }
 
+        // Media page: rows of different lengths (or two shelves); selectedIndex counts across them in order
+        function mediaMove(dir) {
+            const L = ((mediaBuilt().rows[page]) || []).map(r => r.items.length);
+            const n = itemCount();
+            const rowOf = i => { let c = i, r = 0; for (; r < L.length - 1 && c >= L[r]; r++) c -= L[r]; return r; };
+            const colOf = i => { let c = i; for (const l of L) { if (c < l) return c; c -= l; } return 0; };
+            const startOf = r => L.slice(0, r).reduce((a, b) => a + b, 0);
+            const toBottom = col => { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; };
+            if (zone === 'grid' && n) {
+                const res = MediaHome.move(L, selectedIndex, dir, mediaLayout() === 'shelf');
+                selectedIndex = res.idx;
+                if (res.out === 'up') zone = 'mode';
+                else if (res.out === 'down') toBottom(colOf(selectedIndex));
+                else if (res.out === 'right' && hasRight()) zone = 'arrow-right';
+                else if (res.out === 'left' && hasLeft()) zone = 'arrow-left';
+            } else if (zone === 'mode') {
+                if (dir === 'down' && n) { zone = 'grid'; selectedIndex = MediaHome.entry(L, 'top', colOf(selectedIndex)); }
+            } else if (zone === 'arrow-left' || zone === 'arrow-right') {
+                if (dir === 'down') { bottomIndex = zone === 'arrow-left' ? 0 : BOTTOM_BUTTONS.length - 1; zone = 'bottom'; }
+                else if ((dir === 'right' && zone === 'arrow-left') || (dir === 'left' && zone === 'arrow-right')) {
+                    zone = 'grid';
+                    const r = rowOf(selectedIndex);
+                    selectedIndex = startOf(r) + (dir === 'right' ? 0 : L[r] - 1);
+                }
+            } else if (zone === 'bottom') {
+                if (dir === 'left') bottomIndex = Math.max(0, bottomIndex - 1);
+                else if (dir === 'right') bottomIndex = Math.min(BOTTOM_BUTTONS.length - 1, bottomIndex + 1);
+                else if (dir === 'up') {
+                    if (n > 0) { zone = 'grid'; selectedIndex = MediaHome.entry(L, 'bottom', bottomColumn(bottomIndex)); }
+                    else if (hasRight()) zone = 'arrow-right';
+                    else if (hasLeft()) zone = 'arrow-left';
+                }
+            }
+            ensureValidFocus();
+            renderFocus();
+        }
+
         function moveWithinMenu(dir) {
+            if (homeMode === 'media' && !onControllers()) return mediaMove(dir);
             if (onControllers() && zone === 'grid' && padList.length && selectedIndex < padList.length) {
                 const cells = padCells();
                 const cell = cells[selectedIndex];
@@ -2750,9 +2629,9 @@
                     else { zone = 'bottom'; bottomIndex = BOTTOM_BUTTONS.findIndex((b, i) => bottomColumn(i) >= col); if (bottomIndex < 0) bottomIndex = BOTTOM_BUTTONS.length - 1; }
                 } else if (dir === 'up') {
                     if (selectedIndex - COLS >= 0) selectedIndex -= COLS;
-                    else if (!onControllers() && !isPauseWindow && !document.getElementById('category-select').disabled) zone = 'category';   // the pill at the top
+                    else if (!onControllers() && !isPauseWindow) zone = 'mode';   // the bubble at the top
                 }
-            } else if (zone === 'category') {
+            } else if (zone === 'mode') {
                 if (dir === 'down') zone = 'grid';
             } else if (zone === 'arrow-left' || zone === 'arrow-right') {
                 if (dir === 'down') { bottomIndex = zone === 'arrow-left' ? 0 : BOTTOM_BUTTONS.length - 1; zone = 'bottom'; }
@@ -2786,7 +2665,7 @@
             if (zone === 'arrow-left') return goPage(page - 1);
             if (zone === 'arrow-right') return goPage(page + 1);
             if (zone === 'bottom') return document.getElementById(BOTTOM_BUTTONS[bottomIndex]).click();
-            if (zone === 'category') return void ddOpen(document.getElementById('category-select'));
+            if (zone === 'mode') return toggleMode();
             if (onControllers()) return padAction('a');
             const game = currentGame();
             if (game) openGame(game);
@@ -2821,23 +2700,6 @@
             if (!synced || !synced.updated || !synced.updated.length) showToast('Refreshed');
         }
 
-        // Unzip any archives dropped in roms/ and refresh the grid
-        async function importRoms() {
-            const btn = document.getElementById('bb-import');
-            if (btn.classList.contains('busy')) return;
-            btn.classList.add('busy');
-            showToast('Importing ROMs...');
-            try {
-                const res = await fetch('/api/process-roms', { method: 'POST' });
-                const { ok, added, lines } = await res.json();
-                await loadGames();
-                const problem = (lines || []).find(l => /FAILED|Could not tell/.test(l));
-                showToast(ok ? `Import complete: ${added || 0} game(s) added` : (problem || 'Import finished with problems'));
-            } catch (err) {
-                showToast('Import failed');
-            }
-            btn.classList.remove('busy');
-        }
 
         async function launchGame(game) {
             if (gameRunning || launchInFlight) {
@@ -2861,7 +2723,7 @@
                 else if (body.error === 'not_installed') {
                     Sfx.play('error');
                     showToast(`${body.message}. Install it from Settings.`);
-                    openSettings();
+                    openSettings('emulators');
                 }
                 else if (body.error === 'busy') {
                     let statusRunning = false;
@@ -2968,7 +2830,7 @@
         let gridShift = 0;
         // Slides the grid up so the selected game stays above the sheet (and back down when it closes)
         function setSheetHeight() {
-            const grid = document.getElementById('channel-grid');
+            const grid = document.getElementById(homeMode === 'media' && !onControllers() ? 'media-home' : 'channel-grid');
             let shift = 0;
             const openSheet = document.querySelector('.sheet.open');      // the save sheet, or the movie/show start sheet (playerui.js)
             if (openSheet) {
@@ -3285,7 +3147,7 @@
                 closeSheet();
                 Sfx.play('error');
                 showToast(`${r.body.message}. Install it from Settings.`);
-                openSettings();
+                openSettings('emulators');
             } else if (r.body.error === 'missing') {
                 closeSheet();
                 Sfx.play('error');
@@ -3565,6 +3427,7 @@
 
         // ---- Settings > Game library ----
         function renderLibrary(l) {
+            libraryData = l;
             const sh = l.sharing;
             document.getElementById('share-toggle-button').textContent = sh.enabled ? 'On' : 'Off';
             // New installs cannot turn the old share on; it only stays switchable while it is already on
@@ -3623,9 +3486,28 @@
         }
 
         // ================= SETTINGS =================
-        async function openSettings(initialTab = 'games') {
+        // Settings is the new screen (settingsui.js). Old tab names still work for callers: 'mappings' opens the old
+        // Mappings editor on its own (it keeps its own screen, and closing it returns here); 'library' is the share page.
+        const SETTINGS_PAGE = { games: 'home', general: 'sound', library: 'share', movies: 'movies', system: 'system' };
+        async function openSettings(initialTab = 'home') {
+            if (initialTab === 'mappings') return openLegacySettings('mappings');
             Sfx.play('open');
             settingsOpen = true;
+            SettingsUI.open(SETTINGS_PAGE[initialTab] || initialTab);
+            refreshSettings(); moviesRefresh(); fixitLoad();
+            sysRefresh().then(() => { if (sys.data && sys.data.platform !== 'win32') wifiRefresh(false); });
+        }
+        function openMapsFromSettings() {
+            settingsReturn = true;
+            SettingsUI.hide();
+            openLegacySettings('mappings');
+        }
+        function legacyOpen() { return document.getElementById('settings-overlay').classList.contains('open'); }
+        async function openLegacySettings(initialTab = 'mappings') {
+            Sfx.play('open');
+            settingsOpen = true;
+            document.getElementById('settings-overlay').classList.add('maps-only');
+            document.querySelector('#settings-overlay .settings-title-group h2').textContent = 'Mappings';
             setTab(TABS.includes(initialTab) ? initialTab : 'games', true);
             document.getElementById('settings-overlay').classList.add('open');
             await refreshSettings();
@@ -3686,6 +3568,7 @@
                 const d = await (await fetch('/api/settings')).json();
                 window.mediaPrefs = d.media || { autoplayNext: true };
                 const has = !!(d.tmdb && d.tmdb.hasKey);
+                moviesHasKey = has;
                 document.getElementById('tmdb-state').textContent = has ? 'Key saved. Posters and episode names come from TMDB.' : 'No key: tiles show the folder name on a plain card. Get a free key at themoviedb.org (Settings, API) and enter it here. The v3 key is the simplest.';
                 document.getElementById('tmdb-enter').textContent = has ? 'Change key' : 'Enter key';
                 document.getElementById('tmdb-remove').style.display = has ? '' : 'none';
@@ -3714,6 +3597,7 @@
             if (window.electronAPI && window.electronAPI.pickFile) document.getElementById('ffmpeg-locate').style.display = '';
             try {
                 const d = await (await fetch('/api/fixit')).json();
+                fixitData = d.checks;
                 for (const [boxId, ids] of Object.entries(FIX_GROUPS)) {
                     const box = document.getElementById(boxId);
                     if (!box) continue;
@@ -3754,6 +3638,11 @@
                 if (p && el) el.textContent = p.running ? `Fetching ${p.done} of ${p.total}…` : `Done: ${p.done} of ${p.total}${p.failed ? `, ${p.failed} failed` : ''}`;
                 if (!p || !p.running) { clearInterval(poll); loadGames(); }
             }, 1200);
+        }
+        async function toggleAutoDone() {
+            const next = (window.mediaPrefs || {}).autoDone === false;
+            await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ media: { autoDone: next } }) });
+            moviesRefresh();
         }
         async function toggleAutoplay() {
             const next = !(window.mediaPrefs || { autoplayNext: true }).autoplayNext;
@@ -3802,11 +3691,12 @@
         let kioskChecking = false;
         async function kioskChecks() {
             const box = document.getElementById('kiosk-checks');
-            if (!sys.data || !sys.data.kiosk.supported || kioskChecking) { if (!sys.data || !sys.data.kiosk.supported) box.innerHTML = ''; return; }
+            if (!sys.data || !sys.data.kiosk.supported || kioskChecking) { if (!sys.data || !sys.data.kiosk.supported) { box.innerHTML = ''; kioskData = null; } return; }
             kioskChecking = true;
             let c = null, login = null;
             try { const d = await (await fetch('/api/system/next-start')).json(); c = d.checks; login = d.login; } catch { /* leave it */ }
             kioskChecking = false;
+            kioskData = c ? { c, login } : null;
             if (!c) { box.innerHTML = ''; return; }
             const notes = [];
             if (c.encrypted) notes.push('<div class="notice off" style="margin-top:8px">The encrypted disk still asks for its passphrase at start.</div>');
@@ -4128,7 +4018,7 @@
 
         // Restart, shut down, sleep. The computer may want the administrator for them (more than one session signed in, or a
         // program holding them back): then the password is asked for with the controller, and it is tried again as the administrator.
-        function sysPower(action) {
+        function sysPower(action, now) {
             const labels = { restart: ['sys-restart', 'Restart', 'Restarting…'], shutdown: ['sys-shutdown', 'Shut down', 'Shutting down…'], sleep: ['sys-sleep', 'Sleep', 'Going to sleep…'] }[action];
             const send = async asAdmin => {
                 try {
@@ -4139,30 +4029,21 @@
                     Sfx.play('error'); showToast(data.message || 'That did not work');
                 } catch { showToast(labels[2]); /* the computer is going */ }
             };
+            if (now) return send(false);
             sysConfirm(labels[0], labels[1], 'Press again', () => send(false));
         }
 
-        function renderVolume() {
-            const range = document.getElementById('vol-range');
-            if (!range) {
-                return;
-            }
-        }
-        async function volumeRefresh() {
-            renderVolume();
-        }
-        async function volumeSet() {}
-        function volumeNextOutput() {}
-        async function tvKey() {}
-        function tvInstall() {}
 
-        function sysQuit() {
-            sysConfirm('sys-quit', 'Close menu', 'Press again', async () => {
+        function sysQuit(now) {
+            const quit = async () => {
                 try { await fetch('/api/system/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* the menu is closing */ }
-            });
+            };
+            if (now) return quit();
+            sysConfirm('sys-quit', 'Close menu', 'Press again', quit);
         }
 
         function cycleTab(delta) {
+            if (document.getElementById('settings-overlay').classList.contains('maps-only')) return;   // the old screen only hosts Mappings now
             setTab(TABS[(TABS.indexOf(settingsTab) + delta + TABS.length) % TABS.length]);
         }
 
@@ -5088,21 +4969,31 @@
         }
 
         function closeSettings() {
-            if (settingsTab === 'mappings' && mps.dirty && !mps.warned) {
+            if (legacyOpen() && settingsTab === 'mappings' && mps.dirty && !mps.warned) {
                 mps.warned = true;
                 mps.notice = 'Unsaved changes. Press Close again to throw them away.';
                 renderMaps();
                 return;
             }
             ddClose(true);
+            const wasLegacy = legacyOpen();
             mps.warned = false;
             mps.dirty = false;
             mps.open = false;
             Sfx.play('close');
-            settingsOpen = false;
             setPadFocus(null);
             document.getElementById('settings-overlay').classList.remove('open');
+            document.getElementById('settings-overlay').classList.remove('maps-only');
             lastInputTime = Date.now() + 300;
+            if (wasLegacy && settingsReturn) {          // back to the Settings screen it was opened from
+                settingsReturn = false;
+                SettingsUI.show();
+                if (plr.open) plrLoad();
+                return;
+            }
+            settingsReturn = false;
+            settingsOpen = false;
+            SettingsUI.close();
             if (plr.open) plrLoad();
             refreshControllers();
             loadGames();
@@ -5190,6 +5081,7 @@
         async function refreshSettings() {
             const focusedId = document.querySelector('#settings-overlay .pad-focus')?.id;
             const data = await (await fetch('/api/settings')).json();
+            settingsData = data;
             romsDir = data.romsDir;
             savedMediaDir = data.mediaDir || '';
             const mediaInput = document.getElementById('media-dir');
@@ -5386,30 +5278,7 @@
             el.scrollIntoView({ block: 'nearest' });
         }
 
-        // Moves focus to the nearest element in the pressed direction
-        function moveFocus(dir) {
-            const items = focusables();
-            const cur = document.querySelector('#settings-overlay .pad-focus');
-            if (!cur || !items.includes(cur)) return setPadFocus(items[0]);
-            if (cur.type === 'range' && (dir === 'left' || dir === 'right')) {   // a slider: left and right change it
-                const before = cur.value;
-                if (dir === 'right') cur.stepUp(); else cur.stepDown();
-                if (cur.value !== before) { cur.dispatchEvent(new Event('input')); cur.dispatchEvent(new Event('change')); Sfx.play('move'); }
-                return;
-            }
-            // a card is a group: the focus stays in it while there is more of it that way
-            const best = spatialNext(cur, items, dir, el => el.closest('.set-card') || el.closest('.tab-bar, .settings-tabs, header') || null);
-            if (best) { setPadFocus(best); Sfx.play('move'); }
-        }
 
-        function pressFocused() {
-            const el = document.querySelector('#settings-overlay .pad-focus');
-            if (!el) return;
-            padPressAt = Date.now();      // lets a button tell a controller press from a mouse click (Change folder)
-            Sfx.play('select');
-            if (el.type === 'range') return;   // left and right change it
-            if (el.tagName === 'INPUT') el.focus(); else el.click();
-        }
 
         const data_manual_hint = () => (document.getElementById('windows-note').style.display === 'block' ? 'The menu cannot install this one: use Locate' : 'Flatpak is not installed');
 
@@ -5793,7 +5662,7 @@
         // The right stick (or ZL / ZR) scrolls whatever is open, so text with nothing to focus can still be read.
         // It scrolls the panel that holds the focus, otherwise the first one in the open overlay that has more to show.
         function padScroll(amount) {
-            const overlays = ['padmap-overlay', 'players-overlay', 'pair-overlay', 'guide-overlay', 'pause-overlay', 'settings-overlay'];
+            const overlays = ['padmap-overlay', 'players-overlay', 'pair-overlay', 'guide-overlay', 'pause-overlay', 'settings2', 'settings-overlay'];
             let root = null;
             if (dd.open) root = document.querySelector('.dd');
             else if (sheet.open && !settingsOpen) root = document.getElementById('sheet');
@@ -5931,7 +5800,7 @@
                         else if (st.down) { ddMove(1); lastInputTime = now; }
                         else if (st.up) { ddMove(-1); lastInputTime = now; }
                     }
-                } else if (settingsOpen && settingsTab === 'mappings') {
+                } else if (legacyOpen() && settingsTab === 'mappings') {
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (pressA && ready) { mpsPress(1); lastInputTime = now; }
                     else if (pressB && ready) { closeSettings(); }
@@ -5975,24 +5844,20 @@
                 } else if (sheet.open) {
                     if (now - lastInputTime > 180) sheetInput(st, now);
                 }
-                else if (settingsOpen) {
-                    const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
-                    if (pressA && ready) { pressFocused(); lastInputTime = now; }
-                    else if (pressB && ready) { closeSettings(); } // B closes settings
-                    else if (now - lastInputTime > 180) {
-                        if (st.rb) { cycleTab(1); lastInputTime = now + 150; }
-                        else if (st.lb) { cycleTab(-1); lastInputTime = now + 150; }
-                        else if (dir) { moveFocus(dir); lastInputTime = now; }
+                else if (SettingsUI.visible) {
+                    if (now - lastInputTime > 150) {
+                        const w = SettingsUI.pad(st);
+                        if (w) lastInputTime = now + w; else if (st.up || st.down) lastInputTime = now;
                     }
                 }
                 else if (!isPauseWindow && now - lastInputTime > 180) { // debounce
                     // Buttons first, so a held direction can never hide them
                     const dir = st.down ? 'down' : st.up ? 'up' : st.right ? 'right' : st.left ? 'left' : null;
                     if (twoSwitchPads && (st.rb || st.lb)) { /* the bumpers join or split Joy-Cons here */ }
-                    else if (trigStep) { const d = trigStep; trigStep = 0; categoryStep(d); lastInputTime = now; }
+                    else if (trigStep) { const d = trigStep; trigStep = 0; toggleMode(); lastInputTime = now; }
                     else if (st.rb) { pagePress(1); lastInputTime = now; }
                     else if (st.lb) { pagePress(-1); lastInputTime = now; }
-                    else if (st.b && zone === 'category') { zone = 'grid'; Sfx.play('back'); ensureValidFocus(); renderFocus(); lastInputTime = now + 250; }
+                    else if (st.b && zone === 'mode') { zone = 'grid'; Sfx.play('back'); ensureValidFocus(); renderFocus(); lastInputTime = now + 250; }
                     else if (onControllers() && (st.x || st.y || (st.b && zone === 'grid'))) { padAction(st.y ? 'y' : st.b ? 'b' : 'x'); lastInputTime = now + 400; }
                     else if (st.y && zone === 'grid' && currentGame() && currentGame().kind === 'show') { PlayerUI.episodes(currentGame().itemId); lastInputTime = now + 400; }
                     else if ((st.x || st.y) && zone === 'grid') { toggleFavorite(currentGame()); lastInputTime = now + 400; }
@@ -6060,7 +5925,7 @@
                 else if (e.key === 'ArrowUp') ddMove(-1);
                 return e.preventDefault();
             }
-            if (((settingsOpen && settingsTab === 'mappings') || plr.open) && e.target.tagName === 'SELECT' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { ddOpen(e.target); return e.preventDefault(); }
+            if (((legacyOpen() && settingsTab === 'mappings') || plr.open) && e.target.tagName === 'SELECT' && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { ddOpen(e.target); return e.preventDefault(); }
             if (plr.open && !settingsOpen) { if (e.key === 'Escape') closePlayers(); return; }
             if (pair.open) {
                 if (e.key === 'Escape') pairBack();
@@ -6087,16 +5952,16 @@
                 return e.preventDefault();
             }
             if (sheet.open && !settingsOpen) return sheetKey(e);
+            if (SettingsUI.visible) { if (SettingsUI.key(e)) e.preventDefault(); return; }
             if (e.key === 'Escape' && settingsOpen) return closeSettings();
-            if (settingsOpen && e.target.tagName !== 'INPUT' && (e.key === 'PageDown' || e.key === 'PageUp')) return cycleTab(e.key === 'PageDown' ? 1 : -1);
             if (isPauseWindow || settingsOpen || gameRunning || e.target.tagName === 'INPUT') {
                 return;
             }
             const dirs = { ArrowRight: 'right', ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up' };
             if (dirs[e.key]) { navigate(dirs[e.key]); e.preventDefault(); }
             else if (e.key === 'Enter') activate();
-            else if (e.key === ']' || (e.shiftKey && e.key === 'PageDown')) { categoryStep(1); e.preventDefault(); }
-            else if (e.key === '[' || (e.shiftKey && e.key === 'PageUp')) { categoryStep(-1); e.preventDefault(); }
+            else if (e.key === ']' || (e.shiftKey && e.key === 'PageDown')) { toggleMode(); e.preventDefault(); }
+            else if (e.key === '[' || (e.shiftKey && e.key === 'PageUp')) { toggleMode(); e.preventDefault(); }
             else if (e.key === 'PageDown') pagePress(1);
             else if (e.key === 'PageUp') pagePress(-1);
             else if (e.key.toLowerCase() === 'e' && zone === 'grid' && !onControllers() && currentGame() && currentGame().kind === 'show') PlayerUI.episodes(currentGame().itemId);

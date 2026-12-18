@@ -143,6 +143,7 @@
         if (sasPhase(p)) return renderSas(p, hint);
         if (S.view === 'new' && p && p.role === 'new') return renderNew(p, hint);
         if (S.view === 'code') return renderLan(hint);
+        if (S.view === 'joining') return renderJoining(p, hint);
         if (p && p.phase === 'failed' && S.view !== 'main') {
             body.appendChild(tx('div', 'dev-msg', p.message || 'That did not work.'));
             hint.textContent = 'A or B: back'; return renderKb();
@@ -204,6 +205,19 @@
         if (p.expiresAt) c.appendChild(tx('div', 's', `Expires in ${Math.max(0, Math.round((p.expiresAt - Date.now()) / 1000))} s`));
         body.appendChild(c);
         hint.textContent = (p.mode === 'qr' ? 'Y: use a code instead' : 'Y: use a QR picture instead') + ' · B: cancel';
+    }
+    // After the code is typed on a device that is already in My devices: show what is happening, never a silent list.
+    const JOIN_END = ['done', 'expired', 'cancelled', 'failed', 'locked-out'];
+    function renderJoining(p, hint) {
+        const c = tx('div', 'dev-center');
+        const end = p && JOIN_END.includes(p.phase);
+        let msg = 'Connecting to the new device…';
+        if (p && p.phase === 'done') msg = 'The new device was added to My devices.';
+        else if (p && p.phase === 'locked-out') msg = 'Too many wrong codes. Try again later.';
+        else if (end) msg = p.message || (p.phase === 'expired' ? 'The code expired. Ask the new device for a new one.' : 'That did not work. Check the code and try again.');
+        c.appendChild(tx('div', 'dev-label', msg));
+        body.appendChild(c);
+        hint.textContent = end ? 'A or B: back' : 'B: cancel';
     }
     function renderLan(hint) {
         body.appendChild(tx('div', 'dev-head', 'New devices showing a code nearby'));
@@ -317,10 +331,11 @@
         closeMenu();
         let added = [];
         try { added = await j(`/api/devices/added-by/${encodeURIComponent(m.deviceId)}`); } catch { /* none */ }
-        const cutoff = Date.now() - sinceMs;
+        const cutoff = Math.max(0, Date.now() - sinceMs);
         const doomed = added.filter(a => a.at >= cutoff && a.deviceId !== (S.st.group.me && S.st.group.me.deviceId || S.st.group.me));
-        for (const d of doomed) await post('/api/devices/remove', { deviceId: d.deviceId });
-        await post('/api/devices/remove', { deviceId: m.deviceId });
+        // One remove with a cutoff: everything the lost device did from then on (devices it added, removes, renames) is undone.
+        const cutoffHlc = `${String(Math.floor(cutoff)).padStart(13, '0')}.0000.${m.deviceId}`;
+        if (!await post('/api/devices/remove', { deviceId: m.deviceId, cutoffHlc })) return load();
         toast(doomed.length ? `Removed it and ${doomed.length} device${doomed.length > 1 ? 's' : ''} it added since then` : 'Removed it');
         await load();
     }
@@ -345,6 +360,14 @@
             if (btn === 'y' && p && !done && p.phase === 'waiting') { await post('/api/devices/pair/cancel'); return startPairing(p.mode === 'qr' ? 'code' : 'qr'); }
             return;
         }
+        if (S.view === 'joining') {
+            const end = p && ['done', 'expired', 'cancelled', 'failed', 'locked-out'].includes(p.phase);
+            if (btn === 'b' || (btn === 'a' && end)) {
+                if (!end) await post('/api/devices/pair/cancel');
+                S.view = 'main'; return load();
+            }
+            return;
+        }
         if (S.view === 'code') {
             if (btn === 'b') { S.view = 'main'; clearInterval(S.lanTimer); S.i = 0; return render(); }
             if (btn === 'up' || btn === 'down') { if (S.lan.length) { S.i = (S.i + (btn === 'down' ? 1 : -1) + S.lan.length) % S.lan.length; render(); } return; }
@@ -353,7 +376,7 @@
                 openKb({ digits: true, max: 8, hint: `Code shown on ${s.name || 'the new device'}`, done: async code => {
                     if (code.length !== 8) return toast('The code has 8 digits');
                     const r = await post('/api/devices/pair/code', { sessionId: s.sessionId, code });
-                    if (r) { S.view = 'main'; clearInterval(S.lanTimer); await load(); startPolling(); }
+                    if (r) { S.view = 'joining'; S.joinStarted = Date.now(); clearInterval(S.lanTimer); await load(); startPolling(); }
                 } });
             }
             return;

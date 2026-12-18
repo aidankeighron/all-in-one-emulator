@@ -22,7 +22,7 @@ function setup() {
     const notes = [];
     const dataRoot = path.join(root, 'ryu');
     const kv = createKeyVault({ devices, keys, configDir: root, getDataRoot: () => dataRoot, statusFile: () => path.join(root, 'ks.json'), notify: m => notes.push(m), log: () => {}, waitMs: 2000 });
-    return { kv, root, dataRoot, prod, exported, notes };
+    return { kv, root, dataRoot, prod, exported, notes, devices };
 }
 const entry = { entryId: 'e1', type: 'prod.keys', label: 'prod.keys' };
 
@@ -68,4 +68,15 @@ test('a refused request rejects with the other device\'s plain message', async (
     const p = s.kv.request('devB', 'e1');
     setTimeout(() => s.kv.onEvent('vault.failed', { jobId: 'j1', code: 'denied', message: 'Laptop said no.' }), 20);
     await assert.rejects(p, e => e.code === 'denied' && /said no/.test(e.message));
+});
+
+test('an item that arrives before request() returns is installed once, and request() still gets the result', async () => {
+    const s = setup();
+    s.kv = createKeyVault({ devices: { ...s.devices, vaultRequest: async () => { await s.kv.onEvent('vault.received', { entry, label: 'prod.keys', jobId: 'j1', auto: false }); return { jobId: 'j1' }; } },
+        keys, configDir: s.root, getDataRoot: () => s.dataRoot, statusFile: () => path.join(s.root, 'ks.json'), notify: () => {}, log: () => {}, waitMs: 2000 });
+    const r = await s.kv.request('devB', 'e1');
+    assert.equal(r.installed, true);
+    assert.equal(s.exported.filter(e => e[0] === 'export').length, 1, 'exported and installed once');
+    await s.kv.onEvent('vault.received', { entry, label: 'prod.keys', jobId: 'j1', auto: false });   // a repeated event
+    assert.equal(s.exported.filter(e => e[0] === 'export').length, 1);
 });

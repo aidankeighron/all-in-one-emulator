@@ -15,8 +15,6 @@ const dolphinLog = require('./lib/dolphinlog');
 const updaterLib = require('./lib/updater');
 const packagedUpdaterLib = require('./lib/packagedupdater');
 const admin = require('./lib/admin');
-const audioLib = require('./lib/audio');
-const cecLib = require('./lib/cec');
 const idleLib = require('./lib/idle');
 const procs = require('./lib/procs');
 const controllers = require('./lib/controllers');
@@ -87,7 +85,8 @@ const contentTypes = {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
-    '.js': 'text/javascript'
+    '.js': 'text/javascript',
+    '.woff2': 'font/woff2'
 };
 
 // ---------- State ----------
@@ -223,7 +222,7 @@ let netdGameSent = null;
 netdSupervisor.on('ready', async () => {
     netdGameSent = null;
     try { await netSync.syncServe(); await netSync.catchUp(); } catch (e) { console.error(`[NETSYNC] ${e.message}`); }
-    downloads.pump();
+    downloads.onNetdReady();
 });
 setInterval(() => {   // tell netd when a game runs, so downloads wait (and go on by themselves afterwards)
     if (!netdSupervisor.status().running) return;
@@ -1079,8 +1078,6 @@ const setupFlow = setupLib.createSetup({
 const system = systemLib.createSystem({ platform: runner.platform, configDir: path.dirname(config.configFile) });
 let systemJob = null;
 const updater = updaterLib.createUpdater();
-const audio = audioLib.createAudio({ platform: runner.platform });
-const tv = cecLib.createCec({ platform: runner.platform });
 const wifi = wifiLib.createWifi({ platform: runner.platform });
 let wifiJob = null;
 
@@ -1133,22 +1130,6 @@ async function handleSystem(route, req, res) {
             const { name, psk } = await readJson(req);
             await system.fixWifi(name, psk, { onLine: line => console.log(`[SYSTEM] ${line}`) });
             return sendJson(res, 200, { checks: await system.nextStart() }), true;
-        }
-        if (route === 'GET /api/system/sound') return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
-        if (route === 'POST /api/system/sound') {
-            const body = await readJson(req);
-            if (body.output !== undefined) await audio.setOutput(String(body.output));
-            if (body.mute !== undefined) await audio.setMute(!!body.mute);
-            if (body.volume !== undefined) await audio.setVolume(body.volume);
-            return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
-        }
-        if (route === 'POST /api/system/tv') {
-            await tv.press((await readJson(req)).key);
-            return sendJson(res, 200, { ok: true }), true;
-        }
-        if (route === 'POST /api/system/tv/install') {
-            await tv.install({ onLine: line => console.log(`[TV] ${line}`) });
-            return sendJson(res, 200, { audio: await audio.status(), tv: await tv.status() }), true;
         }
         // Software update. A git checkout pulls (lib/updater.js); an installed copy uses GitHub Releases (lib/packagedupdater.js).
         // GET answers the shape written in plans/console-platform/S13-release-install-update.md ("As built", step 5).
@@ -1981,7 +1962,7 @@ function createServer(onGameState) {
                     return sendJson(res, 200, { setup: setupControllers(ids) });
                 }
                 if (route === 'GET /api/settings') {
-                    return sendJson(res, 200, { romsDir: config.getRomsDir(), mediaDir: config.getMediaDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), media: config.getMediaPrefs(), tmdb: { hasKey: !!config.getTmdbKey() }, build: buildInfo.readBuildInfo(), ...await emulatorStates() });
+                    return sendJson(res, 200, { romsDir: config.getRomsDir(), mediaDir: config.getMediaDir(), autoControllers: config.getAutoControllers(), switchTuning: config.getSwitchTuning(), launchFullscreen: config.getLaunchFullscreen(), sound: config.getSound(), pauseHold: config.getPauseHold(), theme: config.getTheme(), idle: config.getIdle(), media: config.getMediaPrefs(), import: config.getImportPrefs(), tmdb: { hasKey: !!config.getTmdbKey() }, build: buildInfo.readBuildInfo(), ...await emulatorStates() });
                 }
                 if (route === 'POST /api/settings') {
                     const body = await readJson(req);
@@ -2001,6 +1982,7 @@ function createServer(onGameState) {
                         config.setMediaDir(body.mediaDir);
                     }
                     if (body.media && typeof body.media === 'object') config.setMediaPrefs(body.media);
+                    if (body.import && typeof body.import === 'object') config.setImportPrefs(body.import);
                     if (typeof body.autoControllers === 'boolean') config.setAutoControllers(body.autoControllers);
                     if (typeof body.switchTuning === 'boolean') config.setSwitchTuning(body.switchTuning);
                     if (body.launchFullscreen !== undefined) {
@@ -2087,7 +2069,16 @@ function createServer(onGameState) {
                         if (route === 'GET /api/import/watched') return sendJson(res, 200, { folders: importer.listWatched(), mediaDir: config.getMediaDir(), romsDir: config.getRomsDir() });
                         if (route === 'POST /api/import/watched/add') { const b = await readJson(req); return sendJson(res, 200, { folder: importer.addWatched(b.path) }); }
                         if (route === 'POST /api/import/watched/remove') { const b = await readJson(req); return sendJson(res, 200, { removed: importer.removeWatched(b.id) }); }
-                        if (route === 'POST /api/import/scan') return sendJson(res, 200, await importer.scan());
+                        if (route === 'POST /api/import/scan') {
+                            const b = await readJson(req).catch(() => ({}));
+                            const r = await importer.scan();
+                            // The menu asks for this when it opens and when Import opens: what is sure goes to the library by itself
+                            if (b && b.auto && config.getImportPrefs().autoSort && !importer.isRunning()) {
+                                const sure = importer.review().candidates.filter(c => c.decision === 'move' && c.dest && c.duplicateOf == null).length;
+                                if (sure) { importer.commit({ noTrash: true }); r.sorting = sure; }
+                            }
+                            return sendJson(res, 200, r);
+                        }
                         if (route === 'GET /api/import/review') return sendJson(res, 200, importer.review());
                         if (route === 'POST /api/import/review/decide') {
                             const b = await readJson(req);
@@ -2095,13 +2086,12 @@ function createServer(onGameState) {
                             return c ? sendJson(res, 200, { candidate: c }) : sendJson(res, 404, { error: 'not_found' });
                         }
                         if (route === 'POST /api/import/review/commit') {
-                            if (await readJson(req).then(b => b.wait, () => false)) return sendJson(res, 200, await importer.commit());
-                            importer.commit();
+                            const b = await readJson(req).catch(() => ({}));
+                            const opts = b && Array.isArray(b.ids) ? { ids: b.ids.map(String) } : {};
+                            if (b && b.wait) return sendJson(res, 200, await importer.commit(opts));
+                            importer.commit(opts);
                             return sendJson(res, 202, { started: true });
                         }
-                        if (route === 'POST /api/import/cancel') { importer.cancel(); return sendJson(res, 200, { ok: true }); }
-                        if (route === 'GET /api/import/recent') return sendJson(res, 200, { recent: importer.recent(), progress: importer.progress() });
-                        if (route === 'POST /api/import/undo') { const b = await readJson(req); await importer.undo(b.job); return sendJson(res, 200, { ok: true }); }
                     } catch (err) {
                         const status = { invalid: 400, forbidden: 403, missing: 404, unreadable: 404 }[err.code] || 500;
                         return sendJson(res, status, { error: err.code || 'failed', message: err.message });

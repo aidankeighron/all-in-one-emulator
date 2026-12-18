@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Wii menu redesign · compare</title>
+<meta name="claude:search" content="Interactive comparison of a controller-first Wii-style game and media launcher: the existing app screens next to a redesigned Games home, full Settings and a simplified Import flow, plus two media layouts (a bookshelf and a continue-watching grid). Click or use keyboard and controller keys to try each screen. Also known as a UI redesign prototype or menu mockup.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Nunito",system-ui,sans-serif;color:#4a5258;background:linear-gradient(to bottom,#f7fafc,#e6edf2);min-height:100vh}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:14px 28px;background:linear-gradient(to bottom,#7fd6fc,#3ab4f2 60%,#2c9fe0);color:#fff;box-shadow:0 3px 8px rgba(44,159,224,.35)}
+h1{margin:0;font-size:22px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.25)}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+.pill{font:inherit;font-weight:800;font-size:14px;padding:7px 16px;border-radius:18px;border:2px solid #d6dce2;background:#fff;color:#6b747c;cursor:pointer}
+.pill:hover{border-color:#3ab4f2;color:#2c9fe0}
+.pill.on{background:linear-gradient(to bottom,#5cc6fa,#2c9fe0);border-color:#fff;color:#fff;box-shadow:0 0 0 2px #2c9fe0}
+.pill.sm{font-size:13px;padding:4px 12px;border-radius:14px}
+.pill.sm.on{box-shadow:none;border-color:#2c9fe0}
+header label{margin-left:auto;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;cursor:pointer}
+header label input{width:18px;height:18px}
+header label.off{opacity:.5;pointer-events:none}
+#sub{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:12px 28px 0;font-size:13px;font-weight:800;color:#8a9199}
+#sub .grp{display:flex;gap:6px;align-items:center;margin-right:14px}
+#sub .grp b{letter-spacing:.14em;text-transform:uppercase;font-size:11px;margin-right:2px}
+#stages{display:flex;gap:20px;padding:14px 28px 6px;align-items:flex-start}
+.stage{flex:1;min-width:0}
+.stage[hidden]{display:none}
+.cap{font-weight:800;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#8a9199;margin:0 0 6px 4px}
+.frame{position:relative;width:100%;aspect-ratio:16/9;border:2px solid #d6dce2;border-radius:14px;overflow:hidden;background:#fff;box-shadow:0 8px 24px rgba(80,100,120,.22)}
+.frame iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0}
+#notes{padding:8px 32px 30px;max-width:1500px;font-size:14px;line-height:1.5}
+#notes h2{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#8a9199;margin:14px 0 4px}
+#notes ul{margin:0;padding-left:20px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
+kbd{font:inherit;font-weight:800;font-size:12px;background:#fff;border:1px solid #d6dce2;border-radius:6px;padding:1px 6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wii menu redesign</h1>
+  <nav id="tabs"></nav>
+  <label id="cmpl"><input type="checkbox" id="cmp"> Side by side with the current app</label>
+</header>
+<div id="sub"></div>
+<div id="stages">
+  <div class="stage" id="stCur"><div class="cap" id="capCur">Current app (exact copy of today's screens)</div><div class="frame"><iframe id="fCur" title="Current app"></iframe></div></div>
+  <div class="stage" id="stNew" hidden><div class="cap" id="capNew">New design</div><div class="frame"><iframe id="fNew" src="new/new.html" title="New design"></iframe></div></div>
+</div>
+<div id="notes"></div>
+<script>
+const TABS=[
+ ['1 · Current app','cur'],
+ ['2 · New: Games','games'],
+ ['3 · New: Media, Shelf','shelf'],
+ ['4 · New: Media, Continue watching','rows']];
+const SETTINGS=[['home','Menu'],['sound','Sound'],['display','Display'],['controllers','Controllers'],['games','Games'],['movies','Movies & shows'],['network','Network'],['system','System'],['power','Power']];
+const SUBS=[['mappings','Mappings'],['keys','Switch keys'],['emulators','Emulators'],['videochecks','Video checks'],['about','About movie data'],['netchecks','Network checks'],['share','Share games']];
+const CURMAP={home:'games',sound:'general',display:'general',controllers:'general',mappings:'mappings',games:'games',keys:'games',emulators:'games',movies:'movies',videochecks:'movies',about:'movies',network:'system',netchecks:'system',share:'library',system:'system',power:'system'};
+const NOTES={
+ cur:`<h2>What you are looking at</h2><ul><li>Today's app, captured from the real running build: its own HTML and CSS, rendered with the real code paths. Click Settings, Import, the category name at the top or the left arrow to move between the real screens.</li><li>Use this tab to compare against the new ones, or tick “Side by side” above.</li></ul>`,
+ games:`<h2>New Games home and Settings</h2><ul><li>Games home: same Wii menu and tiles as today, now 6 across (24 per page at 1080p; more columns and rows on bigger screens). One bubble at the top left says <b>Games</b> or <b>Media</b>, <kbd>LT</kbd> / <kbd>RT</kbd> (or a click) switches. No hints on the home screen, no search.</li><li><b>Settings is rebuilt for a controller.</b> No tabs, no cards, no text boxes. A menu of 8 big tiles opens a short page of big rows: one setting per row. <kbd>◀</kbd> <kbd>▶</kbd> change a value, <kbd>A</kbd> toggles or opens, <kbd>B</kbd> goes back, <kbd>LB</kbd> / <kbd>RB</kbd> jump to the neighbouring section. Everything is clickable, including every hint.</li><li>Where the old settings went: <b>Sound</b> (menu sounds, effects, music) · <b>Display</b> (theme, full screen) · <b>Controllers</b> (auto-configure, pause hold, mappings) · <b>Games</b> (Switch keys and firmware, ROMs folder, emulators, Import) · <b>Movies &amp; shows</b> (folder, TMDB key, posters, autoplay, video checks, About) · <b>Network</b> (My devices, network checks, game sharing, Wi-Fi) · <b>System</b> (version, updates, first-run setup, kiosk) · <b>Power</b> (restart, sleep, shut down, close, when idle).</li><li>Folder paths and keys are no longer typed into small boxes: <b>Change folder…</b> uses the folder picker, and keys use a full-screen on-screen keyboard that also takes your physical keyboard (try <b>Movies &amp; shows › TMDB key</b>). Power buttons ask “Yes / No” first.</li><li>Import is just “Watch another folder…” plus the list.</li></ul>`,
+ shelf:`<h2>Media A: shelf</h2><ul><li>Two shelves, Movies and Series. Every spine has the same layout: poster thumbnail on top, title running the full height, same type size.</li><li>The focused book pulls out and shows its full cover.</li><li>Colour replaces the star and tick marks: <span class="sw" style="background:#d8a21c"></span>gold = starred · <span class="sw" style="background:#2f8f4b"></span>green (a range) = watched · <span class="sw" style="background:#e8742a"></span>orange (a range) = not watched yet.</li></ul>`,
+ rows:`<h2>Media B: continue watching</h2><ul><li>Same grid as Games. The first row is Continue watching (progress bar along the bottom); everything else sits in the main grid below it.</li><li>Status is the card colour: <span class="sw" style="background:#e6b422"></span>gold = starred · <span class="sw" style="background:#5fae6a"></span>green = watched · <span class="sw" style="background:#ee9a4d"></span>orange = not watched yet.</li></ul>`
+};
+const NOTE_ALL=`<h2>Good to know</h2><ul><li>Click the screen once, then the keyboard works: arrows move, <kbd>Enter</kbd> = A, <kbd>Esc</kbd> = B, <kbd>Q</kbd>/<kbd>E</kbd> = LB/RB, <kbd>1</kbd>/<kbd>2</kbd> = LT/RT, <kbd>X</kbd>/<kbd>Y</kbd>. The mouse does everything too: hover = focus, click = A.</li><li>Cover art on Games is real (the app fetched it). Movie and series posters here are generated placeholders, and the titles, folders and statuses are samples. Settings values are the app's real defaults; buttons that need the real app just show a note.</li></ul>`;
+let tab=0,ns={mode:'games',layout:'shelf',screen:'home',tab:'games'},curScreen='home',loaded=false;
+const $=s=>document.querySelector(s);
+function curFor(){ if(ns.screen==='settings')return 'settings-'+(CURMAP[ns.tab]||'games'); if(ns.screen==='import'||ns.screen==='browse')return 'import-folders'; if(ns.screen==='controllers')return 'controllers'; return ns.mode==='games'?'home':'movies' }
+function setCur(s){ curScreen=s; const u='cur/'+s+'.html'; const f=$('#fCur'); if(!f.getAttribute('src')||!f.getAttribute('src').endsWith('/'+s+'.html')&&f.getAttribute('src')!==u) f.src=u; drawSub() }
+function sendNew(o){ const f=$('#fNew'); const go=()=>f.contentWindow&&f.contentWindow.postMessage({t:'go',...o},'*'); if(loaded)go(); else pending=o }
+let pending=null;
+$('#fNew').addEventListener('load',()=>{loaded=true;if(pending){const p=pending;pending=null;sendNew(p)}});
+function drawTabs(){ $('#tabs').innerHTML=TABS.map(([n],i)=>`<button class="pill ${i===tab?'on':''}" data-t="${i}">${n}</button>`).join('') }
+function drawSub(){
+  const g=(label,items)=>`<span class="grp"><b>${label}</b>${items.map(([k,n,on])=>`<button class="pill sm ${on?'on':''}" data-s="${k}">${n}</button>`).join('')}</span>`;
+  let h='';
+  if(tab===0){
+    h=g('Screen',[['home','Home',curScreen==='home'],['movies','Movies',curScreen==='movies'],['dropdown','Category menu',curScreen==='dropdown'],['controllers','Controllers',curScreen==='controllers']])
+     +g('Settings',SETTINGS.map(([k,n])=>['settings-'+k,n,curScreen==='settings-'+k]))
+     +g('Import',[['import-review','Review',curScreen==='import-review'],['import-folders','Watched folders',curScreen==='import-folders'],['import-recent','Recent imports',curScreen==='import-recent']]);
+  }else{
+    const items=[['home','Home',ns.screen==='home']];
+    if(ns.mode==='games'||tab===1)items.push(['controllers','Controllers',ns.screen==='controllers']);
+    h=g('Screen',items)+g('Settings',SETTINGS.map(([k,n])=>['settings:'+k,n,ns.screen==='settings'&&ns.tab===k]))+g('Settings sub-pages',SUBS.map(([k,n])=>['settings:'+k,n,ns.screen==='settings'&&ns.tab===k]))+g('Import',[['import','Watched folders',ns.screen==='import'],['browse','Pick a folder',ns.screen==='browse']]);
+  }
+  $('#sub').innerHTML=h;
+}
+function layout(){
+  const cmp=$('#cmp').checked&&tab>0;
+  $('#cmpl').classList.toggle('off',tab===0);
+  $('#stCur').hidden=!(tab===0||cmp);$('#stNew').hidden=tab===0;
+  $('#capCur').textContent=tab===0?'Current app — exact copy of today’s screens':'Current app (for comparison)';
+  $('#capNew').textContent='New design — '+TABS[tab][0].replace(/^\d · /,'');
+  fit();
+}
+function fit(){document.querySelectorAll('.frame').forEach(fr=>{const w=fr.clientWidth;if(!w)return;const s=w/1920;fr.querySelector('iframe').style.transform=`scale(${s})`})}
+new ResizeObserver(fit).observe(document.body);
+function pick(i){
+  tab=i;drawTabs();
+  if(i>0){const o=i===1?{mode:'games',screen:'home'}:{mode:'media',layout:i===2?'shelf':'rows',screen:'home'};ns={...ns,...o};sendNew(o);setCur(curFor())}
+  else setCur(curScreen);
+  layout();drawSub();$('#notes').innerHTML=(NOTES[['cur','games','shelf','rows'][i]])+NOTE_ALL;
+  setTimeout(()=>{const f=i===0?$('#fCur'):$('#fNew');f.contentWindow&&f.contentWindow.focus()},60);
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-t]');if(t)return pick(+t.dataset.t);
+  const s=e.target.closest('[data-s]');if(!s)return;const k=s.dataset.s;
+  if(tab===0){setCur(k);return}
+  if(k==='home')sendNew({screen:'home'});else if(k==='controllers')sendNew({mode:'games',screen:'controllers'});else if(k==='import'||k==='browse')sendNew({screen:k});else if(k.startsWith('settings:'))sendNew({screen:'settings',tab:k.slice(9)});
+});
+$('#cmp').addEventListener('change',()=>{layout();if(tab>0)setCur(curFor())});
+window.addEventListener('message',e=>{
+  const d=e.data||{};
+  if(d.t==='state'){ns={mode:d.mode,layout:d.layout,screen:d.screen,tab:d.tab};
+    const nt=d.mode==='games'?1:(d.layout==='shelf'?2:3);if(nt!==tab&&tab>0){tab=nt;drawTabs();layout();$('#notes').innerHTML=NOTES[['cur','games','shelf','rows'][tab]]+NOTE_ALL}
+    if(tab>0){drawSub();if($('#cmp').checked)setCur(curFor())}}
+  else if(d.cur&&tab===0){const m=d.cur;const map={home:'home',movies:'movies',controllers:'controllers',dropdown:'dropdown'};
+    const s=map[m]||m.replace(':','-');setCur(s)}
+});
+$('#fCur').addEventListener('load',()=>{});
+pick(0);
+</script>
+</body>
+</html>

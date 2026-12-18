@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup 3 · XMB-inspired (cross media bar)</title>
+<link rel="stylesheet" href="../design-system/tokens.css">
+<link rel="stylesheet" href="../design-system/components.css">
+<style>
+  /* PS3 XrossMediaBar idea: categories on a horizontal bar, items in a vertical list under the chosen one, the
+     focused item at a fixed height with its details beside it. Built for exactly "games + movies + TV" on a
+     controller. Our own wave background (CSS/SVG), no Sony assets. */
+  [data-theme="dark"] { --c-bg: #0b2a4a; --c-bg-2: #061629; --c-accent: #7cc8ff; --c-accent-2: #b5e0ff; --c-surface: rgba(255,255,255,.08); --c-rim: rgba(255,255,255,.18);
+    --focus-ring: 0 0 0 .1875rem rgba(255,255,255,.9), 0 0 2rem rgba(124,200,255,.55); }
+  body.c-app { background: radial-gradient(ellipse at 70% 120%, #1d5f95 0%, transparent 60%), linear-gradient(180deg, #0d3358, #050f1c); }
+  .wave { position: fixed; left: 0; right: 0; top: 38%; height: 30%; opacity: .5; pointer-events: none; }
+  .xmb { position: fixed; inset: 0; }
+  .x-cats { position: absolute; top: 17%; left: calc(14% + var(--x-off, 0rem)); transition: left var(--dur-swap) var(--ease-out); display: flex; gap: var(--sp-7); align-items: flex-end; }
+  .x-cat { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); width: 8rem; color: rgba(255,255,255,.55); cursor: pointer; transition: transform var(--dur-swap) var(--ease-out); }
+  .x-cat svg { width: 4.5rem; height: 4.5rem; }
+  .x-cat span { font-size: var(--fs-label); font-weight: 700; opacity: 0; }
+  .x-cat.is-on { color: #fff; transform: scale(1.25); } .x-cat.is-on span { opacity: 1; font-size: var(--fs-caption); }
+  .x-cat .n { font-size: var(--fs-caption); opacity: .8; }
+  .x-list { position: absolute; left: 14%; top: 33%; width: 54rem; display: flex; flex-direction: column; gap: var(--sp-1); }
+  .x-item { display: grid; grid-template-columns: 8.5rem 1fr auto; gap: var(--sp-4); align-items: center; min-height: 4.75rem; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-md); color: rgba(255,255,255,.75); cursor: pointer; }
+  .x-thumb { aspect-ratio: 16/9; border-radius: var(--r-xs); background-size: cover; box-shadow: var(--sh-1); }
+  .x-t { font-size: var(--fs-label); font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .x-s { font-size: var(--fs-caption); opacity: .75; }
+  .x-item.is-focused { background: rgba(255,255,255,.1); color: #fff; box-shadow: var(--focus-ring); }
+  .x-item.above { opacity: .55; }
+  .x-head { font-size: var(--fs-caption); font-weight: 800; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--c-accent); margin: var(--sp-3) 0 0 var(--sp-3); }
+  .x-detail { position: absolute; right: var(--safe-x); top: 30%; width: 40rem; color: #fff; }
+  .x-detail .art { aspect-ratio: 16/9; border-radius: var(--r-lg); box-shadow: var(--sh-3); display: grid; place-items: center; font-size: var(--fs-title); font-weight: 800; text-align: center; padding: var(--sp-5); }
+  .x-detail h2 { font-size: var(--fs-title); margin: var(--sp-4) 0 var(--sp-1); }
+  .x-detail p { margin: 0; color: rgba(255,255,255,.75); }
+  .x-letters { position: absolute; left: calc(14% - 4.5rem); top: 33%; }
+  .x-letters span.is-on { background: #fff; color: #0b2a4a; }
+  .x-clock { position: absolute; top: var(--safe-y); right: var(--safe-x); color: #fff; font-size: var(--fs-label); font-weight: 700; }
+  .x-hints { position: absolute; bottom: 0; right: var(--safe-x); left: var(--safe-x); }
+  .x-hints .c-hint { color: rgba(255,255,255,.8); }
+  .x-toggle { display: inline-block; min-width: 5rem; text-align: right; color: var(--c-accent-2); font-weight: 800; }
+</style>
+</head>
+<body class="c-app" data-theme="dark" data-pad="ps">
+<svg class="wave" viewBox="0 0 1600 300" preserveAspectRatio="none"><path d="M0,160 C300,60 500,260 800,150 S1300,60 1600,170" stroke="rgba(180,220,255,.5)" stroke-width="3" fill="none"/><path d="M0,190 C350,90 520,280 820,170 S1280,90 1600,200" stroke="rgba(180,220,255,.25)" stroke-width="2" fill="none"/></svg>
+<div class="xmb">
+  <div class="x-clock">12/15 20:41</div>
+  <div class="x-cats" id="cats"></div>
+  <div class="c-letters x-letters" id="letters"></div>
+  <div class="x-list" id="list"></div>
+  <div class="x-detail" id="detail"></div>
+  <div class="x-hints"><div class="c-hintbar" id="hints"></div></div>
+</div>
+<script src="shared/mock.js"></script>
+<script src="shared/screens.js"></script>
+<script>
+const M = Mock, I = M.I, $ = id => document.getElementById(id);
+const SET = Screens.SECTIONS.map(s => ({ id: 'set-' + s.id, title: s.name, icon: s.icon, rows: s.groups.flatMap(g => g[1]) }));
+const IMP = [{ id: 'f1', title: 'Downloads', sub: '/home/me/Downloads · 3 games, 2 movies, 1 show' }, { id: 'f2', title: 'USB drive', sub: '/media/me/USB-128/Movies · 14 movies' }, { id: 'f3', title: 'Old ROMs', sub: '/home/me/old-pc/roms · 9 games' }, { id: 'fa', title: 'Add a folder…', sub: 'Pick it with the controller or the mouse' }, { id: 'fn', title: 'Needs you: mystery_disc.iso', sub: 'Could not tell which console' }];
+const CATS = [{ n: 'Settings', ic: I.gear, items: SET }, { n: 'Import', ic: I.folder, items: IMP }, { n: 'Games', ic: I.pad, items: M.games }, { n: 'Movies', ic: I.film, items: M.movies }, { n: 'TV', ic: I.tv, items: M.shows }];
+let ci = 2, idx = {}, sub = null;
+const VIEW = { settings: 0, import: 1, home: 2 };
+const sortList = list => { if (!list[0] || !list[0].kind) return list; const r = M.recents(list, 3); return [...r.map(x => ({ ...x, _recent: 1 })), ...list.slice().sort((a, b) => a.title.localeCompare(b.title))]; };
+function draw() {
+  const c = CATS[ci], list = sortList(c.items), i = Math.min(idx[ci] || 0, list.length - 1); idx[ci] = i;
+  $('cats').innerHTML = CATS.map((k, j) => `<div class="x-cat ${j === ci ? 'is-on' : ''}" data-c="${j}">${k.ic}<span>${k.n}</span></div>`).join('');
+  $('cats').querySelectorAll('[data-c]').forEach(e => e.onclick = () => { ci = +e.dataset.c; sub = null; draw(); });
+  // focused row stays on the 3rd line; 2 rows above, 8 below (XMB keeps the cursor still and moves the list)
+  const from = Math.max(0, i - 2), rows = list.slice(from, from + 9);
+  let html = '', lastHead = null;
+  rows.forEach((it, k) => { const n = from + k;
+    const head = it._recent ? 'Recently played' : (it.kind ? 'A–Z' : null);
+    if (head && head !== lastHead && it.kind) { html += `<div class="x-head">${head}</div>`; lastHead = head; }
+    const thumb = it.kind ? `<div class="x-thumb" style="background:${M.art(it, 'dark')}"></div>` : `<div style="width:3rem;height:3rem;justify-self:center;color:#fff">${it.icon || (it.id === 'fa' ? I.plus : I.folder)}</div>`;
+    html += `<div class="x-item c-focusable ${n < i ? 'above' : ''} ${n === i ? 'is-focused' : ''}" data-n="${n}">${thumb}<div style="min-width:0"><div class="x-t">${it.title}</div><div class="x-s">${it.kind ? M.sub(it) : it.sub || it.rows && it.rows.length + ' settings' || ''}</div></div><div>${it.kind ? M.marksOf(it) : '›'}</div></div>`; });
+  $('list').innerHTML = html;
+  $('list').querySelectorAll('[data-n]').forEach(e => { e.onclick = () => { idx[ci] = +e.dataset.n; draw(); M.press('a'); }; });
+  document.documentElement.style.setProperty('--x-off', `${-ci * 11}rem`);
+  const it = list[i];
+  const L = it && it.kind ? M.letters(c.items) : [];
+  $('letters').innerHTML = L.map(l => `<span class="has ${it.title.replace(/^(The|A) /, '')[0].toUpperCase() === l ? 'is-on' : ''}">${l}</span>`).join('');
+  $('detail').innerHTML = !it ? '' : it.kind ? `<div class="art" style="background:${M.art(it, 'dark')}">${it.title}</div><h2>${it.title}</h2><p>${M.sub(it)}${it.kind === 'game' ? ` · ${M.SYS[it.system]} · ${it.plays} plays · ${it.hours} h` : ''}</p><div style="margin-top:var(--sp-3);display:flex;gap:var(--sp-2)">${M.marksOf(it)}</div>`
+    : it.rows ? `<div class="c-list">${it.rows.slice(0, 7).map(([l, v]) => `<div class="c-row" style="background:rgba(255,255,255,.07);box-shadow:none;color:#fff"><span class="c-row__icon"></span><div class="c-row__label">${l}</div><div class="x-toggle">${v.startsWith('toggle:') ? (v.endsWith('on') ? 'On' : 'Off') : v.replace(/^(slider|steps):/, '')}</div></div>`).join('')}</div>`
+    : `<div class="c-panel" style="background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.2)"><h2 style="margin-top:0">${it.title}</h2><p>${it.sub}</p><p style="margin-top:var(--sp-4)">New files here are sorted into your library automatically.</p></div>`;
+  const kind = it && it.kind;
+  M.hints($('hints'), [{ btn: 'a', glyph: '✕', label: kind ? (kind === 'game' ? 'Play' : 'Watch') : 'Open', act: () => M.toast('Open ' + (it ? it.title : '')) },
+    { btn: 'y', glyph: '△', label: kind ? 'Options' : 'Scan now', act: () => M.toast(kind ? 'Options: Favorite, Backlog, Done, Rename' : 'Scanning') },
+    { btn: 'x', glyph: '□', label: 'Search', act: () => M.toast('Search') },
+    ...(kind ? [{ btn: 'rt', glyph: 'R2', label: 'Next letter', act: () => jumpLetter(1) }, { btn: 'lt', glyph: 'L2', label: '', act: () => jumpLetter(-1), hide: true }] : []),
+    { btn: 'b', glyph: '○', label: 'Back', act: () => {} },
+    { btn: 'up', act: () => step(-1), hide: true }, { btn: 'down', act: () => step(1), hide: true },
+    { btn: 'left', act: () => cat(-1), hide: true }, { btn: 'right', act: () => cat(1), hide: true },
+    { btn: 'lb', act: () => step(-10), hide: true }, { btn: 'rb', act: () => step(10), hide: true }]);
+}
+function step(d) { const n = sortList(CATS[ci].items).length; idx[ci] = Math.max(0, Math.min(n - 1, (idx[ci] || 0) + d)); draw(); }
+function cat(d) { ci = Math.max(0, Math.min(CATS.length - 1, ci + d)); draw(); }
+function jumpLetter(d) { const list = sortList(CATS[ci].items), i = idx[ci] || 0, cur = list[i].title[0];
+  for (let k = i + d; k >= 0 && k < list.length; k += d) if (!list[k]._recent && list[k].title[0] !== cur) { idx[ci] = k; return draw(); } }
+function route() { ci = VIEW[M.view()] ?? 2; if (ci === 0) idx[0] = 2; draw(); }
+addEventListener('hashchange', route); route();
+M.rationale(`<h2>3 · XMB-inspired (cross media bar)</h2><p><b>Why the XMB:</b> it was designed for one console that plays games, films and TV, driven only by a D-pad. Categories run left/right, items up/down, and the whole library is reachable without any page or mode. Settings and Import are just two more categories on the same bar, so there is no separate settings "app".</p>
+<h3>Controller map</h3><table><tr><td>◀ ▶</td><td>Category: Settings · Import · Games · Movies · TV</td></tr><tr><td>▲ ▼</td><td>Move in the list; the cursor stays on line 3 and the list scrolls</td></tr><tr><td>L1 / R1</td><td>±10 items</td></tr><tr><td>L2 / R2</td><td>Previous / next first letter (letter rail at left shows where you are)</td></tr><tr><td>✕ / ○</td><td>Open / back</td></tr><tr><td>△</td><td>Options for the item (Favorite, Backlog, Done, Rename, Remove)</td></tr><tr><td>□</td><td>Search</td></tr></table>
+<h3>Density and finding</h3><p>9 rows visible plus a big detail panel: title, art, system, last played, play count and hours (never hidden). Each list starts with 3 <b>Recently played</b>, then A–Z with letter headers. 20 titles = at most 2 L2/R2 pulls to any letter.</p>
+<h3>Trade-offs</h3><p>Less visual than a grid (thumbnails are small); text-heavy. Best for people who know the name. Hover-to-focus works but the "list moves under a fixed cursor" model is odd with a mouse; clicking a row jumps straight to it.</p>`);
+</script>
+</body>
+</html>

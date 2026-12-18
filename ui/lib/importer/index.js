@@ -14,9 +14,15 @@ const hex = n => crypto.randomBytes(n).toString('hex');
 const pad2 = n => String(n).padStart(2, '0');
 const stripExt = n => n.slice(0, n.length - path.extname(n).length);
 
-// File-system safe folder name
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+const MAX_NAME_BYTES = 255;
+
+// File-system safe folder name (also used for downloads from other devices, so both put things in the same folder)
 function safeName(s) {
-    const t = String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
+    let t = String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '');
+    while (Buffer.byteLength(t) > 200) t = t.slice(0, -1);
+    t = t.replace(/[\s.]+$/g, '');
+    if (RESERVED.test(t)) t = `${t}_`;       // CON, NUL, COM1 ... cannot be names on Windows
     return t || 'Unknown';
 }
 
@@ -268,9 +274,11 @@ function createImporter({
     }
 
     // Runs every candidate whose decision is 'move' or 'trash', one at a time. Safe to call while a run is going (returns it).
-    function commit() {
-        if (running) return running;
-        const todo = candidates.filter(c => (c.decision === 'move' && c.dest) || c.decision === 'trash');
+    // opts.ids: only these candidates; opts.noTrash: never trash (what the automatic sort uses: it only moves what is sure)
+    function commit(opts = {}) {
+        if (running) return Array.isArray(opts.ids) ? running.then(() => commit(opts)) : running;   // a run is going: a single file waits its turn
+        const ids = Array.isArray(opts.ids) ? new Set(opts.ids) : null;
+        const todo = candidates.filter(c => (!ids || ids.has(c.id)) && ((c.decision === 'move' && c.dest && c.duplicateOf == null) || (c.decision === 'trash' && !opts.noTrash)));
         cancelled = false;
         progress = { total: todo.length, done: 0, current: null, failed: [] };
         running = (async () => {
@@ -323,4 +331,4 @@ function createImporter({
     return { listWatched, addWatched, removeWatched, scan, review, decide, commit, cancel, recent, undo, recover, progress: () => progress && { ...progress }, isRunning: () => !!running };
 }
 
-module.exports = { createImporter, safeName, sha256File };
+module.exports = { createImporter, safeName, sha256File, RESERVED, MAX_NAME_BYTES };
