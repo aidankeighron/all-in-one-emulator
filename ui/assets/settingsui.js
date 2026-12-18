@@ -281,7 +281,7 @@
         ],
         updatelog: () => [{ k: 'pre', text: logText || 'Loading…' }],
         kiosklogin: loginRows,
-        power: () => [
+        power: () => isWin() ? [confirmRow('Close menu', 'Close the menu?', () => sysQuit(true))] : [
             confirmRow('Restart', 'Restart the computer?', () => sysPower('restart', true)),
             confirmRow('Sleep', 'Put the computer to sleep?', () => sysPower('sleep', true)),
             confirmRow('Shut down', 'Shut the computer down?', () => sysPower('shutdown', true)),
@@ -300,7 +300,7 @@
         movies: () => (safe(() => moviesHasKey, false) ? 'TMDB key set' : 'TMDB key not set'),
         network: () => { const v = hasSys() && !isWin() ? T('wifi-verdict') : ''; return v ? (v.length > 44 ? v.slice(0, 42).trim() + '…' : v) : 'My devices'; },
         system: () => [T('build-version'), T('update-desc')].filter(Boolean).join(' · ') || 'Updates',
-        power: () => 'Restart · Sleep · Shut down'
+        power: () => isWin() ? 'Close the menu' : 'Restart · Sleep · Shut down'
     };
 
     const pageRows = () => (PAGES[top()] ? PAGES[top()]() : []);
@@ -389,6 +389,7 @@
     }
     function activate(it) {
         if (!it) return;
+        if (it.k === 'tile' && it.id === 'power' && isWin()) return sysQuit(true);   // Windows: the power tile just closes the menu
         if (it.k === 'tile') { stack = ['home', it.id]; F = { i: 0, c: 0 }; enter(it.id); Sfx.play('select'); return render(); }
         const r = it.r;
         if (r.k === 'toggle') r.set();

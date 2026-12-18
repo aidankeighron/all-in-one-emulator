@@ -1115,6 +1115,7 @@ async function handleSystem(route, req, res) {
         if (route === 'POST /api/system/power') {
             const { action, admin: asAdmin } = await readJson(req);
             if (!['restart', 'shutdown', 'sleep'].includes(action)) return sendJson(res, 400, { error: 'bad_action', message: 'Choose restart, sleep or shut down' }), true;
+            if (process.platform === 'win32') return sendJson(res, 400, { error: 'not_on_windows', message: 'The menu does not restart, sleep or shut down Windows' }), true;
             console.log(`[SYSTEM] ${action}${asAdmin ? ' (as administrator)' : ''}`);
             const r = await system.power(action, { asAdmin: !!asAdmin });
             if (!r.ok) console.error(`[SYSTEM] ${action}: ${r.message}`);
